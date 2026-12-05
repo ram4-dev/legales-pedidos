@@ -1,0 +1,81 @@
+# Decisiones, supuestos y alcance
+
+Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de Legales (o con IT, donde se indica).
+
+## Decisiones principales
+
+- **Una aplicación de pedidos con módulos, no un servicio por pieza.** Intake, Triage, Gestor, Notificaciones, Auditoría y Métricas comparten el mismo dato (el pedido) y los mismos cambios de estado. Separarlos en servicios obliga a sincronizarlos y no aporta nada con este volumen.
+- **La API de permisos es un servicio aparte, gestionado por 021.** Es un límite de seguridad: la autorización se decide en el servidor, nunca en la interfaz ni en un agente.
+- **El repositorio de documentos es un sistema existente y aprobado.** Se integra; no se construye. Una sola versión vigente por pedido y sin enlaces públicos.
+- **Entrada por canales dedicados.** El Intake lee solo el buzón `legales@` y el canal de chat de Legales, con un permiso acotado a ese buzón y ese canal. No lee casillas personales; lo que llegue a otra casilla se reenvía a `legales@`.
+- **El tipo lo identifica el Intake y la ruta la decide el Triage.** El tipo (NDA, proveedor, revisión de documento) es *qué se pide* y define los campos mínimos. La ruta (plantilla, redacción, revisión especializada) es *cómo lo trabaja Legales*.
+- **Criterios del Triage, todos tomados del caso:** si el pedido encaja en una plantilla aprobada, si la contraparte propone cambios importantes y si requiere revisión especializada.
+- **Sin asignación central.** El Gestor arma una cola por ruta y cada persona toma pedidos de la cola de su tarea.
+- **Ver el estado no da acceso al contrato.** Quien no tiene permiso recibe 404, igual que si el pedido no existiera.
+- **Notificaciones, logs y auditoría nunca llevan contenido del contrato.** Solo ID, estado, quién, qué acción y cuándo.
+
+## Qué ve cada uno de un pedido
+
+| Rol (sobre el pedido P) | Estado | Quién lo tomó | Qué falta | Contenido | Adjuntos |
+|---|---|---|---|---|---|
+| Solicitante de P | ✔ | ✔ | ✔ | ✘ | ✘ |
+| Otro empleado | ✘ | ✘ | ✘ | ✘ | ✘ (404) |
+| Persona de Legales que tomó P | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Otra persona de Legales (supuesto) | ✔ | ✔ | ✔ | ✘ | ✘ |
+
+## Supuestos
+
+- Las cuatro personas se reparten entre plantillas, redacción y revisión; la proporción hay que validarla.
+- Cada persona toma pedidos de la cola de su tarea; nadie asigna centralmente.
+- Un porcentaje alto de pedidos encaja en plantilla. El número real se desconoce y hay que medirlo.
+- El solicitante no necesita ver el borrador por esta API; se le comparte por otro flujo.
+- Los pedidos llegan al buzón `legales@` o al canal de chat de Legales.
+- El proveedor de correo permite dar lectura sobre un solo buzón (validar con IT).
+- Los autorizados a ver el contenido son la persona de Legales que tomó el pedido (validar).
+- Los documentos quedan solo en infraestructura aprobada; nada se manda a servicios externos.
+- Si el porcentaje de plantillas resulta bajo, la palanca principal pasa a ser el Triage y el escalamiento temprano.
+
+## Dentro de la v1
+
+- Intake del buzón `legales@` y del canal de chat de Legales
+- Validación de campos mínimos por tipo
+- Detección de duplicados e ID único
+- Triage por reglas simples
+- Gestor con estados y quién tomó cada pedido
+- Integración con el repositorio único versionado
+- API de permisos (lectura de estado)
+- Auditoría de eventos
+- Notificaciones sin contenido
+
+## Fuera de la v1
+
+- Firma electrónica
+- Redacción o revisión asistida por IA
+- Integración con CRM o ERP de compras
+- Negociación con la contraparte dentro del sistema
+- Endpoints de escritura en la API de permisos
+- Login real (SSO), base de datos y despliegue
+- Tablero de métricas avanzado
+
+## Controles de privacidad
+
+| Control | Estado |
+|---|---|
+| Autorización por pedido en la API | A construir |
+| 404 indistinguible para no autorizados | A construir |
+| Ver estado ≠ ver contenido | A construir |
+| Auditoría de solo agregar | Pendiente |
+| Cifrado en el repositorio | Pendiente (lo da el sistema existente) |
+| Links internos que piden sesión | Pendiente |
+| Logs y notificaciones sin contenido | Pendiente |
+| Lectura acotada a `legales@` y al canal | Pendiente (con IT) |
+| Control de fuga hacia servicios externos | Pendiente |
+
+## Falta validar antes de usarlo con pedidos reales
+
+- Reglas del Triage y campos mínimos de cada tipo, con Legales.
+- Umbral de detección de duplicados, con mensajes reales.
+- Quiénes son las «personas autorizadas» al contenido, con el equipo.
+- Permiso de lectura acotado al buzón y al canal, con IT.
+- Identidad real (SSO) en lugar de la simulada.
+- Si alguien ordena prioridades hoy o se atiende por orden de llegada.

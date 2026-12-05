@@ -1,0 +1,4 @@
+.DS_Store
+__pycache__/
+# visor generado con construir_visor.py
+docs/diagrama/legales-circuito.html
