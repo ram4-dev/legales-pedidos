@@ -4,3 +4,5 @@
 - Próximo: etapa 1 research.
 - Etapa 1 hecha: 02-research-lectura.md (postal-mime solo default export; From/Date ausentes → sin_remitente/sin_fecha; esperado.json ilegible y archivos no .eml/.json sin definir en 05).
 - Próximo: etapa 2 architect (05-spec.md del issue, sin preguntas de diseño abiertas).
+- Etapa 2 hecha: 05-spec.md (9 CA, 12 decisiones, 4 tareas, sin preguntas abiertas; cada CA tiene test).
+- Próximo: etapa 3, un solo implementador para T5a, T5b, T6, T7 en orden.
