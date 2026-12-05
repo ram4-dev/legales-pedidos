@@ -262,6 +262,8 @@ export type AccionAuditoria =
 export interface DetalleEvento {
   idOrigen?: string; canal?: Canal; motivo?: MotivoFusion; confianza?: number;
   campos?: NombreCampo[]; solicitante?: string; candidato?: string; tipo?: TipoPedido;
+  // Claves de contenido prohibidas con never: cierra el hueco de asignar una variable o spread de MensajeEntrante.
+  cuerpo?: never; asunto?: never; adjuntos?: never;
 }
 export interface EventoAuditoria { en: string; actor: 'intake'; pedidoId: string; accion: AccionAuditoria; detalle: DetalleEvento }
 

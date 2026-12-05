@@ -14,6 +14,10 @@ test('mensaje({}) devuelve los valores por defecto', () => {
   assert.ok(m.idOrigen.length > 0);
 });
 
+test('claves undefined del parcial no pisan los valores por defecto', () => {
+  assert.equal(mensaje({ canal: undefined }).canal, 'correo');
+});
+
 test('idOrigen por defecto es único entre llamadas', () => {
   assert.notEqual(mensaje({}).idOrigen, mensaje({}).idOrigen);
 });
@@ -24,4 +28,54 @@ test('el parcial pisa los valores por defecto', () => {
   assert.equal(m.idOrigen, 'chat:c01');
   assert.equal(m.cuerpo, 'hola');
   assert.equal(m.remitente, 'laura.gomez@empresa.test');
+});
+
+// --- criterios verificables en runtime / typecheck ---
+import { readFileSync } from 'node:fs';
+import type { DetalleEvento, ErrorLectura, EstadoIntake, EventoAuditoria } from '../src/tipos.ts';
+
+const aqui = new URL('..', import.meta.url);
+
+test('tipos.ts no contiene any ni TODO', () => {
+  const src = readFileSync(new URL('src/tipos.ts', aqui), 'utf8');
+  assert.doesNotMatch(src, /\bany\b/);
+  assert.doesNotMatch(src, /TODO/);
+});
+
+test('.gitignore ignora node_modules/', () => {
+  const lineas = readFileSync(new URL('.gitignore', aqui), 'utf8').split('\n').map((l) => l.trim());
+  assert.ok(lineas.includes('node_modules/'));
+});
+
+test('package-lock.json existe', () => {
+  assert.ok(readFileSync(new URL('package-lock.json', aqui), 'utf8').length > 0);
+});
+
+test('DetalleEvento es cerrado (verificado por typecheck)', () => {
+  // @ts-expect-error cuerpo no es clave permitida
+  const a: DetalleEvento = { cuerpo: 'x' };
+  // @ts-expect-error asunto no es clave permitida
+  const b: DetalleEvento = { asunto: 'x' };
+  // @ts-expect-error adjuntos no es clave permitida
+  const c: DetalleEvento = { adjuntos: [] };
+  const ok: DetalleEvento = { idOrigen: 'correo:m01', canal: 'correo' };
+  assert.ok(a && b && c && ok);
+});
+
+test('DetalleEvento rechaza una variable MensajeEntrante (verificado por typecheck)', () => {
+  const m = mensaje({});
+  // @ts-expect-error una variable MensajeEntrante no es un DetalleEvento
+  const d: DetalleEvento = m;
+  // @ts-expect-error el spread de MensajeEntrante tampoco
+  const e: EventoAuditoria = { en: 'x', actor: 'intake', pedidoId: 'p', accion: 'pedido_creado', detalle: m };
+  assert.ok(d && e);
+});
+
+test('estados y motivos son uniones cerradas (verificado por typecheck)', () => {
+  // @ts-expect-error estado fuera del conjunto
+  const e: EstadoIntake = 'otro';
+  // @ts-expect-error motivo fuera del conjunto
+  const l: ErrorLectura = { archivo: 'correo/m01.eml', motivo: 'otro' };
+  const ok: ErrorLectura = { archivo: 'correo/m01.eml', motivo: 'eml_invalido' };
+  assert.ok(e && l && ok);
 });
