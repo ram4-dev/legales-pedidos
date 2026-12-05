@@ -59,6 +59,10 @@ metricas/        cómo sabemos si funciona (4)
 
   El visor corre en tu navegador y solo baja la librería de Excalidraw de un CDN.
 
+## Cómo se trabaja
+
+Los issues se parten y se resuelven con [rstack](https://github.com/ram4-dev/pstack/tree/main/rstack). Labels, comandos de verificación y reglas del repo: [`docs/issue-workflow.md`](docs/issue-workflow.md).
+
 ## Próximos pasos
 
 1. API de permisos: endpoint de lectura con usuarios, pedidos y permisos ficticios en memoria, y las dos pruebas (autorizada y no autorizada).

@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "cursor-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "ram4-dev/pstack"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "rstack@cursor-plugins": true,
+    "pstack@cursor-plugins": true
+  }
+}
