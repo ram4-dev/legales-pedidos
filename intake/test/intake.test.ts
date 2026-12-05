@@ -71,6 +71,9 @@ test('CA-11: pedido incompleto emite pedido_incompleto y un aviso con claves exa
   assert.ok(aviso);
   assert.deepEqual(Object.keys(aviso).sort(), ['canal', 'en', 'faltantes', 'para', 'pedidoId', 'texto']);
   assert.equal(aviso.para, MR);
+  assert.equal(aviso.canal, 'correo');
+  assert.deepEqual(aviso.faltantes, ['plazo']);
+  assert.equal(aviso.en, en(0));
   assert.equal(aviso.texto, 'Pedido P-0001: faltan datos (plazo). Responda en este mismo hilo o incluya P-0001 en el asunto o el texto.');
 });
 
@@ -107,7 +110,7 @@ test('CA-9, CA-15: desconocido, y la respuesta en el hilo lo reclasifica', () =>
   assert.equal(p?.estado, 'recibido');
   assert.equal(p?.campos.contraparte, 'Omega Datos S.A.');
   const dc = r.eventos.find((x) => x.accion === 'datos_completados');
-  assert.ok(dc?.detalle.campos?.includes('tipo') && dc.detalle.campos.includes('proposito'));
+  assert.deepEqual(dc?.detalle, { idOrigen: 'chat:c06', motivo: 'hilo', campos: ['tipo', 'proposito'] });
 });
 
 test('CA-15: no pisa la contraparte ni cambia un tipo conocido', () => {
@@ -136,20 +139,21 @@ test('CA-15: aviso solo cuando cambian los faltantes', () => {
 
 test('CA-14a, CA-15: quien responde en un hilo ajeno se suma y recibe avisos solo cuando cambian los faltantes', () => {
   const origen = mensaje({ idOrigen: 'o@empresa.test', remitente: MR, recibidoEn: en(0), cuerpo: T_EPSILON });
-  const ana = mensaje({ idOrigen: 'a@empresa.test', remitente: A, recibidoEn: en(10), hiloOrigen: ['o@empresa.test'], cuerpo: '¿En qué quedó el pedido?' });
+  const ana = mensaje({ canal: 'chat', idOrigen: 'chat:a', remitente: A, recibidoEn: en(10), hiloOrigen: ['o@empresa.test'], cuerpo: '¿En qué quedó el pedido?' });
   const r = procesarBandeja([origen, ana]);
   assert.equal(r.pedidos.length, 1);
   assert.deepEqual(r.pedidos[0]?.solicitantes, [MR, A]);
   const nuevos = r.eventos.filter((x) => x.en === en(10));
   assert.deepEqual(nuevos.map((x) => x.accion), ['mensaje_asociado', 'solicitante_agregado']);
   assert.deepEqual(nuevos[1]?.detalle, { solicitante: A, motivo: 'hilo', confianza: 1 });
-  assert.deepEqual(r.fusiones, [{ pedidoId: 'P-0001', idOrigen: 'a@empresa.test', motivo: 'hilo', confianza: 1 }]);
+  assert.deepEqual(r.fusiones, [{ pedidoId: 'P-0001', idOrigen: 'chat:a', motivo: 'hilo', confianza: 1 }]);
   assert.equal(r.avisos.length, 1);
 
   const mar = mensaje({ idOrigen: 'r@empresa.test', remitente: MR, recibidoEn: en(20), hiloOrigen: ['o@empresa.test'], cuerpo: 'Plazo: 6 meses' });
   const r2 = procesarBandeja([origen, ana, mar]);
   assert.deepEqual(r2.eventos.filter((x) => x.en === en(20)).map((x) => x.accion), ['mensaje_asociado', 'datos_completados', 'pedido_incompleto']);
-  assert.deepEqual(r2.avisos.slice(1).map((a) => [a.para, a.en]), [[MR, en(20)], [A, en(20)]]);
+  assert.deepEqual(r2.avisos.slice(1).map((a) => [a.para, a.canal]), [[MR, 'correo'], [A, 'chat']]);
+  assert.deepEqual(r2.avisos.slice(1).map((a) => [a.faltantes, a.en]), [[['objeto_servicio'], en(20)], [['objeto_servicio'], en(20)]]);
 });
 
 test('CA-14a: el hilo gana sobre un duplicado exacto de otro pedido', () => {
