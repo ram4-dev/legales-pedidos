@@ -76,3 +76,12 @@ test('sin datos → {}', () => {
   assert.deepEqual(extraerCampos(''), {});
   assert.deepEqual(extraerCampos('Plazo:\nMotivo:   '), {});
 });
+
+test('el propósito por patrón descarta valores de menos de 8 caracteres tras recortar', () => {
+  assert.deepEqual(extraerCampos('para ' + ' '.repeat(1000) + 'x'), {});
+});
+
+test('la contraparte por patrón se corta al largo máximo', () => {
+  const campos = extraerCampos('con ' + 'A'.repeat(1000));
+  assert.ok((campos.contraparte ?? '').length <= 200);
+});

@@ -10,6 +10,7 @@ export const ETIQUETAS: Readonly<Record<CampoExtraible, readonly string[]>> = {
 
 const CAMPOS: readonly CampoExtraible[] = ['contraparte', 'proposito', 'objeto_servicio', 'plazo'];
 const MAX_VALOR_ETIQUETA = 200;
+const MIN_VALOR_PATRON = 8;
 
 const PATRONES: Readonly<Record<Exclude<CampoExtraible, 'contraparte'>, RegExp>> = {
   proposito: /\bpara\s+([^.\n?!]{8,160})/iu,
@@ -102,9 +103,10 @@ export function extraerCampos(texto: string): Campos {
     let valor = etiquetados[campo];
     if (valor === undefined) {
       if (campo === 'contraparte') {
-        valor = contraparteDePatron(texto);
+        valor = contraparteDePatron(texto)?.slice(0, MAX_VALOR_ETIQUETA);
       } else {
         valor = PATRONES[campo].exec(texto)?.[1]?.trim();
+        if (campo === 'proposito' && valor !== undefined && valor.length < MIN_VALOR_PATRON) valor = undefined;
       }
     }
     if (valor !== undefined && valor !== '') resultado[campo] = valor;

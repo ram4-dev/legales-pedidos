@@ -19,7 +19,7 @@ export function clasificar(texto: string): TipoPedido {
   let maximo = 0;
   let empate = false;
   for (const tipo of TIPOS) {
-    const puntaje = (SEÑALES[tipo] ?? []).filter((señal) => señal.test(normalizado)).length;
+    const puntaje = SEÑALES[tipo].filter((señal) => señal.test(normalizado)).length;
     if (puntaje > maximo) {
       maximo = puntaje;
       mejor = tipo;
