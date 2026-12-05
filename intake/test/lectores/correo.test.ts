@@ -134,3 +134,8 @@ test('un parser que falla lanza eml_invalido sin exponer el contenido', async ()
     assert.equal(e.message, 'eml_invalido');
   }
 });
+
+test('IDs separados por comas en In-Reply-To y References se parten', async () => {
+  const m = await leerCorreo('a.eml', eml([...BASE, 'In-Reply-To: <a@x>,<b@x>', 'References: <b@x>, <c@x>']));
+  assert.deepEqual(m.hiloOrigen, ['a@x', 'b@x', 'c@x']);
+});

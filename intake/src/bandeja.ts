@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Directorio, ErrorLectura, Esperado, MensajeEntrante } from './tipos.ts';
 import { leerChat } from './lectores/chat.ts';
@@ -15,8 +15,12 @@ function esObjeto(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
 }
 
+function tieneCodigo(e: unknown, codigo: string): boolean {
+  return e instanceof Error && 'code' in e && e.code === codigo;
+}
+
 function esNoEncontrado(e: unknown): boolean {
-  return e instanceof Error && 'code' in e && e.code === 'ENOENT';
+  return tieneCodigo(e, 'ENOENT');
 }
 
 async function leerJsonDeBandeja(ruta: string, archivo: string): Promise<unknown> {
@@ -37,7 +41,8 @@ async function leerJsonDeBandeja(ruta: string, archivo: string): Promise<unknown
 async function leerDirectorio(ruta: string): Promise<Directorio> {
   const datos = await leerJsonDeBandeja(ruta, 'directorio.json');
   if (!esObjeto(datos)) throw new BandejaInvalida(`directorio.json debe ser un objeto en la bandeja ${ruta}`);
-  const directorio: Record<string, string> = {};
+  // Sin prototipo: una clave "__proto__" se guarda como propiedad propia en vez de pasar por el setter.
+  const directorio: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const [id, email] of Object.entries(datos)) {
     if (typeof email !== 'string' || !email.includes('@')) {
       throw new BandejaInvalida(`directorio.json tiene un valor que no es un email en la bandeja ${ruta}`);
@@ -73,12 +78,18 @@ async function listar(ruta: string, carpeta: string, extension: string): Promise
     nombres = await readdir(join(ruta, carpeta));
   } catch (e) {
     if (esNoEncontrado(e)) return [];
+    if (tieneCodigo(e, 'ENOTDIR')) throw new BandejaInvalida(`${carpeta} no es una carpeta en la bandeja ${ruta}`);
     throw e;
   }
   const archivos: string[] = [];
   for (const nombre of nombres.sort()) {
     if (!nombre.endsWith(extension)) continue;
-    if ((await stat(join(ruta, carpeta, nombre))).isFile()) archivos.push(nombre);
+    try {
+      // lstat: los enlaces simbólicos no se siguen, cuentan como "otros archivos".
+      if ((await lstat(join(ruta, carpeta, nombre))).isFile()) archivos.push(nombre);
+    } catch (e) {
+      if (!esNoEncontrado(e)) throw e;
+    }
   }
   return archivos;
 }

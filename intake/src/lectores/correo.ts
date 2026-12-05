@@ -14,10 +14,10 @@ export class ErrorDeLectura extends Error {
   }
 }
 
-// Separa por espacios (el header puede traer varios IDs), quita <> y vacíos.
+// Separa por espacios o comas (el header puede traer varios IDs), quita <> y vacíos.
 function tokensDeId(valor: string | undefined): string[] {
   return (valor ?? '')
-    .split(/\s+/)
+    .split(/[\s,]+/)
     .map((t) => t.replace(/[<>]/g, ''))
     .filter((t) => t !== '');
 }

@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BandejaInvalida, leerBandeja } from '../src/bandeja.ts';
@@ -146,4 +146,61 @@ test('esperado.json ilegible lanza BandejaInvalida nombrando el archivo', async 
     const mensaje = await mensajeDeError(leerBandeja(ruta));
     assert.ok(mensaje.includes('esperado.json') && mensaje.includes(ruta), contenido);
   }
+});
+
+test('no sigue enlaces simbólicos a archivos: se ignoran sin leer ni dar error', async () => {
+  const ruta = await bandeja({ 'correo/m01.eml': EML_VALIDO });
+  const fuera = await bandeja({ 'afuera.eml': EML_VALIDO.replace('m01@', 'fuera@') }, false);
+  await symlink(join(fuera, 'afuera.eml'), join(ruta, 'correo', 'link.eml'));
+  const { mensajes, errores } = await leerBandeja(ruta);
+  assert.deepEqual(errores, []);
+  assert.deepEqual(mensajes.map((m) => m.idOrigen), ['m01@empresa.test']);
+});
+
+test('un enlace roto en correo/ se ignora', async () => {
+  const ruta = await bandeja({ 'correo/m01.eml': EML_VALIDO });
+  await symlink(join(ruta, 'no-existe.eml'), join(ruta, 'correo', 'roto.eml'));
+  const { mensajes, errores } = await leerBandeja(ruta);
+  assert.deepEqual(errores, []);
+  assert.equal(mensajes.length, 1);
+});
+
+test('una carpeta llamada x.eml dentro de correo/ se ignora', async () => {
+  const ruta = await bandeja({ 'correo/m01.eml': EML_VALIDO });
+  await mkdir(join(ruta, 'correo', 'x.eml'));
+  const { mensajes, errores } = await leerBandeja(ruta);
+  assert.deepEqual(errores, []);
+  assert.equal(mensajes.length, 1);
+});
+
+test('correo o chat que existe pero no es carpeta lanza BandejaInvalida con la ruta', async () => {
+  for (const carpeta of ['correo', 'chat']) {
+    const ruta = await bandeja({ [carpeta]: 'soy un archivo' });
+    assert.ok((await mensajeDeError(leerBandeja(ruta))).includes(ruta), carpeta);
+  }
+});
+
+test('una excepción de fs que no es ErrorDeLectura se relanza', { skip: process.getuid?.() === 0 }, async () => {
+  const ruta = await bandeja({ 'correo/m01.eml': EML_VALIDO });
+  const archivo = join(ruta, 'correo', 'm01.eml');
+  await chmod(archivo, 0o000);
+  try {
+    await assert.rejects(leerBandeja(ruta), (e: unknown) => {
+      assert.ok(e instanceof Error && !(e instanceof BandejaInvalida));
+      assert.equal((e as NodeJS.ErrnoException).code, 'EACCES');
+      return true;
+    });
+  } finally {
+    await chmod(archivo, 0o644);
+  }
+});
+
+test('un autor __proto__ del directorio se conserva y traduce', async () => {
+  const ruta = await bandeja({
+    'directorio.json': '{"__proto__":"Proto@Empresa.test"}',
+    'chat/c01.json': chat('__proto__'),
+  });
+  const { mensajes, errores } = await leerBandeja(ruta);
+  assert.deepEqual(errores, []);
+  assert.deepEqual(mensajes.map((m) => m.remitente), ['proto@empresa.test']);
 });

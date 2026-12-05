@@ -8,3 +8,5 @@
 - Próximo: etapa 3, un solo implementador para T5a, T5b, T6, T7 en orden.
 - Etapa 3 hecha: T5a, T5b, T6, T7 implementadas (46/46 tests, typecheck ok), commits por tarea.
 - Próximo: etapa 4 review.
+- Etapa 4: review (opus) sin bloqueantes, 6 menores; arreglados (symlinks, ENOTDIR, __proto__, sanearNombre, comas en hilo, tests). 55/55 tests.
+- Próximo: etapa 5 tester, luego re-review corto del fix.

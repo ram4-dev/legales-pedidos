@@ -32,3 +32,14 @@ test('aAdjunto usa application/octet-stream sin tipo', () => {
   assert.equal(aAdjunto('a.bin', undefined, new Uint8Array(0)).tipoMime, 'application/octet-stream');
   assert.equal(aAdjunto('a.bin', '', new Uint8Array(3)).tipoMime, 'application/octet-stream');
 });
+
+test('sanearNombre de . o .. da adjunto', () => {
+  for (const n of ['.', '..', 'a/..', ' . ']) assert.equal(sanearNombre(n), 'adjunto', n);
+});
+
+test('sanearNombre corta a 120 code points sin partir surrogates', () => {
+  const emojis = sanearNombre('😀'.repeat(200));
+  assert.equal([...emojis].length, 120);
+  assert.equal(emojis, '😀'.repeat(120));
+  assert.equal(sanearNombre('a'.repeat(200)).length, 120);
+});
