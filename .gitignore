@@ -2,3 +2,4 @@
 __pycache__/
 # visor generado con construir_visor.py
 docs/diagrama/legales-circuito.html
+.codegraph/
