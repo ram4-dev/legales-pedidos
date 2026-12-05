@@ -2,3 +2,4 @@
 - Etapa 0: preparado. Research y diseño ya existen en `.humanlayer/tasks/intake-recepcion/` (02, 03 con Q1/Q2 decididas, 04, 05, 06): no se repiten.
 - Camino: chico con specs existentes; el architect baja a `05-spec.md` (CA → test, archivos, tareas) de T2-T4.
 - Próximo: etapa 2 (specs).
+- Etapa 2: 05-spec.md escrito (T2→T3→T4, D1–D10). Próximo: etapa 3 implementación (un implementador).
