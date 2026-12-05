@@ -10,3 +10,5 @@
 - Próximo: etapa 4 review.
 - Etapa 4: review (opus) sin bloqueantes, 6 menores; arreglados (symlinks, ENOTDIR, __proto__, sanearNombre, comas en hilo, tests). 55/55 tests.
 - Próximo: etapa 5 tester, luego re-review corto del fix.
+- Etapa 5: tester agregó bandeja.e2e.test.ts (10); typecheck ok, 65/65 tests. npm start no aplica (CLI es T12/T13). Fix del review revisado por el coordinador sin hallazgos.
+- Próximo: merge main, push, PR.
