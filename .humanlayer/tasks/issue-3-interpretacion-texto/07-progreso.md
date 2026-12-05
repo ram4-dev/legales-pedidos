@@ -3,3 +3,4 @@
 - Camino: chico con specs existentes; el architect baja a `05-spec.md` (CA → test, archivos, tareas) de T2-T4.
 - Próximo: etapa 2 (specs).
 - Etapa 2: 05-spec.md escrito (T2→T3→T4, D1–D10). Próximo: etapa 3 implementación (un implementador).
+- Etapa 3: T2, T3, T4 implementadas y commiteadas; 37 tests ok. Próximo: review.
