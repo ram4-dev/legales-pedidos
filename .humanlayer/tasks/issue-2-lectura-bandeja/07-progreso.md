@@ -2,3 +2,5 @@
 - Etapa 0: ticket.md guardado; autor ram4-dev (dueño); #1 cerrado; `npm ci` ok. Diseño y specs base ya existen en `intake-recepcion/` (04, 05, 06).
 - Tamaño: completo según complexity:medium, pero sin discusión de diseño nueva (ya está en 03). Research acotado (02) + spec del issue (05-spec.md).
 - Próximo: etapa 1 research.
+- Etapa 1 hecha: 02-research-lectura.md (postal-mime solo default export; From/Date ausentes → sin_remitente/sin_fecha; esperado.json ilegible y archivos no .eml/.json sin definir en 05).
+- Próximo: etapa 2 architect (05-spec.md del issue, sin preguntas de diseño abiertas).
