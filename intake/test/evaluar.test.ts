@@ -164,6 +164,17 @@ test('posibles duplicados: candidato resuelto por id de pedido; inexistente no l
   });
   assert.deepEqual(evaluar(pd('P-0001'), [], e).posiblesDuplicados, { esperados: 1, marcados: 1, coinciden: 1 });
   assert.deepEqual(evaluar(pd('P-0099'), [], e).posiblesDuplicados, { esperados: 1, marcados: 1, coinciden: 0 });
+  const distinto = resultado({
+    pedidos: [pedido(), pedido({ id: 'P-0002', mensajes: ['m02@empresa.test'] })],
+    posiblesDuplicados: [{ pedidoId: 'P-0003', candidato: 'P-0002', idOrigen: 'm05@empresa.test', confianza: 0.7 }],
+  });
+  assert.deepEqual(evaluar(distinto, [], e).posiblesDuplicados, { esperados: 1, marcados: 1, coinciden: 0 });
+});
+
+test('D5: fusión duplicado con pedidoId inexistente no lanza y cuenta FP', () => {
+  const r = resultado({ pedidos: [pedido()], fusiones: [fus('P-0404', 'm02@empresa.test', 'duplicado')] });
+  const ev = evaluar(r, [], esperado({ pedidos: [pedEsp('m01@empresa.test')] }));
+  assert.equal(ev.duplicados.fp, 1);
 });
 
 test('errores de lectura coinciden por archivo y motivo', () => {
@@ -176,9 +187,10 @@ test('la evaluación no contiene contenido', () => {
   const r = resultado({
     pedidos: [pedido({
       tipo: 'proveedor',
-      campos: { contraparte: 'SECRETO-CAMPO' },
+      campos: { contraparte: 'SECRETO-CAMPO', proposito: 'SECRETO-PROPOSITO', plazo: 'SECRETO-PLAZO' },
       adjuntos: [{ nombre: 'SECRETO-ADJUNTO.pdf', tipoMime: 'application/pdf', sha256: 'h', bytes: 1 }],
     })],
+    avisos: [{ pedidoId: 'P-0001', para: 'laura.gomez@empresa.test', canal: 'correo', faltantes: ['plazo'], texto: 'SECRETO-AVISO', en: '2026-11-16T13:00:00.000Z' }],
   });
   const ev = JSON.stringify(evaluar(r, [], esperado({ pedidos: [pedEsp('m01@empresa.test')] })));
   assert.ok(!ev.includes('SECRETO'));
