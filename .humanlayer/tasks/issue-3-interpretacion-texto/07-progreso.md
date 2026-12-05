@@ -5,3 +5,4 @@
 - Etapa 2: 05-spec.md escrito (T2→T3→T4, D1–D10). Próximo: etapa 3 implementación (un implementador).
 - Etapa 3: T2, T3, T4 implementadas y commiteadas; 37 tests ok. Próximo: review.
 - Etapa 4: review (Opus) sin bloqueantes; arreglados 3 menores (largo mín. de propósito, tope de contraparte, ?? sobrante). Hallazgo 3 (token NDA en asuntos) queda para recalibración D10. Próximo: tester.
+- Etapas 5-6: tester todo verde (typecheck, 39/39). Próximo: PR.
