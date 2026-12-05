@@ -6,3 +6,5 @@
 - Próximo: etapa 2 architect (05-spec.md del issue, sin preguntas de diseño abiertas).
 - Etapa 2 hecha: 05-spec.md (9 CA, 12 decisiones, 4 tareas, sin preguntas abiertas; cada CA tiene test).
 - Próximo: etapa 3, un solo implementador para T5a, T5b, T6, T7 en orden.
+- Etapa 3 hecha: T5a, T5b, T6, T7 implementadas (46/46 tests, typecheck ok), commits por tarea.
+- Próximo: etapa 4 review.
