@@ -6,6 +6,8 @@
   "scripts": {
     "test": "node --test 'test/**/*.test.ts'",
     "start": "node src/cli.ts fixtures/bandeja-demo",
+    "recibir": "node src/recibir.ts",
+    "autorizar-gmail": "node src/autorizar-gmail.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": { "postal-mime": "4.2.1" },

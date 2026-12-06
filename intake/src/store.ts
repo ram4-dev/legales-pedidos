@@ -1,9 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import { closeSync, lstatSync, openSync, realpathSync } from 'node:fs';
-import { basename, dirname, join, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { ErrorLectura, MensajeEntrante, MotivoErrorLectura, Pedido, ResultadoIntake } from './tipos.ts';
 import { avanzar, estadoInicial, formatearId, resultadoDe } from './intake.ts';
+import { dentroDelRepo } from './rutas.ts';
 
 export const VARIABLE_BASE = 'INTAKE_BASE';
 export class RutaBaseInvalida extends Error { override name = 'RutaBaseInvalida'; }
@@ -79,7 +79,6 @@ export function abrirStore(ruta: string): Store {
   } catch (err) {
     throw new RutaBaseInvalida(`No se pudo abrir la base ${ruta}: ${codigoDe(err)}`);
   }
-  const raiz = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
   let destino: string;
   try {
     const st = lstatSyncSiExiste(abs);
@@ -88,7 +87,7 @@ export function abrirStore(ruta: string): Store {
   } catch (err) {
     throw new RutaBaseInvalida(`No se pudo abrir la base ${ruta}: ${codigoDe(err)}`);
   }
-  if (destino === raiz || destino.startsWith(raiz + sep)) {
+  if (dentroDelRepo(destino)) {
     throw new RutaBaseInvalida(`La base ${ruta} queda dentro del repo; usá una ruta fuera de él.`);
   }
   try {
