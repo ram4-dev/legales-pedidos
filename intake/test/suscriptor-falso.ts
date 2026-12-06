@@ -1,7 +1,12 @@
+import type { Credenciales } from '../src/fuentes/credenciales.ts';
 import type { MensajePubSub, Suscriptor } from '../src/fuentes/gmail-avisos.ts';
 
 export const CONFIG_PRUEBA = { proyecto: 'proyecto-de-prueba', topic: 'topic-de-prueba', suscripcion: 'suscripcion-de-prueba' };
 export const TOPIC_PRUEBA = 'projects/proyecto-de-prueba/topics/topic-de-prueba';
+// Las credenciales de Gmail de #14: alimentan también al cliente de Pub/Sub.
+export const CRED_PRUEBA: Credenciales = {
+  clientId: 'id-cliente-de-prueba', clientSecret: 'secreto-de-prueba-no-real', refreshToken: 'refresh-de-prueba-no-real',
+};
 
 // emailAddress por defecto 'legales@empresa.test'; `crudo` es el `data` tal cual (para avisos ilegibles).
 export type AvisoPrueba = { historyId: string | number; emailAddress?: string } | { crudo: string };
@@ -132,7 +137,7 @@ export function fetchDePubSub(
     if (metodo === 'POST' && url === URL_TOKEN) {
       pedidos.push({ url, metodo, cuerpo: new URLSearchParams(texto ?? ''), autorizacion });
       return falla(fallas.token as Falla[])
-        ?? json({ access_token: 'acceso-pubsub-de-prueba-no-real', expires_in: 3599, token_type: 'Bearer' });
+        ?? json({ access_token: 'acceso-pubsub-de-prueba-no-real', expires_in: 3599, scope: 'https://www.googleapis.com/auth/pubsub', token_type: 'Bearer' });
     }
     if (metodo === 'POST' && (url === `${API}:pull` || url === `${API}:acknowledge`)) {
       const cuerpo: Record<string, unknown> = texto === null ? {} : JSON.parse(texto);

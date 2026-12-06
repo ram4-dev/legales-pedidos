@@ -25,7 +25,7 @@ Node 26 o superior (ejecuta TypeScript directamente, sin compilar). Todo se corr
 | `npm start -- --salida reporte.json` | Lo mismo, y además escribe el reporte completo en `reporte.json` (ignorado por git). |
 | `npm test` | Corre todos los tests (`node:test`). |
 | `npm run typecheck` | Chequea los tipos (`tsc --noEmit`). |
-| `npm run autorizar-gmail -- --cuenta <email> [--credenciales <ruta>]` | Autoriza la lectura de `legales@` (una vez) y guarda el refresh token en el archivo de credenciales. Ver «Recepción desde Gmail (`legales@`)». |
+| `npm run autorizar-gmail -- --cuenta <email> [--credenciales <ruta>] [--con-avisos]` | Autoriza la lectura de `legales@` (una vez; con `--con-avisos`, también el acceso a Pub/Sub de los avisos) y guarda el refresh token en el archivo de credenciales. Ver «Recepción desde Gmail (`legales@`)». |
 | `npm run recibir -- [--una-vez] [--intervalo <segundos>] [--base <ruta>] [--credenciales <ruta>] [--importar <n>]` | Lee los mails nuevos de Recibidos de `legales@` y los guarda en la base del Intake. Ver «Recepción desde Gmail (`legales@`)». |
 
 Para otra bandeja: `node src/cli.ts <carpeta> [--salida <archivo>]`.
@@ -133,7 +133,7 @@ Una sola vez:
 - en Google Auth platform, Branding/Audience **Internal** y un cliente OAuth de tipo **Desktop app**;
 - el scope `https://www.googleapis.com/auth/gmail.readonly`, que es restringido pero no requiere verificación de Google en una app interna;
 - en Admin console > Security > Access and data control > API controls, que `legales@` pueda autorizar apps internas;
-- nada de delegación de dominio: la app solo lee la casilla `legales@`, autorizada por esa misma cuenta. La única cuenta de servicio es la de Pub/Sub, opcional y sin acceso al buzón (ver «Avisos por Pub/Sub (modo continuo)»).
+- nada de cuenta de servicio ni de delegación de dominio: la app solo lee la casilla `legales@`, autorizada por esa misma cuenta. Para los avisos opcionales, IT prepara un topic y una suscripción de Pub/Sub (ver «Avisos por Pub/Sub (modo continuo)»).
 
 IT entrega el client id y el client secret del cliente OAuth.
 
@@ -174,10 +174,12 @@ Con el dominio real del Workspace en lugar de `empresa.test` (`--cuenta legales@
 
 1. comprueba la ruta del archivo (fuera del repo) y lee el client id y el client secret (de las variables o del archivo) antes de abrir nada;
 2. imprime una URL: hay que abrirla en el navegador, entrar como `legales@` y aceptar. Espera como máximo 5 minutos, escuchando solo en `127.0.0.1` (no abre el navegador solo);
-3. comprueba que el acceso concedido sea solo `gmail.readonly` y que la cuenta autorizada sea la de `--cuenta`. **Si la cuenta no coincide, no se guarda nada** (`Autorización fallida: cuenta_distinta`);
+3. comprueba que el acceso concedido sea solo `gmail.readonly` (o `gmail.readonly` y Pub/Sub con `--con-avisos`) y que la cuenta autorizada sea la de `--cuenta`. **Si la cuenta no coincide, no se guarda nada** (`Autorización fallida: cuenta_distinta`);
 4. guarda el refresh token en el archivo, con permisos `0600`, junto al client id y el client secret. El refresh token nunca se imprime.
 
 Termina con `Autorización guardada en /srv/intake/gmail.json (permisos 0600). Ya podés correr npm run recibir.`
+
+Con `--con-avisos` el consentimiento pide `gmail.readonly` y Pub/Sub (`https://www.googleapis.com/auth/pubsub`), y la comprobación del paso 3 exige exactamente esos dos. Es la reautorización de `legales@` para los avisos (ver «Avisos por Pub/Sub (modo continuo)»): el archivo guardado es el mismo, con los mismos tres campos, y sin la opción se sigue pidiendo solo `gmail.readonly`.
 
 ### Correr
 
@@ -201,7 +203,7 @@ Termina con `Autorización guardada en /srv/intake/gmail.json (permisos 0600). Y
 
 #### Qué hace
 
-Con `npm run recibir -- --intervalo 60` y las cuatro variables `GMAIL_PUBSUB_*` definidas, el modo continuo deja de depender solo del sondeo: Gmail publica un aviso en un topic de Pub/Sub cada vez que llega un mail a Recibidos y el programa lo recibe por **pull** (conexión saliente hacia `pubsub.googleapis.com`, **sin endpoint público**: no abre ningún puerto ni listener).
+Con `npm run recibir -- --intervalo 60` y las tres variables `GMAIL_PUBSUB_*` definidas, el modo continuo deja de depender solo del sondeo: Gmail publica un aviso en un topic de Pub/Sub cada vez que llega un mail a Recibidos y el programa lo recibe por **pull** (conexión saliente hacia `pubsub.googleapis.com`, **sin endpoint público**: no abre ningún puerto ni listener).
 
 - Al arrancar llama a `users.watch` sobre el topic (solo `INBOX`) y lo renueva cada 24 h. Después hace una sincronización inicial para recuperar lo que llegó mientras el proceso estaba caído.
 - Una ráfaga de avisos dispara una sola sincronización (la de #14, que lee por `historyId` guardado). El aviso solo es una señal: no decide qué se lee.
@@ -211,27 +213,38 @@ Con `npm run recibir -- --intervalo 60` y las cuatro variables `GMAIL_PUBSUB_*` 
 
 #### Qué pedirle a IT
 
-Una vez, en el proyecto de Google Cloud del Workspace (con `<proyecto>`, `<topic>` y `<suscripcion>` a elección de IT):
+Una vez, en el proyecto de Google Cloud del cliente OAuth (con `<proyecto>`, `<topic>`, `<suscripcion>` y `<dominio>` a elección de IT):
 
 ```
+gcloud services enable pubsub.googleapis.com
 gcloud pubsub topics create <topic>
 gcloud pubsub topics add-iam-policy-binding <topic> \
   --member=serviceAccount:gmail-api-push@system.gserviceaccount.com \
   --role=roles/pubsub.publisher
 gcloud pubsub subscriptions create <suscripcion> --topic=<topic> \
   --ack-deadline=60 --expiration-period=never
-gcloud iam service-accounts create <cuenta>
-gcloud iam service-accounts keys create /srv/intake/pubsub.json \
-  --iam-account=<cuenta>@<proyecto>.iam.gserviceaccount.com
 gcloud pubsub subscriptions add-iam-policy-binding <suscripcion> \
-  --member=serviceAccount:<cuenta>@<proyecto>.iam.gserviceaccount.com \
+  --member=user:legales@<dominio> \
   --role=roles/pubsub.subscriber
 ```
 
 - `gmail-api-push@system.gserviceaccount.com` es la cuenta con la que Gmail publica: necesita `roles/pubsub.publisher` sobre el topic.
 - La suscripción es de tipo pull. `--ack-deadline=60` da un minuto para sincronizar antes de que el aviso se reentregue, y `--expiration-period=never` evita que Pub/Sub la borre por inactividad. La retención por defecto (7 días) alcanza: lo que llegue con el proceso caído se recupera igual con la sincronización inicial.
-- La cuenta de servicio solo recibe `roles/pubsub.subscriber` sobre la suscripción. **No tiene acceso al buzón** ni delegación de dominio: Gmail se sigue leyendo con el refresh token de `legales@`.
-- La política de la organización tiene que permitir crear claves de cuenta de servicio.
+- `legales@` recibe `roles/pubsub.subscriber` **solo sobre la suscripción**, sin roles de proyecto.
+- No hay cuenta de servicio ni clave JSON que crear o custodiar, y sigue sin usarse delegación de dominio: Gmail y Pub/Sub se leen con el refresh token de `legales@`.
+
+#### Reautorizar `legales@` una vez
+
+El refresh token que ya se guardó solo tiene `gmail.readonly`. Para los avisos hay que volver a autorizar con la opción `--con-avisos`:
+
+```
+npm run autorizar-gmail -- --cuenta legales@<dominio> --credenciales /srv/intake/gmail.json --con-avisos
+```
+
+- El consentimiento pide `gmail.readonly` y Pub/Sub (`https://www.googleapis.com/auth/pubsub`): hay que aceptar ambos. Sin la opción se sigue pidiendo solo `gmail.readonly`.
+- El archivo guardado es el mismo, con los mismos tres campos (`clientId`, `clientSecret` y `refreshToken`) y permisos `0600`.
+- Si sale `Autorización fallida: sin_refresh_token`, Google no devolvió un refresh token nuevo: revocar el acceso de la app en la cuenta de `legales@` (Seguridad > Apps de terceros con acceso) y repetir el comando.
+- El mismo refresh token vale para Gmail y para Pub/Sub. El access token de Pub/Sub se pide aparte, acotado a Pub/Sub, y vive solo en memoria.
 
 #### Variables
 
@@ -242,9 +255,8 @@ Se definen **todas o ninguna**: con algunas sí y otras no, el programa sale con
 | `GMAIL_PUBSUB_PROYECTO` | id del proyecto de Google Cloud (nombre corto, no la ruta completa) |
 | `GMAIL_PUBSUB_TOPIC` | nombre corto del topic (`<topic>`) |
 | `GMAIL_PUBSUB_SUSCRIPCION` | nombre corto de la suscripción (`<suscripcion>`) |
-| `GMAIL_PUBSUB_CREDENCIALES` | ruta del archivo JSON de la clave de la cuenta de servicio, por ejemplo `/srv/intake/pubsub.json` |
 
-El archivo de clave **es un secreto**: va fuera del repo (también por enlace simbólico) y con `chmod 600 /srv/intake/pubsub.json`. Se rechazan los permisos abiertos, lo que no es un archivo regular y el JSON inválido o sin los campos de una clave de cuenta de servicio; los mensajes muestran la ruta y nunca el contenido.
+Las credenciales son las de Gmail (las variables `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` y `GMAIL_REFRESH_TOKEN`, o el archivo de «Credenciales»): no hay variable ni archivo propios de Pub/Sub.
 
 #### Correr
 
@@ -252,7 +264,7 @@ El archivo de clave **es un secreto**: va fuera del repo (también por enlace si
 npm run recibir -- --intervalo 60 --base /srv/intake/intake.sqlite --credenciales /srv/intake/gmail.json
 ```
 
-con `GMAIL_PUBSUB_PROYECTO`, `GMAIL_PUBSUB_TOPIC`, `GMAIL_PUBSUB_SUSCRIPCION` y `GMAIL_PUBSUB_CREDENCIALES` en el entorno. `--intervalo` es el intervalo del respaldo y también el del reintento del watch cuando falla. Ejemplo de salida:
+con `GMAIL_PUBSUB_PROYECTO`, `GMAIL_PUBSUB_TOPIC` y `GMAIL_PUBSUB_SUSCRIPCION` en el entorno. `--intervalo` es el intervalo del respaldo y también el del reintento del watch cuando falla. Ejemplo de salida:
 
 ```
 watch: vigente hasta 2026-12-13T10:00:00.000Z
@@ -276,13 +288,15 @@ gmail incremental: historyId 1000 -> 1013; 13 leídos (12 procesados, 0 ya proce
 | `watch` falla no transitoriamente al arrancar, error de Pub/Sub no transitorio, sincronización no transitoria o variables inválidas | el mensaje del error | 1 |
 | Ctrl+C o SIGTERM | — (stdout: `Corte: se guardó hasta la última tanda completa`) | 0 |
 
-Mensajes de configuración: `Faltan variables de los avisos de Gmail (…): definí las cuatro o ninguna.`, `La variable <NOMBRE> no es un nombre válido de Google Cloud.` y `El archivo de la cuenta de servicio <ruta> …` (ruta fuera del repo, permisos, JSON).
+Mensajes de configuración: `Faltan variables de los avisos de Gmail (…): definí las tres o ninguna.` y `La variable <NOMBRE> no es un nombre válido de Google Cloud.`
 
 Los errores de Pub/Sub son `Pub/Sub: <código>`, más ` (HTTP <estado>)` si hubo respuesta:
 
 - `red` y `cuota_o_servidor` son transitorios: el programa reintenta solo.
-- `no_autorizado` y `credencial_invalida`: la clave no sirve (revocada, borrada o mal copiada); pedirle a IT una clave nueva.
-- `permiso`: la cuenta de servicio no tiene `roles/pubsub.subscriber` sobre la suscripción.
+- `no_autorizado`: Pub/Sub rechazó el acceso.
+- `credencial_invalida`: el client id o el client secret no sirven (revisar las credenciales de Gmail).
+- `scope_faltante`: el refresh token no incluye Pub/Sub, o se revocó. El mensaje dice `volvé a correr npm run autorizar-gmail con --con-avisos`: reautorizar como en «Reautorizar `legales@` una vez».
+- `permiso`: a `legales@` le falta `roles/pubsub.subscriber` sobre la suscripción, o la API de Pub/Sub no está habilitada en el proyecto del cliente OAuth (`gcloud services enable pubsub.googleapis.com`).
 - `no_existe`: revisar `GMAIL_PUBSUB_PROYECTO` y `GMAIL_PUBSUB_SUSCRIPCION`.
 - `http`: respuesta inesperada de Pub/Sub.
 
@@ -290,14 +304,15 @@ Si `watch` falla al arrancar con `Gmail: permiso` o `Gmail: http`, lo más proba
 
 #### Privacidad y red
 
-Además de `gmail.googleapis.com` y `oauth2.googleapis.com`, el programa habla con `pubsub.googleapis.com`. A Pub/Sub solo le envía la cantidad de avisos que pide y los ids de confirmación: ningún contenido de mails. La salida muestra solo `historyId`, cantidades, el vencimiento del watch y códigos; nunca direcciones, ids de confirmación ni nombres de recursos. El token de Pub/Sub vive solo en memoria.
+Además de `gmail.googleapis.com` y `oauth2.googleapis.com`, el programa habla con `pubsub.googleapis.com`. A Pub/Sub solo le envía la cantidad de avisos que pide y los ids de confirmación: ningún contenido de mails. La salida muestra solo `historyId`, cantidades, el vencimiento del watch y códigos; nunca direcciones, ids de confirmación ni nombres de recursos. El token de Pub/Sub vive solo en memoria. No hay otro secreto que custodiar: el refresh token sigue en el archivo `0600` o en las variables de Gmail.
 
 #### Límites
 
 - Un solo proceso `recibir` por base: sigue sin haber lock entre procesos.
 - Si una sincronización tarda más que `--ack-deadline` (60 s), Pub/Sub reentrega el aviso y se hace una sincronización extra, inocua (lo ya guardado da «ya procesado»).
 - Pub/Sub entrega al menos una vez y sin orden garantizado, y los avisos pueden demorarse o perderse: por eso el respaldo cada `--intervalo`.
-- No crea el topic, la suscripción, la cuenta de servicio ni los permisos: lo hace IT con los comandos de arriba. Tampoco cambia el scope de `legales@` (sigue siendo `gmail.readonly`).
+- No crea el topic, la suscripción ni los permisos: lo hace IT con los comandos de arriba.
+- Si la organización aplica el control de sesión de Google Cloud, el refresh token puede caducar y habrá que reautorizar con `--con-avisos`.
 
 ### Códigos de salida y errores
 

@@ -9,9 +9,6 @@ import { fileURLToPath } from 'node:url';
 import {
   comprobarDestino, CredencialesInvalidas, guardarCredenciales, leerCliente, leerCredenciales,
 } from '../src/fuentes/credenciales.ts';
-import { createSign, createVerify, generateKeyPairSync } from 'node:crypto';
-import { leerCuentaDeServicio } from '../src/fuentes/credenciales.ts';
-import { cuentaDePrueba, EMAIL_SERVICIO, escribirCuentaDeServicio } from './cuenta-de-servicio.ts';
 
 const ID = 'id-cliente-de-prueba', SECRETO = 'secreto-de-prueba-no-real', REFRESH = 'refresh-de-prueba-no-real';
 const TRES = { clientId: ID, clientSecret: SECRETO, refreshToken: REFRESH };
@@ -128,71 +125,5 @@ test('CA-G7: guardarCredenciales escribe 0600 por temporal y rename, reemplaza e
     assert.deepEqual(readdirSync(tmp), antes);
 
     rechaza(() => comprobarDestino(dir), dir, 'no es un archivo regular');
-  });
-});
-
-test('CA-P15: leerCuentaDeServicio devuelve email y clave de un archivo 0600 fuera del repo y rechaza lo inseguro o roto sin mostrar su contenido', () => {
-  const dentroDelRepo = fileURLToPath(new URL('../pubsub-prueba.json', import.meta.url));
-  conTmp((tmp) => {
-    const { publica, json } = cuentaDePrueba();
-    const pem = String(json['private_key']);
-    const cuerpoPem = pem.split('\n')[1] ?? '';
-    assert.ok(cuerpoPem.length > 20);
-    const sinFiltrar = (mensaje: string) => {
-      assert.ok(!mensaje.includes(cuerpoPem), 'el mensaje trae parte del PEM');
-      assert.ok(!mensaje.includes(EMAIL_SERVICIO), 'el mensaje trae el email de la cuenta');
-    };
-
-    // Archivo válido: el email y una clave RSA que firma y verifica con la pública; token_uri y el resto se ignoran.
-    const buena = escribirCuentaDeServicio(tmp);
-    const cuenta = leerCuentaDeServicio(buena);
-    assert.equal(cuenta.email, EMAIL_SERVICIO);
-    assert.equal(cuenta.clave.type, 'private');
-    assert.equal(cuenta.clave.asymmetricKeyType, 'rsa');
-    const firma = createSign('RSA-SHA256').update('texto de prueba').sign(cuenta.clave);
-    assert.ok(createVerify('RSA-SHA256').update('texto de prueba').verify(publica, firma));
-
-    // Dentro del repo: ni siquiera se crea el archivo del caso.
-    assert.ok(!existsSync(dentroDelRepo));
-    sinFiltrar(rechaza(() => leerCuentaDeServicio(dentroDelRepo), dentroDelRepo, 'queda dentro del repo', 'cuenta de servicio'));
-    assert.ok(!existsSync(dentroDelRepo));
-
-    // Enlace simbólico en tmp hacia un archivo del repo.
-    const enlace = join(tmp, 'enlace.json');
-    symlinkSync(fileURLToPath(new URL('../package.json', import.meta.url)), enlace);
-    sinFiltrar(rechaza(() => leerCuentaDeServicio(enlace), enlace, 'queda dentro del repo'));
-
-    // Carpeta, permisos abiertos e inexistente.
-    mkdirSync(join(tmp, 'carpeta.json'));
-    sinFiltrar(rechaza(() => leerCuentaDeServicio(join(tmp, 'carpeta.json')), join(tmp, 'carpeta.json'), 'no es un archivo regular'));
-    const abierta = escribirCuentaDeServicio(tmp, 'abierta.json');
-    chmodSync(abierta, 0o644);
-    sinFiltrar(rechaza(() => leerCuentaDeServicio(abierta), abierta, '0644', 'chmod 600'));
-    const falta = join(tmp, 'no-existe.json');
-    sinFiltrar(rechaza(() => leerCuentaDeServicio(falta), falta, 'No se pudo leer el archivo de la cuenta de servicio', 'ENOENT'));
-
-    // JSON roto, que no es objeto, sin campos o con una clave que no sirve.
-    const roto = archivo(tmp, 'roto.json', '{"private_key": "' + pem.slice(0, 40));
-    const mensajeRoto = rechaza(() => leerCuentaDeServicio(roto), roto, 'no es un JSON válido con client_email y private_key (clave RSA)');
-    assert.ok(!mensajeRoto.includes('"private_key"'));
-    sinFiltrar(mensajeRoto);
-    const invalidos: [string, unknown][] = [
-      ['arreglo.json', []],
-      ['sin-email.json', { private_key: pem }],
-      ['email-vacio.json', { client_email: '', private_key: pem }],
-      ['sin-clave.json', { client_email: EMAIL_SERVICIO }],
-      ['clave-numerica.json', { client_email: EMAIL_SERVICIO, private_key: 7 }],
-      ['clave-falsa.json', { client_email: EMAIL_SERVICIO, private_key: 'no-es-una-clave' }],
-      ['clave-ec.json', {
-        client_email: EMAIL_SERVICIO,
-        private_key: generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ type: 'pkcs8', format: 'pem' }),
-      }],
-    ];
-    for (const [nombre, contenido] of invalidos) {
-      const ruta = archivo(tmp, nombre, contenido);
-      const m = rechaza(() => leerCuentaDeServicio(ruta), ruta, 'no es un JSON válido con client_email y private_key (clave RSA)');
-      sinFiltrar(m);
-      assert.ok(!m.includes('no-es-una-clave'));
-    }
   });
 });

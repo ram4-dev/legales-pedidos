@@ -1,14 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createVerify } from 'node:crypto';
 import { crearSuscriptor, ErrorPubSub } from '../src/fuentes/pubsub-http.ts';
 import type { CodigoErrorPubSub, DependenciasPubSub } from '../src/fuentes/pubsub-http.ts';
 import type { ConfigAvisos } from '../src/fuentes/gmail-avisos.ts';
-import { cuentaDePrueba, EMAIL_SERVICIO } from './cuenta-de-servicio.ts';
-import { CONFIG_PRUEBA, fetchDePubSub, relojFalso, SuscriptorFalso } from './suscriptor-falso.ts';
+import { CONFIG_PRUEBA, CRED_PRUEBA, fetchDePubSub, relojFalso, SuscriptorFalso } from './suscriptor-falso.ts';
 import type { PedidoPubSub } from './suscriptor-falso.ts';
 
-const CONFIG: ConfigAvisos = { ...CONFIG_PRUEBA, credenciales: '/srv/intake/pubsub.json' };
+const CONFIG: ConfigAvisos = CONFIG_PRUEBA;
 const ACCESO = 'acceso-pubsub-de-prueba-no-real';
 const URL_TOKEN = 'https://oauth2.googleapis.com/token';
 const API = 'https://pubsub.googleapis.com/v1/projects/proyecto-de-prueba/subscriptions/suscripcion-de-prueba';
@@ -17,13 +15,14 @@ const SIN_SEÑAL = new AbortController().signal;
 const json = (estado: number, cuerpo: unknown) =>
   new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'content-type': 'application/json' } });
 const tokenOk = () => json(200, { access_token: ACCESO, expires_in: 3599, token_type: 'Bearer' });
+const SCOPE_PUBSUB = 'https://www.googleapis.com/auth/pubsub';
 
 function armar(deps: DependenciasPubSub = {}, config: ConfigAvisos = CONFIG) {
   const sus = new SuscriptorFalso();
   const reloj = relojFalso();
   const fallas = { token: [] as (Response | Error)[], pull: [] as (Response | Error)[], ack: [] as (Response | Error)[] };
   const fetch = fetchDePubSub(sus, { fallas });
-  const cliente = crearSuscriptor(config, cuentaDePrueba().cuenta, { fetch, ahora: reloj.ahora, ...deps });
+  const cliente = crearSuscriptor(config, CRED_PRUEBA, { fetch, ahora: reloj.ahora, ...deps });
   return { sus, reloj, fallas, fetch, cliente };
 }
 
@@ -40,7 +39,6 @@ test('CA-P17: pull y ack arman los pedidos REST, escapan los nombres y reusan el
   const [token, pull, ack] = fetch.pedidos;
   assert.equal(token?.metodo, 'POST');
   assert.equal(token?.url, URL_TOKEN);
-  assert.equal((token?.cuerpo as URLSearchParams).get('grant_type'), 'urn:ietf:params:oauth:grant-type:jwt-bearer');
   assert.equal(pull?.metodo, 'POST');
   assert.equal(pull?.url, `${API}:pull`);
   assert.equal(JSON.stringify(pull?.cuerpo), JSON.stringify({ maxMessages: 100 }));
@@ -65,7 +63,7 @@ test('CA-P17: pull y ack arman los pedidos REST, escapan los nombres y reusan el
     urls.push(url);
     return url === URL_TOKEN ? tokenOk() : json(200, {});
   }) as typeof fetch;
-  const raro = crearSuscriptor({ ...CONFIG, proyecto: 'a/b?c', suscripcion: 'a b' }, cuentaDePrueba().cuenta, { fetch: falso, ahora: reloj.ahora });
+  const raro = crearSuscriptor({ ...CONFIG, proyecto: 'a/b?c', suscripcion: 'a b' }, CRED_PRUEBA, { fetch: falso, ahora: reloj.ahora });
   await raro.pull(5, SIN_SEÑAL);
   await raro.ack(['x']);
   assert.deepEqual(urls.slice(1), [
@@ -74,27 +72,18 @@ test('CA-P17: pull y ack arman los pedidos REST, escapan los nombres y reusan el
   ]);
 });
 
-test('CA-P17: el token se pide con un JWT RS256 firmado con la clave de la cuenta de servicio', async () => {
-  const { reloj, fetch, cliente } = armar();
+test('CA-P17: el token se pide con grant_type=refresh_token, las credenciales de Gmail y scope pubsub, sin JWT', async () => {
+  const { fetch, cliente } = armar();
   await cliente.pull(100, SIN_SEÑAL);
   const pedidos = pedidosDeToken(fetch);
   assert.equal(pedidos.length, 1);
-  const assertion = (pedidos[0]?.cuerpo as URLSearchParams).get('assertion') ?? '';
-  const partes = assertion.split('.');
-  assert.equal(partes.length, 3);
-  const [cabecera = '', claims = '', firma = ''] = partes;
-  const leer = (p: string) => JSON.parse(Buffer.from(p, 'base64url').toString('utf8')) as Record<string, unknown>;
-  assert.equal(JSON.stringify(leer(cabecera)), JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const c = leer(claims);
-  assert.equal(c['iss'], EMAIL_SERVICIO);
-  assert.equal(c['scope'], 'https://www.googleapis.com/auth/pubsub');
-  assert.equal(c['aud'], 'https://oauth2.googleapis.com/token');
-  assert.equal(c['iat'], Math.floor(reloj.ahora() / 1000));
-  assert.equal((c['exp'] as number) - (c['iat'] as number), 3600);
-  const valida = createVerify('RSA-SHA256').update(`${cabecera}.${claims}`).verify(cuentaDePrueba().publica, Buffer.from(firma, 'base64url'));
-  assert.equal(valida, true);
-  // El token_uri del archivo no se usa: todo pedido de token va al endpoint de Google.
-  assert.notEqual(cuentaDePrueba().json['token_uri'], URL_TOKEN);
+  assert.equal(pedidos[0]?.metodo, 'POST');
+  const formulario = pedidos[0]?.cuerpo as URLSearchParams;
+  assert.equal(JSON.stringify(Object.fromEntries(formulario)), JSON.stringify({
+    client_id: CRED_PRUEBA.clientId, client_secret: CRED_PRUEBA.clientSecret, refresh_token: CRED_PRUEBA.refreshToken,
+    grant_type: 'refresh_token', scope: 'https://www.googleapis.com/auth/pubsub',
+  }));
+  assert.equal(formulario.has('assertion'), false);
   assert.ok(fetch.pedidos.every((p) => p.url === URL_TOKEN || p.url.startsWith('https://pubsub.googleapis.com/')));
 });
 
@@ -113,7 +102,7 @@ test('CA-P17: pull devuelve [] con {} y solo ackId y data; ack sin ids no hace p
     pedidos.push(url);
     return url === URL_TOKEN ? tokenOk() : json(200, cuerpos.shift());
   }) as typeof fetch;
-  const cliente = crearSuscriptor(CONFIG, cuentaDePrueba().cuenta, { fetch: falso });
+  const cliente = crearSuscriptor(CONFIG, CRED_PRUEBA, { fetch: falso });
   assert.equal(JSON.stringify(await cliente.pull(100, SIN_SEÑAL)), '[]');
   assert.equal(
     JSON.stringify(await cliente.pull(100, SIN_SEÑAL)),
@@ -149,15 +138,19 @@ test('CA-P17: un 401 renueva el token una vez', async () => {
 
 const SENSIBLES = [
   'sofia.paz@empresa.test', 'Asunto: NDA con Acme Logística S.A.', ACCESO, 'proyecto-de-prueba', 'suscripcion-de-prueba', 'motivoRaro',
+  CRED_PRUEBA.refreshToken, CRED_PRUEBA.clientSecret,
 ];
 const cuerpoSensible = () => JSON.stringify({
   error: { code: 500, message: `sofia.paz@empresa.test ${SENSIBLES[1]} ${ACCESO} projects/proyecto-de-prueba`, errors: [{ reason: 'motivoRaro' }] },
+  error_description: `${CRED_PRUEBA.refreshToken} ${CRED_PRUEBA.clientSecret}`,
 });
+// Respuesta de error del endpoint de token: el campo `error` es lo único que se mira; el resto es sensible.
+const respuestaOAuth = (estado: number, error: unknown) => new Response(
+  JSON.stringify({ error, error_description: `sofia.paz@empresa.test ${ACCESO} ${CRED_PRUEBA.refreshToken} ${CRED_PRUEBA.clientSecret}` }),
+  { status: estado, headers: { 'content-type': 'application/json' } });
 const respuesta = (estado: number) => new Response(cuerpoSensible(), { status: estado, headers: { 'content-type': 'application/json' } });
 
-test('CA-P18: los errores son códigos de una lista cerrada sin cuerpo, token, clave ni nombres de recursos', async () => {
-  const pem = String(cuentaDePrueba().json['private_key']).split('\n')[1]?.slice(0, 40) ?? '';
-  assert.equal(pem.length, 40);
+test('CA-P18: los errores son códigos de una lista cerrada sin cuerpo, token, secreto ni nombres de recursos', async () => {
   interface Caso { donde: 'pull' | 'ack' | 'token'; falla: () => Response | Error; codigo: CodigoErrorPubSub; estado: number | null; transitorio: boolean }
   const casos: Caso[] = [
     { donde: 'pull', falla: () => new TypeError('fetch failed'), codigo: 'red', estado: null, transitorio: true },
@@ -175,6 +168,14 @@ test('CA-P18: los errores son códigos de una lista cerrada sin cuerpo, token, c
     { donde: 'pull', falla: () => new Response(`no es json ${SENSIBLES[0]}`, { status: 200 }), codigo: 'http', estado: 200, transitorio: false },
     { donde: 'token', falla: () => respuesta(400), codigo: 'credencial_invalida', estado: 400, transitorio: false },
     { donde: 'token', falla: () => respuesta(401), codigo: 'credencial_invalida', estado: 401, transitorio: false },
+    ...[400, 401].flatMap((e): Caso[] => [
+      { donde: 'token', falla: () => respuestaOAuth(e, 'invalid_scope'), codigo: 'scope_faltante', estado: e, transitorio: false },
+      { donde: 'token', falla: () => respuestaOAuth(e, 'invalid_grant'), codigo: 'scope_faltante', estado: e, transitorio: false },
+      { donde: 'token', falla: () => respuestaOAuth(e, 'invalid_client'), codigo: 'credencial_invalida', estado: e, transitorio: false },
+      { donde: 'token', falla: () => new Response(`no es json ${SENSIBLES[0]}`, { status: e }), codigo: 'credencial_invalida', estado: e, transitorio: false },
+    ]),
+    { donde: 'token', falla: () => new Response(new ReadableStream<Uint8Array>({ start(c) { c.error(new TypeError('terminated')); } }), { status: 400 }), codigo: 'red', estado: null, transitorio: true },
+    { donde: 'token', falla: () => json(200, { access_token: ACCESO, scope: 'https://www.googleapis.com/auth/gmail.readonly' }), codigo: 'scope_faltante', estado: null, transitorio: false },
     { donde: 'token', falla: () => respuesta(403), codigo: 'no_autorizado', estado: 403, transitorio: false },
     { donde: 'token', falla: () => json(200, { token_type: 'Bearer' }), codigo: 'no_autorizado', estado: 200, transitorio: false },
     { donde: 'token', falla: () => respuesta(429), codigo: 'cuota_o_servidor', estado: 429, transitorio: true },
@@ -184,7 +185,8 @@ test('CA-P18: los errores son códigos de una lista cerrada sin cuerpo, token, c
     const { sus, fallas, cliente } = armar();
     sus.publicar({ historyId: '1001' });
     fallas[caso.donde].push(caso.falla());
-    const esperado = `Pub/Sub: ${caso.codigo}` + (caso.estado === null ? '' : ` (HTTP ${caso.estado})`);
+    const esperado = `Pub/Sub: ${caso.codigo}` + (caso.estado === null ? '' : ` (HTTP ${caso.estado})`)
+      + (caso.codigo === 'scope_faltante' ? ': volvé a correr npm run autorizar-gmail con --con-avisos' : '');
     const accion = caso.donde === 'ack' ? cliente.ack(['ack-de-prueba-1']) : cliente.pull(100, SIN_SEÑAL);
     await assert.rejects(accion, (e: unknown) => {
       assert.ok(e instanceof ErrorPubSub, `se esperaba ErrorPubSub y llegó ${String(e)}`);
@@ -193,12 +195,18 @@ test('CA-P18: los errores son códigos de una lista cerrada sin cuerpo, token, c
       assert.equal(e.estado, caso.estado);
       assert.equal(e.transitorio, caso.transitorio);
       assert.equal(e.cause, undefined);
-      for (const s of [...SENSIBLES, pem, 'oauth2.googleapis.com', 'pubsub.googleapis.com']) {
+      for (const s of [...SENSIBLES, 'oauth2.googleapis.com', 'pubsub.googleapis.com']) {
         assert.ok(!e.message.includes(s) && !(e.stack ?? '').includes(s), `el error muestra ${s}`);
       }
       return true;
     }, esperado);
   }
+
+  // Un token con scope que incluye pubsub (además de otros) funciona.
+  const { sus, fallas, cliente } = armar();
+  const id = sus.publicar({ historyId: '1001' });
+  fallas.token.push(json(200, { access_token: ACCESO, expires_in: 3599, scope: `https://www.googleapis.com/auth/gmail.readonly ${SCOPE_PUBSUB}`, token_type: 'Bearer' }));
+  assert.deepEqual((await cliente.pull(100, SIN_SEÑAL)).map((m) => m.ackId), [id]);
 });
 
 test('CA-P18: una señal abortada relanza su motivo y no es error de red', async () => {
@@ -242,7 +250,7 @@ test('CA-P18: una señal abortada relanza su motivo y no es error de red', async
       señal.addEventListener('abort', () => { rechaza(señal.reason); }, { once: true });
     });
   }) as typeof fetch;
-  const lento = crearSuscriptor(CONFIG, cuentaDePrueba().cuenta, { fetch: colgado, señal: enProceso.signal, tiempoMaximo: 20 });
+  const lento = crearSuscriptor(CONFIG, CRED_PRUEBA, { fetch: colgado, señal: enProceso.signal, tiempoMaximo: 20 });
   const porTiempo = await motivo(() => lento.pull(100, SIN_SEÑAL));
   assert.ok(porTiempo instanceof ErrorPubSub);
   assert.equal(porTiempo.message, 'Pub/Sub: red');
@@ -336,7 +344,7 @@ test('CA-P18: si el tiempo máximo vence mientras se lee el cuerpo de un 2xx es 
     });
     return new Response(cuerpo, { status: 200 });
   }) as typeof fetch;
-  const lento = crearSuscriptor(CONFIG, cuentaDePrueba().cuenta, { fetch: colgado, señal: enProceso.signal, tiempoMaximo: 20 });
+  const lento = crearSuscriptor(CONFIG, CRED_PRUEBA, { fetch: colgado, señal: enProceso.signal, tiempoMaximo: 20 });
   await assert.rejects(lento.pull(100, SIN_SEÑAL), (e: unknown) => {
     assert.ok(e instanceof ErrorPubSub);
     assert.equal(e.message, 'Pub/Sub: red');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,20 +8,20 @@ import { leerBandeja } from '../src/bandeja.ts';
 import { procesarBandeja } from '../src/intake.ts';
 import { CORTE, recibir } from '../src/recibir.ts';
 import type { DependenciasRecibir } from '../src/recibir.ts';
-import { ErrorGmail } from '../src/fuentes/gmail-http.ts';
+import { crearClienteGmail, ErrorGmail } from '../src/fuentes/gmail-http.ts';
 import { FUENTE } from '../src/fuentes/gmail.ts';
 import { crearSuscriptor as crearSuscriptorHttp } from '../src/fuentes/pubsub-http.ts';
 import { abrirStore } from '../src/store.ts';
 import type { Store } from '../src/store.ts';
-import { BuzonFalso, correo, demo } from './buzon-falso.ts';
-import { cuentaDePrueba, escribirCuentaDeServicio } from './cuenta-de-servicio.ts';
-import { fetchDePubSub, relojFalso, SuscriptorFalso } from './suscriptor-falso.ts';
+import { BuzonFalso, correo, demo, fetchDeBuzon } from './buzon-falso.ts';
+import { CRED_PRUEBA, fetchDePubSub, relojFalso, SuscriptorFalso, TOPIC_PRUEBA } from './suscriptor-falso.ts';
 import type { RelojFalso } from './suscriptor-falso.ts';
 
 const DEMO = fileURLToPath(new URL('../fixtures/bandeja-demo', import.meta.url));
 const ENV_GMAIL = {
   GMAIL_CLIENT_ID: 'id-cliente-de-prueba', GMAIL_CLIENT_SECRET: 'secreto-de-prueba-no-real', GMAIL_REFRESH_TOKEN: 'refresh-de-prueba-no-real',
 };
+const URL_TOKEN = 'https://oauth2.googleapis.com/token';
 const WATCH_VIGENTE = 'watch: vigente hasta 2026-12-13T10:00:00.000Z';
 
 interface Corrida {
@@ -31,10 +31,11 @@ interface Corrida {
 interface Extra {
   env?: NodeJS.ProcessEnv;
   crearSuscriptor?: DependenciasRecibir['crearSuscriptor'];
+  crearCliente?: DependenciasRecibir['crearCliente'];
   alGuardar?: () => void;   // antes de cada procesarNuevos que trae mensajes
 }
 interface Prueba {
-  tmp: string; base: string; rutaServicio: string; env: NodeJS.ProcessEnv;
+  tmp: string; base: string; env: NodeJS.ProcessEnv;
   buzon: BuzonFalso; sus: SuscriptorFalso; reloj: RelojFalso; bitacora: string[]; ac: AbortController;
   correr: (argv: string[], extra?: Extra) => Promise<Corrida>;
 }
@@ -43,11 +44,10 @@ interface Prueba {
 async function conPrueba(fn: (p: Prueba) => Promise<void>): Promise<void> {
   const tmp = mkdtempSync(join(tmpdir(), 'avisos-'));
   const base = join(tmp, 'b.sqlite');
-  const rutaServicio = escribirCuentaDeServicio(tmp);
   const env: NodeJS.ProcessEnv = {
     INTAKE_BASE: base, ...ENV_GMAIL,
     GMAIL_PUBSUB_PROYECTO: 'proyecto-de-prueba', GMAIL_PUBSUB_TOPIC: 'topic-de-prueba',
-    GMAIL_PUBSUB_SUSCRIPCION: 'suscripcion-de-prueba', GMAIL_PUBSUB_CREDENCIALES: rutaServicio,
+    GMAIL_PUBSUB_SUSCRIPCION: 'suscripcion-de-prueba',
   };
   const bitacora: string[] = [];
   const buzon = new BuzonFalso();
@@ -62,10 +62,10 @@ async function conPrueba(fn: (p: Prueba) => Promise<void>): Promise<void> {
       env: extra.env ?? env,
       salida: (t) => { salida.push(t); },
       error: (t) => { error.push(t); },
-      crearCliente: () => { clientes += 1; return buzon; },
-      crearSuscriptor: (config, cuenta, señal) => {
+      crearCliente: (cred, señal) => { clientes += 1; return extra.crearCliente?.(cred, señal) ?? buzon; },
+      crearSuscriptor: (config, cred, señal) => {
         suscriptores += 1;
-        return extra.crearSuscriptor?.(config, cuenta, señal) ?? sus;
+        return extra.crearSuscriptor?.(config, cred, señal) ?? sus;
       },
       ahora: reloj.ahora,
       esperar: reloj.esperar,
@@ -89,7 +89,7 @@ async function conPrueba(fn: (p: Prueba) => Promise<void>): Promise<void> {
     return { codigo, salida, error, clientes, suscriptores, aperturas, cierres };
   };
   try {
-    await fn({ tmp, base, rutaServicio, env, buzon, sus, reloj, bitacora, ac, correr });
+    await fn({ tmp, base, env, buzon, sus, reloj, bitacora, ac, correr });
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -288,7 +288,7 @@ test('CA-P10: el respaldo corre cada --intervalo (60 por defecto) sin avisos y -
 test('CA-P11: un error no transitorio de Pub/Sub sale con 1 con su mensaje cerrado', async () => {
   await conPrueba(async (p) => {
     const r = await p.correr([], {
-      crearSuscriptor: (config, cuenta, señal) => crearSuscriptorHttp(config, cuenta, {
+      crearSuscriptor: (config, cred, señal) => crearSuscriptorHttp(config, cred, {
         fetch: fetchDePubSub(p.sus, { fallas: { pull: [new Response('', { status: 403 })] } }),
         ahora: p.reloj.ahora, señal,
       }),
@@ -318,7 +318,7 @@ test('CA-P13: con variables GMAIL_PUBSUB_* incompletas o inválidas sale con 1 a
     const incompleto = await p.correr([], { env: { INTAKE_BASE: p.base, ...ENV_GMAIL, GMAIL_PUBSUB_TOPIC: 'topic-de-prueba' } });
     assert.equal(incompleto.codigo, 1);
     assert.equal(incompleto.error.length, 1);
-    for (const v of ['GMAIL_PUBSUB_PROYECTO', 'GMAIL_PUBSUB_SUSCRIPCION', 'GMAIL_PUBSUB_CREDENCIALES']) {
+    for (const v of ['GMAIL_PUBSUB_PROYECTO', 'GMAIL_PUBSUB_SUSCRIPCION']) {
       assert.ok(incompleto.error[0]?.includes(v), v);
     }
     assert.deepEqual([incompleto.aperturas, incompleto.clientes], [0, 0]);
@@ -372,17 +372,64 @@ test('CA-P14: sin variables GMAIL_PUBSUB_* o con --una-vez recibir no usa avisos
   });
 });
 
-test('CA-P15: un archivo de cuenta de servicio inseguro hace salir a recibir con 1 antes de abrir la base', async () => {
+test('CA-P15: recibir usa las credenciales de Gmail del archivo también para Pub/Sub, con un token propio y scope acotado', async () => {
   await conPrueba(async (p) => {
-    chmodSync(p.rutaServicio, 0o644);
-    const r = await p.correr([]);
+    const ruta = join(p.tmp, 'gmail.json');
+    writeFileSync(ruta, JSON.stringify(CRED_PRUEBA), { mode: 0o600 });
+    const env: NodeJS.ProcessEnv = {
+      INTAKE_BASE: p.base, GMAIL_CREDENCIALES: ruta,
+      GMAIL_PUBSUB_PROYECTO: 'proyecto-de-prueba', GMAIL_PUBSUB_TOPIC: 'topic-de-prueba', GMAIL_PUBSUB_SUSCRIPCION: 'suscripcion-de-prueba',
+    };
+    const tokens: { para: string; formulario: URLSearchParams }[] = [];
+    const anotar = (para: string, f: typeof fetch): typeof fetch => (async (entrada: string | URL | Request, init?: RequestInit) => {
+      if (String(entrada) === URL_TOKEN && init?.method === 'POST') tokens.push({ para, formulario: new URLSearchParams(String(init.body)) });
+      return f(entrada, init);
+    }) as typeof fetch;
+    p.reloj.alEsperar = () => p.ac.abort();
+    const r = await p.correr([], {
+      env,
+      crearCliente: (cred, señal) => crearClienteGmail(cred, {
+        fetch: anotar('gmail', fetchDeBuzon(p.buzon)), esperar: async () => {}, señal,
+      }),
+      crearSuscriptor: (config, cred, señal) => crearSuscriptorHttp(config, cred, {
+        fetch: anotar('pubsub', fetchDePubSub(p.sus)), ahora: p.reloj.ahora, señal,
+      }),
+    });
+    assert.equal(r.codigo, 0);
+    assert.deepEqual(r.error, []);
+    assert.deepEqual(tokens.map((t) => t.para), ['gmail', 'pubsub']);
+    const [gmail, pubsub] = tokens.map((t) => t.formulario);
+    assert.equal(JSON.stringify(Object.fromEntries(gmail ?? [])), JSON.stringify({
+      client_id: CRED_PRUEBA.clientId, client_secret: CRED_PRUEBA.clientSecret, refresh_token: CRED_PRUEBA.refreshToken, grant_type: 'refresh_token',
+    }));
+    assert.equal(JSON.stringify(Object.fromEntries(pubsub ?? [])), JSON.stringify({
+      client_id: CRED_PRUEBA.clientId, client_secret: CRED_PRUEBA.clientSecret, refresh_token: CRED_PRUEBA.refreshToken, grant_type: 'refresh_token',
+      scope: 'https://www.googleapis.com/auth/pubsub',
+    }));
+    assert.deepEqual(p.buzon.watches, [TOPIC_PRUEBA]);
+    assert.equal(r.salida.at(-1), CORTE);
+  });
+});
+
+test('CA-P15: un refresh token sin scope pubsub hace salir a recibir con 1 y la instrucción de reautorizar, después del watch y de la sincronización inicial y sin confirmar', async () => {
+  await conPrueba(async (p) => {
+    p.sus.publicar({ historyId: '1001' });
+    const sensible = 'texto sensible';
+    const r = await p.correr([], {
+      crearSuscriptor: (config, cred, señal) => crearSuscriptorHttp(config, cred, {
+        fetch: fetchDePubSub(p.sus, { fallas: {
+          token: [new Response(JSON.stringify({ error: 'invalid_scope', error_description: sensible }), { status: 400 })],
+        } }),
+        ahora: p.reloj.ahora, señal,
+      }),
+    });
     assert.equal(r.codigo, 1);
-    assert.equal(r.error.length, 1);
-    assert.match(r.error[0] ?? '', /chmod 600/);
-    assert.ok(r.error[0]?.includes(p.rutaServicio));
-    assert.ok(!r.error[0]?.includes(String(cuentaDePrueba().json['private_key']).slice(30, 70)));
-    assert.deepEqual([r.aperturas, r.clientes, r.suscriptores], [0, 0, 0]);
-    assert.equal(existsSync(p.base), false);
-    assert.deepEqual(p.buzon.watches, []);
+    assert.deepEqual(r.error, ['Pub/Sub: scope_faltante (HTTP 400): volvé a correr npm run autorizar-gmail con --con-avisos']);
+    assert.deepEqual(p.buzon.watches, [TOPIC_PRUEBA]);
+    assert.ok(p.buzon.llamadas.includes('profile'), 'la sincronización inicial corrió');
+    assert.deepEqual(p.sus.acks, []);
+    assert.equal(p.sus.maximos.length, 0, 'el pedido falló antes de llegar al suscriptor');
+    assert.deepEqual([r.aperturas, r.cierres], [1, 1]);
+    assert.ok(![...r.salida, ...r.error].some((l) => l.includes(sensible)));
   });
 });

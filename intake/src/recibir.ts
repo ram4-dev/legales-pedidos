@@ -1,7 +1,7 @@
 import { setTimeout } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
-import { CredencialesInvalidas, leerCredenciales, leerCuentaDeServicio } from './fuentes/credenciales.ts';
-import type { Credenciales, CuentaDeServicio } from './fuentes/credenciales.ts';
+import { CredencialesInvalidas, leerCredenciales } from './fuentes/credenciales.ts';
+import type { Credenciales } from './fuentes/credenciales.ts';
 import { ConfigAvisosInvalida, correrContinuo, leerConfigAvisos, topicCompleto } from './fuentes/gmail-avisos.ts';
 import type { ClienteWatch, ConfigAvisos, Suscriptor } from './fuentes/gmail-avisos.ts';
 import { crearClienteGmail, ErrorGmail } from './fuentes/gmail-http.ts';
@@ -23,7 +23,7 @@ export interface DependenciasRecibir {
   salida: (texto: string) => void;
   error: (texto: string) => void;
   crearCliente: (cred: Credenciales, señal: AbortSignal) => ClienteGmail & ClienteWatch;
-  crearSuscriptor: (config: ConfigAvisos, cuenta: CuentaDeServicio, señal: AbortSignal) => Suscriptor;
+  crearSuscriptor: (config: ConfigAvisos, cred: Credenciales, señal: AbortSignal) => Suscriptor;
   ahora: () => number;
   esperar: (ms: number, señal: AbortSignal) => Promise<void>;
   señal: AbortSignal;
@@ -97,7 +97,7 @@ function porDefecto(): DependenciasRecibir {
     salida: (t) => console.log(t),
     error: (t) => console.error(t),
     crearCliente: (cred, señal) => crearClienteGmail(cred, { señal }),
-    crearSuscriptor: (config, cuenta, señal) => crearSuscriptorHttp(config, cuenta, { señal }),
+    crearSuscriptor: (config, cred, señal) => crearSuscriptorHttp(config, cred, { señal }),
     ahora: () => Date.now(),
     esperar: (ms, señal) => setTimeout(ms, undefined, { signal: señal }),
     señal: new AbortController().signal,
@@ -120,8 +120,7 @@ export async function recibir(argv: string[], deps: Partial<DependenciasRecibir>
   try {
     const ruta = resolverRutaBase(args.base, d.env);            // no crea nada
     const cred = leerCredenciales(args.credenciales, d.env);    // antes de crear la base (CA-G22)
-    const avisos = args.unaVez ? null : leerConfigAvisos(d.env);                              // con --una-vez no se lee
-    const servicio = avisos === null ? null : leerCuentaDeServicio(avisos.credenciales);     // antes de crear la base
+    const avisos = args.unaVez ? null : leerConfigAvisos(d.env);   // con --una-vez no se lee
     const abierto = d.abrirStore(ruta);                         // una vez por proceso
     store = abierto;
     const cliente = d.crearCliente(cred, d.señal);              // una vez por proceso
@@ -143,10 +142,10 @@ export async function recibir(argv: string[], deps: Partial<DependenciasRecibir>
         return false;
       }
     };
-    if (avisos !== null && servicio !== null) {                  // modo continuo con avisos
+    if (avisos !== null) {                  // modo continuo con avisos
       await correrContinuo({
         topic: topicCompleto(avisos), intervaloMs: args.intervalo * 1000,
-        suscriptor: d.crearSuscriptor(avisos, servicio, d.señal), watch: cliente,
+        suscriptor: d.crearSuscriptor(avisos, cred, d.señal), watch: cliente,
         sincronizar: vuelta, ahora: d.ahora, esperar: d.esperar, salida: d.salida, error: d.error, señal: d.señal,
       });
       return corte();                                            // solo vuelve al abortar la señal

@@ -1,13 +1,12 @@
-import { createSign } from 'node:crypto';
-import type { CuentaDeServicio } from './credenciales.ts';
+import type { Credenciales } from './credenciales.ts';
 import type { ConfigAvisos, MensajePubSub, Suscriptor } from './gmail-avisos.ts';
 
 export const TIEMPO_MAXIMO_MS = 45_000;                 // por pedido (mayor que TOPE_PULL_MS)
 export type CodigoErrorPubSub =
   | 'red' | 'cuota_o_servidor'                          // transitorios
-  | 'no_autorizado' | 'credencial_invalida' | 'permiso' | 'no_existe' | 'http';
+  | 'no_autorizado' | 'credencial_invalida' | 'scope_faltante' | 'permiso' | 'no_existe' | 'http';
 
-// El mensaje es solo código y estado: nunca lleva cuerpo, URL, tokens, clave ni nombres de recursos (05 §6).
+// El mensaje es solo código y estado: nunca lleva cuerpo, URL, tokens, secretos ni nombres de recursos (05 §6).
 export class ErrorPubSub extends Error {
   override name = 'ErrorPubSub';
   codigo: CodigoErrorPubSub;
@@ -15,7 +14,8 @@ export class ErrorPubSub extends Error {
   transitorio: boolean;
 
   constructor(codigo: CodigoErrorPubSub, estado: number | null) {
-    super(`Pub/Sub: ${codigo}` + (estado === null ? '' : ` (HTTP ${estado})`));
+    super(`Pub/Sub: ${codigo}` + (estado === null ? '' : ` (HTTP ${estado})`)
+      + (codigo === 'scope_faltante' ? ': volvé a correr npm run autorizar-gmail con --con-avisos' : ''));
     this.codigo = codigo;
     this.estado = estado;
     this.transitorio = codigo === 'red' || codigo === 'cuota_o_servidor';
@@ -24,7 +24,7 @@ export class ErrorPubSub extends Error {
 
 export interface DependenciasPubSub {
   fetch?: typeof fetch;            // por defecto globalThis.fetch
-  ahora?: () => number;            // epoch ms; por defecto Date.now (iat/exp del JWT y vencimiento del token)
+  ahora?: () => number;            // epoch ms; por defecto Date.now (vencimiento del token)
   señal?: AbortSignal;             // señal del proceso
   tiempoMaximo?: number;           // ms por pedido; por defecto TIEMPO_MAXIMO_MS
 }
@@ -37,9 +37,8 @@ const ESTADOS_TRANSITORIOS = new Set([429, 500, 502, 503, 504]);
 const ok = (estado: number) => estado >= 200 && estado < 300;
 const objeto = (x: unknown): Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x) ? x as Record<string, unknown> : {};
-const b64url = (s: string) => Buffer.from(s).toString('base64url');
 
-export function crearSuscriptor(config: ConfigAvisos, cuenta: CuentaDeServicio, deps: DependenciasPubSub = {}): Suscriptor {
+export function crearSuscriptor(config: ConfigAvisos, cred: Credenciales, deps: DependenciasPubSub = {}): Suscriptor {
   const hacerFetch = deps.fetch ?? globalThis.fetch;
   const ahora = deps.ahora ?? Date.now;
   const señalProceso = deps.señal;
@@ -85,23 +84,29 @@ export function crearSuscriptor(config: ConfigAvisos, cuenta: CuentaDeServicio, 
   }
 
   async function pedirToken(señalLlamada?: AbortSignal): Promise<string> {
-    const iat = Math.floor(ahora() / 1000);
-    const cabecera = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-    const claims = b64url(JSON.stringify({ iss: cuenta.email, scope: SCOPE, aud: URL_TOKEN, iat, exp: iat + 3600 }));
-    const firma = createSign('RSA-SHA256').update(`${cabecera}.${claims}`).sign(cuenta.clave).toString('base64url');
     const cuerpo = new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${cabecera}.${claims}.${firma}`,
+      client_id: cred.clientId, client_secret: cred.clientSecret, refresh_token: cred.refreshToken,
+      grant_type: 'refresh_token', scope: SCOPE,
     });
     const r = await pedido(URL_TOKEN, { method: 'POST', body: cuerpo }, señalLlamada);
     if (!ok(r.status)) {
+      if (ESTADOS_TRANSITORIOS.has(r.status)) {
+        soltar(r);
+        throw new ErrorPubSub('cuota_o_servidor', r.status);
+      }
+      if (r.status === 400 || r.status === 401) {
+        // Del cuerpo solo se mira el campo `error`; nada de él se copia.
+        const motivo = objeto(await leerJson(r, señalLlamada))['error'];
+        throw new ErrorPubSub(motivo === 'invalid_scope' || motivo === 'invalid_grant' ? 'scope_faltante' : 'credencial_invalida', r.status);
+      }
       soltar(r);
-      if (ESTADOS_TRANSITORIOS.has(r.status)) throw new ErrorPubSub('cuota_o_servidor', r.status);
-      if (r.status === 400 || r.status === 401) throw new ErrorPubSub('credencial_invalida', r.status);
       throw new ErrorPubSub('no_autorizado', r.status);
     }
     const datos = objeto(await leerJson(r, señalLlamada));
     const token = datos['access_token'];
     if (typeof token !== 'string' || token === '') throw new ErrorPubSub('no_autorizado', r.status);
+    const otorgado = datos['scope'];
+    if (typeof otorgado === 'string' && !otorgado.split(' ').includes(SCOPE)) throw new ErrorPubSub('scope_faltante', null);
     venceEn = ahora() + (Number(datos['expires_in']) || 3600) * 1000 - 60_000;
     return token;
   }

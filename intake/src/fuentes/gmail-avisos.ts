@@ -7,11 +7,11 @@ export const PAUSA_FALLA_MS = 10_000;
 export const TOPE_PULL_MS = 30_000;
 export const VARIABLES_AVISOS = {
   proyecto: 'GMAIL_PUBSUB_PROYECTO', topic: 'GMAIL_PUBSUB_TOPIC',
-  suscripcion: 'GMAIL_PUBSUB_SUSCRIPCION', credenciales: 'GMAIL_PUBSUB_CREDENCIALES',
+  suscripcion: 'GMAIL_PUBSUB_SUSCRIPCION',
 } as const;
 
 export class ConfigAvisosInvalida extends Error { override name = 'ConfigAvisosInvalida'; }
-export interface ConfigAvisos { proyecto: string; topic: string; suscripcion: string; credenciales: string }  // credenciales = ruta
+export interface ConfigAvisos { proyecto: string; topic: string; suscripcion: string }
 export interface Aviso { emailAddress: string; historyId: string }                 // historyId: solo dígitos
 
 export interface MensajePubSub { ackId: string; data: string }                     // data: base64 (estándar o URL) de {"emailAddress","historyId"}
@@ -45,7 +45,7 @@ export function leerConfigAvisos(env: NodeJS.ProcessEnv): ConfigAvisos | null {
   const faltantes = claves.filter((c) => valores[c] === undefined).map((c) => VARIABLES_AVISOS[c]);
   if (faltantes.length === claves.length) return null;
   if (faltantes.length > 0) {
-    throw new ConfigAvisosInvalida(`Faltan variables de los avisos de Gmail (${faltantes.join(', ')}): definí las cuatro o ninguna.`);
+    throw new ConfigAvisosInvalida(`Faltan variables de los avisos de Gmail (${faltantes.join(', ')}): definí las tres o ninguna.`);
   }
   for (const clave of ['proyecto', 'topic', 'suscripcion'] as const) {
     if (!NOMBRE_VALIDO.test(valores[clave] as string)) {
