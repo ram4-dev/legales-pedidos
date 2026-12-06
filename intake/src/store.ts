@@ -152,7 +152,10 @@ class Store {
   }
 
   leerResultado(): ResultadoIntake {
-    const pedidos = this.#filas('pedidos') as Pedido[];
+    return this.#resultadoCon(this.#filas('pedidos') as Pedido[]);
+  }
+
+  #resultadoCon(pedidos: Pedido[]): ResultadoIntake {
     const [fusiones, posiblesDuplicados, derivaciones, avisos, eventos] = LISTAS.map(([t]) => this.#filas(t));
     return { pedidos, fusiones, posiblesDuplicados, derivaciones, avisos, eventos } as ResultadoIntake;
   }
@@ -198,7 +201,7 @@ class Store {
         throw new BaseIncompatible(`La base ${this.#ruta} tiene una fila ilegible en pedidos.`);
       }
     });
-    const resultado: ResultadoIntake = { ...this.leerResultado(), pedidos };
+    const resultado = this.#resultadoCon(pedidos);
     resultado.pedidos.forEach((p, i) => {
       const esperado = formatearId(i + 1);
       for (const id of [p.id, idsColumna[i]]) {
