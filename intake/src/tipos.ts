@@ -1,9 +1,6 @@
-export type Canal = 'correo' | 'chat';
-export type TipoPedido = 'nda' | 'proveedor' | 'revision_documento' | 'desconocido';
-export type TipoConocido = Exclude<TipoPedido, 'desconocido'>;
-export type EstadoIntake = 'recibido' | 'incompleto';
-export type MotivoFusion = 'hilo' | 'id_en_asunto' | 'duplicado';   // id_en_asunto cubre asunto o texto
-export type NombreCampo = 'contraparte' | 'proposito' | 'objeto_servicio' | 'plazo' | 'documento_adjunto' | 'tipo';
+import type { AccionIntake, Canal, EstadoIntake, MotivoFusion, NombreCampo, TipoConocido, TipoPedido } from '../../app/src/contrato/vocabulario.ts';
+export type { Canal, TipoPedido, TipoConocido, EstadoIntake, MotivoFusion, NombreCampo } from '../../app/src/contrato/vocabulario.ts';
+export type AccionAuditoria = AccionIntake;
 export type CampoExtraible = 'contraparte' | 'proposito' | 'objeto_servicio' | 'plazo';
 export type Campos = Partial<Record<CampoExtraible, string>>;
 
@@ -35,10 +32,6 @@ export interface Fusion { pedidoId: string; idOrigen: string; motivo: MotivoFusi
 export interface PosibleDuplicado { pedidoId: string; candidato: string; idOrigen: string; confianza: number }
 export interface Derivacion { pedidoId: string; tipo: TipoConocido; en: string }
 export interface Aviso { pedidoId: string; para: string; canal: Canal; faltantes: NombreCampo[]; texto: string; en: string }
-
-export type AccionAuditoria =
-  | 'pedido_creado' | 'mensaje_asociado' | 'solicitante_agregado' | 'pedido_incompleto'
-  | 'datos_completados' | 'derivado_a_triage' | 'posible_duplicado';
 
 // Lista cerrada de claves (CA-21): no hay forma de meter cuerpo, asunto ni adjuntos por tipos.
 export interface DetalleEvento {
