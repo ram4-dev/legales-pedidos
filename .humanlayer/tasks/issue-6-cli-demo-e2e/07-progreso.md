@@ -5,7 +5,8 @@
 - Etapa 2: 05-spec.md y 06-tareas.md (T-A..T-D, un solo implementador).
 - Etapa 3: T-A..T-D implementadas por un solo implementador, sin calibración. typecheck ok, 180 tests, `npm start` exit 0.
 - Etapa 4: review Opus, 0 bloqueantes; 4 menores arreglados (`--salida=` vacío, test de diferencias en resumen.test.ts, .gitignore, README). 182 tests.
-- Próximo: etapa 5 tests.
+- Etapa 5: tester, todo pasa (typecheck, 182/182, `npm start` exit 0, CLI verificado en superficie real).
+- Etapa 7: PR.
 - Etapa 3: T-A (resumen.ts, cli.ts, cli.test.ts, .gitignore), T-B (fixtures/bandeja-demo), T-C (escenario.test.ts, privacidad.test.ts) y T-D (README) implementadas.
   - Calibración: ninguna. La redacción del e2e en memoria dio el resultado de la tabla de 04 a la primera con los fixtures en disco; constantes de similitud.ts, reglas y esperado.json sin cambios (confianzas: duplicados 0,633 / 0,65 / 0,7; posible duplicado 0,436).
   - `eml()` se movió de test/bandeja.e2e.test.ts a test/ayudas.ts. m11 se fechó 10 días después de m02 (el e2e en memoria usa 14; no se tocó).
