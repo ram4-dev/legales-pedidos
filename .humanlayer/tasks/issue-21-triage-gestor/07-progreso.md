@@ -3,4 +3,5 @@
 - Etapa 0: autor `ram4-dev`, sin bloqueos, `npm ci` en intake y app, baseline verde. CodeGraph no instalado: exploración con herramientas normales.
 - Etapa 1: research hecho (01, 02, 02a-c; 3 investigadores).
 - Etapa 2: 03 escrito, sin Design Questions abiertas (forma B: un solo `crearGestor`; ruteo por tipo; contrato + `sin_documento`).
-- Próximo: specs 04, 05, 06.
+- Etapa 2 (specs): 04 (CA-T1…CA-T32), 05 (tabla CA → test), 06 (grupo A acoplado A1–A8, grupo B independiente B1–B2, C1 verificación). Cada CA con test y tarea.
+- Próximo: etapa 3, implementación.
