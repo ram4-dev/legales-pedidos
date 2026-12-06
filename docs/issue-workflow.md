@@ -15,9 +15,10 @@ Cómo se trabaja:
 | dueño | `ram4-dev` |
 | labels | `agent:ready`, `agent:running`, `agent:question`, `agent:review`, `agent:failed` |
 | complejidad | `complexity:low` (un módulo, pocas reglas): Sonnet medium · `complexity:medium` (un módulo con varias reglas o formatos): Sonnet high · `complexity:high` (estado compartido, seguridad o permisos): Opus high |
-| preparar | `cd intake && npm ci` (o `npm install` si todavía no hay `package-lock.json`) |
-| verificar | `cd intake && npm run typecheck && npm test` · de punta a punta: `cd intake && npm start` |
-| probar la PR | `gh pr checkout <PR> && cd intake && npm ci && npm test && npm start` |
+| preparar | `cd intake && npm ci && cd ../app && npm ci` (en un paquete nuevo, `npm install` la primera vez para generar `package-lock.json`) |
+| verificar | `cd intake && npm run typecheck && npm test && cd ../app && npm run typecheck && npm test` · de punta a punta: `cd intake && npm start` |
+| probar la PR | `gh pr checkout <PR> && (cd intake && npm ci && npm test && npm start) && (cd app && npm ci && npm test)` |
+| paquetes | `intake/` y `app/` (la aplicación de pedidos: contrato en `app/src/contrato/`, un módulo por carpeta en `app/src/`). Cada paquete nuevo (`api-permisos/`, `front/`) tiene `package.json` con `"type": "module"`, `package-lock.json`, `npm ci`, `npm run typecheck` y `npm test`, importa el contrato con `../../app/src/contrato/index.ts`, y la PR que lo crea lo suma a `preparar`, `verificar` y `probar la PR`. Un módulo nuevo dentro de `app/src/` no toca el perfil |
 | merge | Nunca mergea el agente: lo hace el dueño después de revisar la PR |
 | prohibido | Usar datos reales (personas, empresas, correos o contratos): solo datos ficticios con el dominio `empresa.test` · mandar contenido de pedidos o contratos a servicios externos · pushear `.github/workflows/` |
 | riesgo alto | Permisos y autorización (`api-permisos/`), privacidad del contenido (eventos, avisos, logs), fusión de pedidos entre solicitantes |
