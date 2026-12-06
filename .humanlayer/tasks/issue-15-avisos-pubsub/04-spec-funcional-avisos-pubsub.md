@@ -197,3 +197,5 @@ Dado `intake/README.md`, cuando se lee, entonces es idéntico al de `main` salvo
 - Crear el topic, la suscripción o los permisos IAM desde el programa.
 - Cambiar lo que pide `autorizar-gmail` y el contrato de `--intervalo`.
 - Validar contra un proyecto real de Google Cloud (diseño, decisión 20, diferida).
+
+**Revisión 5 (el dueño cierra #15 con este alcance).** El dueño decidió que la integración real con Google no se va a hacer y que #15 se cierra con esta PR (`Closes #15`), con la descripción del issue reescrita al alcance simulado. Cambia solo la línea de `[#15]` en «Pendiente» del README (ahora «hecho como ciclo simulado … la integración real queda fuera de alcance») y el test `CA-P23`, que exige `hecho`, `simulado`, `gmail-avisos.ts`, `sin conexión`, `recibir` y `fuera de alcance`. Donde esta spec dice «parcial», «abierto» o `Refs #15`, rige esta revisión.

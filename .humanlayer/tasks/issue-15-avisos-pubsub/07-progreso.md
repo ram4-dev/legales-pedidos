@@ -23,3 +23,4 @@
 - Etapa 3 (sin conexión): T1–T4 implementadas y commiteadas. 291/291; recibir.ts idéntico a main.
 - Etapa 4 (review Opus del recorte final): 0 bloqueantes, 2 menores de test arreglados. 291/291.
 - Etapa 5: tester todo pasa (typecheck, 291/291, npm start, smoke, recibir.ts y #14 idénticos a main). Etapa 7: main sin cambios; PR #18 actualizada, Refs #15.
+- Revisión 5: el dueño cierra #15 con este alcance (Closes #15; issue reescrito; README `[#15]` «hecho como ciclo simulado»).

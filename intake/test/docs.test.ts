@@ -36,15 +36,14 @@ test('CA-G32: el README explica la app interna, qué pedirle a IT, cómo autoriz
   assert.ok(linea14.includes('hecho'), 'la línea de [#14] en «Pendiente» no dice «hecho»');
 });
 
-test('CA-P23: el README solo marca #15 como parcial y simulado, y no promete variables ni comandos de una conexión que no existe', () => {
+test('CA-P23: el README marca #15 como hecho solo como ciclo simulado, y no promete variables ni comandos de una conexión que no existe', () => {
   const readme = leer('../README.md');
   const pendiente = readme.slice(readme.indexOf('## Pendiente'));
   const linea15 = pendiente.split(/\r?\n/).find((l) => l.includes('[#15]'));
   assert.ok(linea15 !== undefined, 'falta la línea de [#15] en «Pendiente»');
-  for (const s of ['parcial', 'simulado', 'gmail-avisos.ts', 'sin conexión', 'recibir', 'abierto']) {
+  for (const s of ['hecho', 'simulado', 'gmail-avisos.ts', 'sin conexión', 'recibir', 'fuera de alcance']) {
     assert.ok(linea15.includes(s), `la línea de [#15] en «Pendiente» no dice «${s}»`);
   }
-  assert.ok(!linea15.includes('hecho'), 'la línea de [#15] en «Pendiente» no debe decir «hecho»');
   const prohibidas = [
     'GMAIL_' + 'PUBSUB', 'gcloud ' + 'pubsub', '--con' + '-avisos', 'scope' + '_faltante', 'sin_refresh' + '_token',
     'todavía no están ' + 'conectados', 'Avisos por ' + 'Pub/Sub',
