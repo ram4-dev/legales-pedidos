@@ -3,3 +3,9 @@ __pycache__/
 # visor generado con construir_visor.py
 docs/diagrama/legales-circuito.html
 .codegraph/
+
+# bases del Intake: tienen contenido
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*

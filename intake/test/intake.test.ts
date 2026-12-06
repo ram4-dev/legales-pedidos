@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mensaje } from './ayudas.ts';
 import type { Adjunto, MensajeEntrante, ResultadoIntake } from '../src/tipos.ts';
-import { formatearId, procesarBandeja } from '../src/intake.ts';
+import { avanzar, estadoInicial, formatearId, procesarBandeja, resultadoDe } from '../src/intake.ts';
 
 const L = 'laura.gomez@empresa.test', MR = 'martin.ruiz@empresa.test', S = 'sofia.paz@empresa.test',
       D = 'diego.alvarez@empresa.test', A = 'ana.torres@empresa.test';
@@ -263,4 +263,42 @@ test('CA-21: actor, fecha y claves exactas de cada evento en una corrida encaden
   assert.deepEqual([...vistas].sort(), Object.keys(claves).sort());
   assert.ok(r.avisos.length > 0);
   for (const a of r.avisos) assert.deepEqual(Object.keys(a).sort(), ['canal', 'en', 'faltantes', 'para', 'pedidoId', 'texto']);
+});
+
+test('CA-S6: avanzar devuelve un paso por mensaje en orden cronológico, con pedidoId o ya_procesado', () => {
+  const tarde = mensaje({ idOrigen: 'b@empresa.test', recibidoEn: en(20), cuerpo: 'Contrato de servicio con Limpiezas Sur S.R.L.' });
+  const temprano = mensaje({ idOrigen: 'a@empresa.test', recibidoEn: en(5), cuerpo: T_M01 });
+  const pasos = avanzar(estadoInicial(), [tarde, temprano, { ...temprano }]);
+  assert.deepEqual(
+    pasos.map((p) => (p.clase === 'procesado' ? [p.clase, p.idOrigen, p.pedidoId] : [p.clase, p.idOrigen])),
+    [['procesado', 'a@empresa.test', 'P-0001'], ['ya_procesado', 'a@empresa.test'], ['procesado', 'b@empresa.test', 'P-0002']],
+  );
+});
+
+test('CA-S8: estadoInicial con un resultado previo continúa la numeración y no vuelve a derivar', () => {
+  const primero = m01();
+  const resultado = procesarBandeja([primero]);
+  assert.equal(resultado.derivaciones.length, 1);
+  const previoJson = JSON.stringify(resultado);
+  const e = estadoInicial({ resultado, mensajes: [primero] });
+  const otro = mensaje({ idOrigen: 'b@empresa.test', recibidoEn: en(20), cuerpo: T_M02 });
+  const resp = mensaje({ idOrigen: 'r@empresa.test', remitente: MR, recibidoEn: en(30), hiloOrigen: ['m01@empresa.test'], cuerpo: 'Gracias' });
+  const pasos = avanzar(e, [otro, resp]);
+  assert.equal(pasos[0]?.clase === 'procesado' && pasos[0].pedidoId, 'P-0002');
+  assert.equal(pasos[1]?.clase === 'procesado' && pasos[1].pedidoId, 'P-0001');
+  const r = resultadoDe(e);
+  assert.deepEqual(r.derivaciones.map((d) => d.pedidoId).sort(), ['P-0001', 'P-0002']);
+  assert.equal(r.derivaciones.filter((d) => d.pedidoId === 'P-0001').length, 1);
+  assert.equal(JSON.stringify(resultado), previoJson);
+});
+
+test('CA-S16: procesarBandeja equivale a estadoInicial + avanzar + resultadoDe y no modifica la entrada', () => {
+  const entrada = Object.freeze([
+    Object.freeze(mensaje({ idOrigen: 'b@empresa.test', recibidoEn: en(20), cuerpo: T_M02 })),
+    Object.freeze(m01()),
+    Object.freeze(mensaje({ idOrigen: 'c@empresa.test', remitente: MR, canal: 'chat', recibidoEn: en(30), cuerpo: T_C01 })),
+  ]);
+  const e = estadoInicial();
+  avanzar(e, entrada);
+  assert.equal(JSON.stringify(procesarBandeja(entrada)), JSON.stringify(resultadoDe(e)));
 });

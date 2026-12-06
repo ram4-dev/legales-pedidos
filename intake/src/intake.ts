@@ -9,7 +9,7 @@ import { extraerCampos } from './extraer.ts';
 import { camposFaltantes } from './validar.ts';
 import { asociar } from './asociar.ts';
 
-interface Estado {
+export interface Estado {
   pedidos: Pedido[];
   mensajesPorId: Map<string, MensajeEntrante>;
   siguiente: number;
@@ -156,24 +156,58 @@ function aplicarExistente(e: Estado, m: MensajeEntrante, pedido: Pedido, motivo:
   }
 }
 
-export function procesarBandeja(mensajes: readonly MensajeEntrante[]): ResultadoIntake {
-  const e: Estado = {
-    pedidos: [], mensajesPorId: new Map(), siguiente: 1, derivados: new Set(),
-    fusiones: [], posiblesDuplicados: [], derivaciones: [], avisos: [], eventos: [],
+export type PasoMensaje =
+  | { clase: 'procesado'; idOrigen: string; pedidoId: string; mensaje: MensajeEntrante }
+  | { clase: 'ya_procesado'; idOrigen: string };
+
+export function estadoInicial(previo?: { resultado: ResultadoIntake; mensajes: readonly MensajeEntrante[] }): Estado {
+  if (previo === undefined) {
+    return {
+      pedidos: [], mensajesPorId: new Map(), siguiente: 1, derivados: new Set(),
+      fusiones: [], posiblesDuplicados: [], derivaciones: [], avisos: [], eventos: [],
+    };
+  }
+  const r = previo.resultado;
+  return {
+    pedidos: structuredClone(r.pedidos),
+    mensajesPorId: new Map(previo.mensajes.map((m) => [m.idOrigen, m])),
+    siguiente: r.pedidos.length + 1,
+    derivados: new Set(r.derivaciones.map((d) => d.pedidoId)),
+    fusiones: [...r.fusiones], posiblesDuplicados: [...r.posiblesDuplicados],
+    derivaciones: [...r.derivaciones], avisos: [...r.avisos], eventos: [...r.eventos],
   };
+}
+
+export function avanzar(e: Estado, mensajes: readonly MensajeEntrante[]): PasoMensaje[] {
+  const pasos: PasoMensaje[] = [];
   for (const m of [...mensajes].sort(comparar)) {
-    if (e.mensajesPorId.has(m.idOrigen)) continue;
+    if (e.mensajesPorId.has(m.idOrigen)) {
+      pasos.push({ clase: 'ya_procesado', idOrigen: m.idOrigen });
+      continue;
+    }
     e.mensajesPorId.set(m.idOrigen, m);
     const a = asociar(m, e.pedidos.map((p) => vistaDe(e, p)));
     if (a.clase === 'nuevo') {
       crearPedido(e, m, a.posibleDuplicado);
+      pasos.push({ clase: 'procesado', idOrigen: m.idOrigen, pedidoId: e.pedidos.at(-1)!.id, mensaje: m });
     } else {
       const pedido = e.pedidos.find((p) => p.id === a.pedidoId);
       if (pedido) aplicarExistente(e, m, pedido, a.motivo, a.confianza);
+      pasos.push({ clase: 'procesado', idOrigen: m.idOrigen, pedidoId: a.pedidoId, mensaje: m });
     }
   }
+  return pasos;
+}
+
+export function resultadoDe(e: Estado): ResultadoIntake {
   return {
     pedidos: e.pedidos, fusiones: e.fusiones, posiblesDuplicados: e.posiblesDuplicados,
     derivaciones: e.derivaciones, avisos: e.avisos, eventos: e.eventos,
   };
+}
+
+export function procesarBandeja(mensajes: readonly MensajeEntrante[]): ResultadoIntake {
+  const e = estadoInicial();
+  avanzar(e, mensajes);
+  return resultadoDe(e);
 }

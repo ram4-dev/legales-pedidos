@@ -28,7 +28,7 @@ Node 26 o superior (ejecuta TypeScript directamente, sin compilar). Todo se corr
 
 Para otra bandeja: `node src/cli.ts <carpeta> [--salida <archivo>]`.
 
-El programa no usa la red ni servicios externos: lee archivos locales y todo el estado vive en memoria durante la corrida.
+El CLI de demo lee archivos locales, no usa la red y no guarda nada: el estado de la corrida vive en memoria.
 
 ### Códigos de salida y errores
 
@@ -88,6 +88,35 @@ Evaluación
 
 El reporte de `--salida` es un JSON con el detalle (pedidos con sus campos, fusiones, avisos y eventos de auditoría); su forma está en la §3.4 de la spec técnica. Con la misma bandeja siempre sale el mismo JSON.
 
+## Estado persistente (para conectores)
+
+Un conector (por ejemplo, el de Gmail de #14) guarda el estado en un archivo SQLite con `src/store.ts`. El CLI de demo no lo usa.
+
+```ts
+import { abrirStore, resolverRutaBase } from './src/store.ts';
+
+const store = abrirStore(resolverRutaBase(process.argv[2])); // o la variable INTAKE_BASE
+const desde = store.leerCursor('gmail');                      // string | null
+const entradas = store.procesarNuevos({ mensajes, errores, cursores: { gmail: nuevoCursor } });
+const { pedidos } = store.leerResultado();
+store.cerrar();
+```
+
+- `resolverRutaBase(arg)` devuelve `arg` o, si no hay, el valor de `INTAKE_BASE`. **No hay ruta por defecto**: sin ruta, con `''` o con `:memory:` lanza `RutaBaseInvalida`.
+- `abrirStore(ruta)` rechaza con `RutaBaseInvalida` las rutas dentro del repo (enlaces simbólicos incluidos), los enlaces simbólicos colgantes y las carpetas que no existen. Un archivo que no es una base del Intake v1 da `BaseIncompatible` y no se modifica.
+- `procesarNuevos({ mensajes, errores?, cursores? })` devuelve una entrada por mensaje, en orden de procesamiento, y después una por error de lectura: `{ clase: 'procesado', idOrigen, pedidoId }`, `{ clase: 'ya_procesado', idOrigen }` o `{ clase: 'error', archivo, motivo }`.
+- `leerResultado()` devuelve el mismo `ResultadoIntake` que `procesarBandeja`; `leerErroresLectura()` devuelve los errores guardados y `leerCursor(fuente)` el cursor o `null`. Un cursor se escribe con `procesarNuevos({ mensajes: [], cursores })`.
+
+**Idempotencia.** Un mensaje cuyo `idOrigen` ya está guardado, o que ya apareció antes en la misma tanda, da `ya_procesado` y no cambia nada.
+
+**Orden y mensajes fuera de orden.** Cada tanda se ordena por `(recibidoEn, idOrigen)` y se procesa después de todo lo guardado; lo guardado no se reprocesa ni se reordena. Un mensaje con fecha anterior al último procesado se asocia igual con los pedidos existentes (por hilo, por ID en el asunto o texto, o por duplicado), y sus eventos llevan su propio `recibidoEn`. **Límite:** la asociación no va hacia atrás. Un mensaje que cita un pedido que todavía no existe, o el original de un hilo que llega después de su respuesta, no se reasocia cuando aparece lo que faltaba.
+
+**Atomicidad.** Cada tanda (mensajes, errores y cursores) queda guardada entera o no queda nada.
+
+**Permisos y datos.** El archivo se crea con permisos `0600` (el modo de un archivo existente no se cambia). **El archivo SQLite contiene el contenido de los mensajes y de los pedidos y tiene que vivir en infraestructura aprobada**, fuera del repo. El `.gitignore` ignora `*.sqlite`, `*.db` y sus archivos auxiliares como segunda barrera.
+
+Quedan afuera: el uso real de cursores y la lectura de Gmail (#14), Pub/Sub (#15), la retención o purga del contenido, el cifrado en reposo y varios procesos escribiendo a la vez.
+
 ## Supuestos a validar con Legales
 
 Estos valores son un punto de partida calibrado con la bandeja de demo; no se midieron con mensajes reales.
@@ -117,7 +146,7 @@ Con la demo, los tres duplicados dan confianzas de 0,633, 0,65 y 0,7 (se fusiona
 ## Pendiente
 
 - La lectura real del buzón y del canal queda simulada con archivos. La recepción real del buzón `legales@` (Google Workspace) está planificada en tres issues:
-  [#13](https://github.com/ram4-dev/legales-pedidos/issues/13) estado persistente en SQLite y procesamiento incremental,
+  [#13](https://github.com/ram4-dev/legales-pedidos/issues/13) estado persistente en SQLite y procesamiento incremental (hecho, ver «Estado persistente (para conectores)»),
   [#14](https://github.com/ram4-dev/legales-pedidos/issues/14) lectura desde Gmail por historial con OAuth de `legales@` (solo lectura) y
   [#15](https://github.com/ram4-dev/legales-pedidos/issues/15) avisos por Pub/Sub pull. La bandeja de demo sigue siendo la base de los tests: ningún test usa mails reales.
 - El canal de chat real sigue simulado con archivos.
