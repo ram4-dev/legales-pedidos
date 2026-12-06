@@ -1,7 +1,7 @@
 import { ESTADO_DE, RUTA_DE, esEstadoEnRuta, normalizarFaltantes } from './vocabulario.ts';
 import type { EstadoEnRuta, EstadoGestor, Faltante, Ruta, TipoConocido } from './vocabulario.ts';
 import { esDeLegales } from './usuarios.ts';
-import type { Usuario, UsuarioId } from './usuarios.ts';
+import type { PersonaLegales, Usuario, UsuarioId } from './usuarios.ts';
 import type { Actor, CambioGestor, DatosHechoGestor, FuenteHechos, HechoGestor } from './hechos.ts';
 
 export interface Aplicado { readonly requestId: string; readonly huella: string }
@@ -62,7 +62,6 @@ export function huellaDe(c: ComandoGestor): string {
 }
 
 type EnRuta = Extract<PedidoGestor, { readonly estado: EstadoEnRuta }>;
-type Cerrado = Extract<PedidoGestor, { readonly estado: 'listo_para_entrega' | 'completado' }>;
 
 const esEnRuta = (p: PedidoGestor): p is EnRuta => esEstadoEnRuta(p.estado);
 const error = (e: ErrorGestor): Decision => ({ clase: 'error', ...e });
@@ -93,11 +92,12 @@ export function decidir(actual: PedidoGestor | undefined, c: ComandoGestor, ctx:
   if (actual === undefined) return error({ error: 'pedido_inexistente' });
 
   // 3) quién
-  let persona: Usuario | undefined;
+  let persona: PersonaLegales | undefined;
   if (c.tipo !== 'asignar_ruta') {
-    persona = ctx.usuario(c.por);
-    if (persona === undefined) return error({ error: 'usuario_desconocido' });
-    if (!esDeLegales(persona)) return error({ error: 'no_es_de_legales' });
+    const usuario = ctx.usuario(c.por);
+    if (usuario === undefined) return error({ error: 'usuario_desconocido' });
+    if (!esDeLegales(usuario)) return error({ error: 'no_es_de_legales' });
+    persona = usuario;
   }
 
   // 4) estado
@@ -114,21 +114,20 @@ export function decidir(actual: PedidoGestor | undefined, c: ComandoGestor, ctx:
   const actor: Actor = { clase: 'usuario', id: c.por };
 
   if (c.tipo === 'completar') {
-    // vale solo en listo_para_entrega (chequeo 4)
-    const cerrado: Cerrado | undefined = actual.estado === 'listo_para_entrega' ? actual : undefined;
-    if (cerrado === undefined) return error({ error: 'transicion_invalida', estado: actual.estado, comando: c.tipo });
-    if (cerrado.responsable !== c.por) return error({ error: 'no_es_responsable' });
-    const pedido: PedidoGestor = { ...cerrado, estado: 'completado', aplicados: aplicados(actual) };
+    // vale solo en listo_para_entrega (chequeo 4); acá solo acota el tipo
+    if (actual.estado !== 'listo_para_entrega') return error({ error: 'transicion_invalida', estado: actual.estado, comando: c.tipo });
+    if (actual.responsable !== c.por) return error({ error: 'no_es_responsable' });
+    const pedido: PedidoGestor = { ...actual, estado: 'completado', aplicados: aplicados(actual) };
     return { clase: 'aplicado', pedido, hecho: hecho(c, ctx, actor, 'listo_para_entrega', 'completado', { accion: 'completado' }) };
   }
 
-  // el resto vale solo en una ruta (chequeo 4)
+  // el resto vale solo en una ruta (chequeo 4); acá solo acota el tipo
   if (!esEnRuta(actual)) return error({ error: 'transicion_invalida', estado: actual.estado, comando: c.tipo });
   const e = actual.estado;
 
   // 5) tarea y responsable
   if (c.tipo === 'tomar') {
-    if (persona?.rol === 'legales' && persona.tarea !== RUTA_DE[e]) return error({ error: 'otra_tarea', tarea: persona.tarea, ruta: RUTA_DE[e] });
+    if (persona !== undefined && persona.tarea !== RUTA_DE[e]) return error({ error: 'otra_tarea', tarea: persona.tarea, ruta: RUTA_DE[e] });
     if (actual.responsable === c.por) return { clase: 'sin_cambio', motivo: 'ya_estaba', pedido: actual };
     if (actual.responsable !== null) return error({ error: 'ya_tomado', responsable: actual.responsable });
     return {

@@ -150,6 +150,9 @@ test('CA-C21: usuario_desconocido, no_es_de_legales, otra_tarea, ya_tomado y no_
   }
   assert.deepEqual(decidir(enPlantilla, comandoDe('pedir_datos', 'pablo'), ctx), { clase: 'error', error: 'no_es_responsable' });
   assert.deepEqual(decidir(enPlantilla, comandoDe('subir_version', 'pablo'), ctx), { clase: 'error', error: 'no_es_responsable' });
+  for (const tipo of ['pedir_datos', 'subir_version'] as const) {
+    assert.deepEqual(decidir(sinDueno, comandoDe(tipo, 'carla'), ctx), { clase: 'error', error: 'no_es_responsable' }, `${tipo} sin responsable`);
+  }
   assert.deepEqual(decidir(propio('listo_para_entrega'), cmd('completar', 'pablo'), ctx), { clase: 'error', error: 'no_es_responsable' });
 });
 

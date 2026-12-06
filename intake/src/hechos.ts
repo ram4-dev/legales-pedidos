@@ -9,7 +9,12 @@ function en<T extends string>(lista: readonly T[], v: unknown): v is T {
   return typeof v === 'string' && (lista as readonly string[]).includes(v);
 }
 
-const esTexto = (v: unknown): v is string => typeof v === 'string';
+const ID_PEDIDO = /^P-\d{4,}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+$/;
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+const esIdPedido = (v: unknown): v is string => typeof v === 'string' && ID_PEDIDO.test(v);
+const esEmail = (v: unknown): v is string => typeof v === 'string' && EMAIL.test(v);
+const esInstante = (v: unknown): v is string => typeof v === 'string' && ISO.test(v) && !Number.isNaN(Date.parse(v));
 const esNumero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 function esNombres(v: unknown): v is NombreCampo[] {
@@ -22,8 +27,9 @@ function esNombres(v: unknown): v is NombreCampo[] {
 export function aHecho(orden: number, e: EventoAuditoria, ruta: string): HechoIntake {
   const ilegible = (): BaseIncompatible => new BaseIncompatible(`La base ${ruta} tiene un evento ilegible en eventos (orden ${orden}).`);
   // Los datos vienen de JSON.parse: se verifican en ejecución, no se confía en los tipos.
+  if (typeof e !== 'object' || e === null) throw ilegible();
   const suelto = e as { en: unknown; pedidoId: unknown; accion: unknown; detalle: unknown };
-  if (!esTexto(suelto.en) || !esTexto(suelto.pedidoId)) throw ilegible();
+  if (!esInstante(suelto.en) || !esIdPedido(suelto.pedidoId)) throw ilegible();
   const d = (typeof suelto.detalle === 'object' && suelto.detalle !== null ? suelto.detalle : {}) as Record<string, unknown>;
   const base = { id: cursor('intake', orden), origen: 'intake', en: suelto.en, pedidoId: suelto.pedidoId } as const;
   const canal = d['canal'];
@@ -35,13 +41,13 @@ export function aHecho(orden: number, e: EventoAuditoria, ruta: string): HechoIn
   const campos = d['campos'];
   switch (suelto.accion) {
     case 'pedido_creado':
-      if (!en<Canal>(CANALES, canal) || !en<TipoPedido>(TIPOS_PEDIDO, tipo) || !esTexto(solicitante)) throw ilegible();
+      if (!en<Canal>(CANALES, canal) || !en<TipoPedido>(TIPOS_PEDIDO, tipo) || !esEmail(solicitante)) throw ilegible();
       return { ...base, accion: 'pedido_creado', canal, tipo, solicitante };
     case 'mensaje_asociado':
       if (!en<Canal>(CANALES, canal) || !en<MotivoFusion>(MOTIVOS_FUSION, motivo) || !esNumero(confianza)) throw ilegible();
       return { ...base, accion: 'mensaje_asociado', canal, motivo, confianza };
     case 'solicitante_agregado':
-      if (!esTexto(solicitante) || !en<MotivoFusion>(MOTIVOS_FUSION, motivo) || !esNumero(confianza)) throw ilegible();
+      if (!esEmail(solicitante) || !en<MotivoFusion>(MOTIVOS_FUSION, motivo) || !esNumero(confianza)) throw ilegible();
       return { ...base, accion: 'solicitante_agregado', solicitante, motivo, confianza };
     case 'pedido_incompleto':
       if (!esNombres(campos)) throw ilegible();
@@ -53,7 +59,7 @@ export function aHecho(orden: number, e: EventoAuditoria, ruta: string): HechoIn
       if (!en<TipoPedido>(TIPOS_PEDIDO, tipo) || tipo === 'desconocido') throw ilegible();
       return { ...base, accion: 'derivado_a_triage', tipo: tipo satisfies TipoConocido };
     case 'posible_duplicado':
-      if (!esTexto(candidato) || !esNumero(confianza)) throw ilegible();
+      if (!esIdPedido(candidato) || !esNumero(confianza)) throw ilegible();
       return { ...base, accion: 'posible_duplicado', candidato, confianza };
     default:
       throw ilegible();

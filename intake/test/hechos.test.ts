@@ -231,6 +231,7 @@ test('CA-C17: un evento sin campo obligatorio, con acción desconocida o JSON il
     JSON.stringify({ en: en(0), actor: 'intake', pedidoId: 'P-0001', accion: 'derivado_a_triage', detalle: { tipo: 'desconocido', cuerpo: 'SECRETO_s4' } }),
     JSON.stringify({ en: 7, actor: 'intake', pedidoId: 'P-0001', accion: 'pedido_incompleto', detalle: { campos: ['plazo'], cuerpo: 'SECRETO_s5' } }),
     JSON.stringify({ en: en(0), actor: 'intake', pedidoId: 'P-0001', accion: 'pedido_incompleto', detalle: { campos: ['SECRETO_s6'] } }),
+    'null',
   ];
   let n = 0;
   for (const fila of filas) {
@@ -245,6 +246,33 @@ test('CA-C17: un evento sin campo obligatorio, con acción desconocida o JSON il
       assert.ok(err instanceof BaseIncompatible);
       assert.doesNotMatch(err.message, /SECRETO/);
       assert.match(err.message, /eventos/);
+      return true;
+    }, fila);
+    s.cerrar();
+  }
+});
+
+test('CA-C17: una fila con pedidoId, candidato, en o solicitante que no tienen la forma esperada rechaza con BaseIncompatible', async () => {
+  const ok = { en: en(0), actor: 'intake', pedidoId: 'P-0001' };
+  const filas: readonly string[] = [
+    JSON.stringify({ ...ok, pedidoId: 'SECRETO_p1 texto libre', accion: 'derivado_a_triage', detalle: { tipo: 'nda' } }),
+    JSON.stringify({ ...ok, accion: 'posible_duplicado', detalle: { candidato: 'SECRETO_p2 con espacios', confianza: 0.5 } }),
+    JSON.stringify({ ...ok, en: 'SECRETO_p3 ayer a la tarde', accion: 'derivado_a_triage', detalle: { tipo: 'nda' } }),
+    JSON.stringify({ ...ok, accion: 'pedido_creado', detalle: { canal: 'chat', tipo: 'nda', solicitante: 'SECRETO p4 sin arroba' } }),
+    JSON.stringify({ ...ok, accion: 'solicitante_agregado', detalle: { solicitante: 'SECRETO p5@x y', motivo: 'hilo', confianza: 1 } }),
+  ];
+  let n = 0;
+  for (const fila of filas) {
+    n += 1;
+    const ruta = join(tmp, `manipulada-${n}.sqlite`);
+    abrirStore(ruta).cerrar();
+    const db = new DatabaseSync(ruta);
+    db.prepare('INSERT INTO eventos (json) VALUES (?)').run(fila);
+    db.close();
+    const s = abrirStore(ruta);
+    await assert.rejects(s.leerDesde(null), (err: unknown) => {
+      assert.ok(err instanceof BaseIncompatible);
+      assert.doesNotMatch(err.message, /SECRETO/);
       return true;
     }, fila);
     s.cerrar();
