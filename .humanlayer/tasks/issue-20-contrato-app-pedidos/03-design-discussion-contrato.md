@@ -163,7 +163,7 @@ export interface LecturaEstado { ficha(pedidoId: string): Promise<FichaEstado | 
 export type CampoVisible = 'estado' | 'responsable' | 'falta' | 'contenido' | 'adjuntos';
 export type RolSobrePedido = 'solicitante' | 'otro_empleado' | 'legales_responsable' | 'legales_otro';
 export const QUE_VE: Readonly<Record<RolSobrePedido, readonly CampoVisible[]>>;               // la tabla, literal
-export function rolSobre(u: Usuario, f: FichaEstado): RolSobrePedido;
+export function rolSobre(u: Usuario, f: FichaEstado): RolSobrePedido;          // legales_responsable solo si f.responsable === u.id (Q1 · A)
 export function camposVisibles(u: Usuario | undefined, f: FichaEstado | undefined): readonly CampoVisible[];  // [] => 404
 
 // documentos.ts
@@ -239,10 +239,10 @@ Archivos nuevos o tocados: `app/{package.json,package-lock.json,tsconfig.json,.g
 - **D11 · `Faltante = NombreCampo` (lista cerrada) para `pedir_datos` y `falta`, no texto libre.** Motivo: «nada de `string` suelto», los hechos y las notificaciones no pueden llevar contenido, y lo que falta en el Intake ya se expresa así. Se amplía sumando miembros a la unión.
 - **D12 · Usuarios ficticios.** Los solicitantes son los de la bandeja de demo: `laura`, `ana` y `sofia` en Compras, `martin` y `diego` en Comercial (`<nombre>.<apellido>@empresa.test`, como en `directorio.json`). `beto` (`beto.sosa@empresa.test`, área otra) es el otro empleado, como en `api-permisos/README.md`. Las 4 de Legales son `carla` (plantilla), `pablo` (plantilla), `julia` (redacción) y `tomas` (revisión especializada). Cada una tiene una sola tarea, porque los docs dicen «la cola de **su** tarea». La 4.ª persona va a plantilla porque «un porcentaje alto de pedidos encaja en plantilla» (`decisiones.md:30`), y además da el caso de prueba «dos personas con la misma tarea compiten por tomar». Es dato ficticio: cambiarlo es editar `ficticios.ts`.
 - **D13 · Los IDs de pedido usan el formato del Intake, `P-0001`** (no el `P-001` del README de la API). El Intake es la fuente del ID.
-- **D14 · Escalar devuelve el pedido a la cola de revisión especializada sin responsable.** Motivo: la operadora de plantillas no tiene esa tarea y «cada persona toma de la cola de su tarea». Quién conserva acceso al contenido después de escalar es la pregunta Q1.
+- **D14 · Escalar devuelve el pedido a la cola de revisión especializada sin responsable.** Motivo: la operadora de plantillas no tiene esa tarea y «cada persona toma de la cola de su tarea». Después de escalar, la operadora deja de ver el contenido: solo lo ve el responsable actual (Q1, resuelta: A).
 - **D15 · `marcar_listo` exige `falta` vacía. Solo el responsable puede escalar, pedir datos, subir versión, marcar listo y completar.** Se deduce del diagrama (Listo para entrega → Completado «entregado») y de #21 («completar uno que nadie tomó» es un error).
 - **D16 · Idempotencia.** Cada comando lleva `requestId`. `decidir` guarda `{requestId, huella}` en el pedido solo cuando aplica. Un reintento igual devuelve `sin_cambio · repetido` sin cambiar el pedido ni emitir un hecho. El mismo `requestId` con otro contenido devuelve `request_id_reusado`. El reloj (`ctx.ahora`) no entra en el comando, así que un reintento es byte a byte igual. `RepositorioDocumentos.subirVersion` sigue la misma regla. Test: aplicar, reaplicar y comparar con `deepEqual`.
-- **D17 · «Qué ve cada uno» va como constante literal (`QUE_VE`) más `rolSobre` y `camposVisibles`.** El orden de precedencia es responsable, después Legales, después solicitante (por email) y por último otro empleado. Un usuario `undefined` o una ficha `undefined` dan `[]`, igual que «otro empleado», así que el 404 es indistinguible y se niega por defecto. Un test reproduce las 4 filas × 5 columnas de `decisiones.md:19-24` y los dos casos de `undefined`.
+- **D17 · «Qué ve cada uno» va como constante literal (`QUE_VE`) más `rolSobre` y `camposVisibles`.** El orden de precedencia es responsable actual (Q1 · A), después Legales, después solicitante (por email) y por último otro empleado. Un usuario `undefined` o una ficha `undefined` dan `[]`, igual que «otro empleado», así que el 404 es indistinguible y se niega por defecto. Un test reproduce las 4 filas × 5 columnas de `decisiones.md:19-24` y los dos casos de `undefined`.
 - **D18 · `FichaEstado.estado` usa `EstadoPedido` (estados del Intake y del Gestor)** para que el solicitante vea «incompleto» y qué falta antes de que el pedido se derive. Quien implementa `LecturaEstado` (#21) arma la ficha con los hechos del Intake hasta que llega `derivado_a_triage`, y desde ahí con su propio estado. «Fusionado» no es un estado de pedido: el mensaje se asocia a un pedido que ya existe.
 - **D19 · Datos ficticios compartidos en `app/src/contrato/ficticios.ts`, no en `test/`**, porque los importan tests de otros paquetes. Exporta `USUARIOS`, `usuarioPorId`, `FICHAS` (una por estado de `EstadoPedido`) y `HECHOS_EJEMPLO` (la vida de un pedido en los tres orígenes, ordenada por cursor). Un test valida que los hechos de ejemplo cumplen las mismas reglas de claves que el Intake.
 - **D20 · Reglas de la interfaz fijadas con tests del contrato.** Un test escanea `app/src/contrato/` y falla si encuentra `any` como palabra, `TODO`, `enum`, `namespace` o imports fuera de la carpeta. Los criterios del ticket quedan como tests en lugar de depender de una revisión.
@@ -250,16 +250,17 @@ Archivos nuevos o tocados: `app/{package.json,package-lock.json,tsconfig.json,.g
 
 ## Design Questions
 
-### Q1 · Después de escalar o de que cambie el responsable, ¿quién cuenta como «persona de Legales que tomó P» y puede ver el contenido y los adjuntos?
-La tabla de `decisiones.md` da contenido a la «persona de Legales que tomó P», y los supuestos dicen «Los autorizados a ver el contenido son la persona de Legales que tomó el pedido (validar)». Cuando la operadora de plantillas escala, el pedido vuelve a la cola de revisión (D14). La pregunta es si ella sigue viendo el contrato. Es una decisión de permisos que ningún prototipo resuelve, y cambia `FichaEstado` y `camposVisibles`.
-
-- **A · Solo el responsable actual.** `FichaEstado.responsable` alcanza. Entre que se escala y que el revisor lo toma, nadie de Legales ve el contenido. Mínimo privilegio y sin campos nuevos.
-- **B · Cualquiera que lo haya tomado alguna vez.** `FichaEstado` suma `tomadoPor: readonly UsuarioId[]`. La operadora sigue viendo el borrador que hizo y puede ayudar al revisor, pero se amplía quién ve el contrato y la lista crece con cada escalamiento.
-- **C · El responsable actual y el anterior solo mientras el pedido está en la cola de revisión sin responsable.** Cubre el traspaso, pero es una regla con tiempo, más difícil de testear y de explicar.
-
-**Recommendation: A.** Es lo que pide «se niega por defecto». Si Legales necesita que la operadora siga viendo el borrador, se pasa a B sumando un campo, sin romper a quien ya consume la interfaz.
+Ninguna abierta.
 
 ## Resolved Design Questions
+
+### Q1 · Después de escalar o de que cambie el responsable, ¿quién cuenta como «persona de Legales que tomó P» y puede ver el contenido y los adjuntos?
+Decisión del dueño (2026-12-06).
+
+- **Opción elegida:** A · solo el responsable actual.
+- **Rationale:** mínimo privilegio y «se niega por defecto». No hace falta un campo nuevo: `FichaEstado.responsable` alcanza. Entre que alguien escala y un revisor lo toma, nadie de Legales ve el contenido, y eso se acepta.
+- **Patrón:** `rolSobre(u, f)` devuelve `legales_responsable` solo si `u.rol === 'legales' && f.responsable === u.id`. Con `responsable: null` (en cola, recién escalado o todavía en el Intake), toda persona de Legales cae en `legales_otro` y ve estado, responsable y qué falta, pero no el contenido ni los adjuntos. Un test lo fija con el pedido escalado de los datos ficticios.
+- **Descartadas:** B · cualquiera que lo haya tomado alguna vez (`tomadoPor: readonly UsuarioId[]`), porque amplía quién ve el contrato y la lista crece con cada escalamiento. Si Legales lo pide, se agrega el campo sin romper a quien consume la interfaz. C · el responsable actual y el anterior mientras el pedido está en cola, porque es una regla con tiempo, más difícil de testear y de explicar.
 
 ## Patterns to follow
 
