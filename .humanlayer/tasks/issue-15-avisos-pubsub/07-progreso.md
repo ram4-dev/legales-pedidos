@@ -7,3 +7,4 @@
 - Etapa 3: T1–T8 implementadas y commiteadas (A en tramos T1–T3, T4–T5, T6–T7; T8 README en paralelo). 298/298.
 - Etapa 4: review Opus: 1 bloqueante (fallo al leer el cuerpo de Pub/Sub no era transitorio), 4 menores (tests de aborto/privacidad/bucle sin fin); todos arreglados. 303/303.
 - Etapa 4 (re-review Opus del arreglo): 0 bloqueantes, 2 menores arreglados. Etapa 5: tester todo pasa (typecheck, 303/303, smoke de recibir sin credenciales/config incompleta, archivos prohibidos sin cambios). Etapa 7: PR.
+- Etapa 7: main sin cambios; PR #18 abierta, issue en agent:review. Merge lo hace el dueño.
