@@ -14,6 +14,11 @@ export class BuzonFalso implements ClienteGmail {
   minimoValido = 0;                              // historial(desde) con Number(desde) < minimoValido lanza HistorialVencido
   fallarEn: string | null = null;                // mensajeRaw(fallarEn) lanza this.error()
   error: () => Error = () => new Error('fallo de prueba');
+  cuentaPropia = 'legales@empresa.test';
+  expiracion = Date.UTC(2026, 11, 13, 10, 0, 0);   // 1797156000000 -> 2026-12-13T10:00:00.000Z
+  watches: string[] = [];                        // topic de cada watch()
+  cuentas = 0;                                   // cantidad de llamadas a cuenta()
+  falloWatch: (() => Error) | null = null;       // si está, watch() lanza esto
   llamadas: string[] = [];                       // 'profile' | `history ${desde} ${pagina ?? '-'}` | `list ${cota}` | `get ${id}`
   #historyId = 1000;
   #registros: { hid: number; id: string }[] = [];
@@ -45,6 +50,18 @@ export class BuzonFalso implements ClienteGmail {
   #registrar(id: string): void {
     this.#historyId += 1;
     this.#registros.push({ hid: this.#historyId, id });
+  }
+
+  // cuenta() y watch() no escriben en `llamadas`: los tests de la sincronización comparan esa lista.
+  async cuenta(): Promise<string> {
+    this.cuentas += 1;
+    return this.cuentaPropia;
+  }
+
+  async watch(topic: string): Promise<{ expiracion: number }> {
+    this.watches.push(topic);
+    if (this.falloWatch !== null) throw this.falloWatch();
+    return { expiracion: this.expiracion };
   }
 
   async historyIdActual(): Promise<string> {
