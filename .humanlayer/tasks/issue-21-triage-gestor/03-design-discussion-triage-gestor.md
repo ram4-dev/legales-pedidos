@@ -153,6 +153,8 @@ Ninguna abierta. Las reglas de ruteo son un supuesto que el ticket pide dejar co
 
 ## Resolved Design Questions
 
+- **Q1 · ¿Lógica real o mocks? → Mocks sin estado** (decidido por el dueño después de abrir la PR #28). Rationale: «no tiene que estar funcionando real, tiene que devolver en base al input, sin lógica adentro». Triage y Gestor pasan a responder solo con lo que reciben, sin estado, validaciones, idempotencia, cursor ni serialización. Esta decisión reemplaza D3–D13 y D17. La spec del cambio está en `08-mocks.md`, y cuando contradice a 04/05/06, vale 08. Descartadas: un mock con un Map mínimo y dejar lo real sumando mocks aparte. Consecuencia: los criterios del ticket sobre idempotencia, transiciones inválidas y colas a partir del Intake dejan de cumplirse a propósito.
+
 ## Patterns to follow
 
 **Resultados como uniones por `clase`** (actual, `app/src/contrato/gestor.ts`):
