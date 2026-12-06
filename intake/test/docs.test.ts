@@ -18,3 +18,20 @@ test('CA-S19: el README documenta INTAKE_BASE, la API, la regla de fuera de orde
   }
   assert.ok(!readme.includes('todo el estado vive en memoria'));
 });
+
+test('CA-G32: el README explica la app interna, qué pedirle a IT, cómo autorizar, las variables y cómo correr recibir', () => {
+  const readme = leer('../README.md');
+  const cadenas = [
+    'Recepción desde Gmail', 'npm run autorizar-gmail', 'npm run recibir', '--una-vez', '--intervalo', '--importar',
+    '--credenciales', 'GMAIL_CLIENT_ID', 'GMAIL_CLIENT_SECRET', 'GMAIL_REFRESH_TOKEN', 'GMAIL_CREDENCIALES',
+    'gmail.readonly', 'Internal', 'Desktop app', 'IT', 'chmod 600', 'Recibidos', '500', 'refresh_invalido',
+    'delegación de dominio',
+  ];
+  for (const s of cadenas) assert.ok(readme.includes(s), `falta «${s}»`);
+  assert.ok(readme.toLowerCase().includes('revocar'), 'falta «revocar»');
+  assert.ok(!readme.includes('la lectura de Gmail (#14)'));
+  const pendiente = readme.slice(readme.indexOf('## Pendiente'));
+  const linea14 = pendiente.split(/\r?\n/).find((l) => l.includes('[#14]'));
+  assert.ok(linea14 !== undefined, 'falta la línea de [#14] en «Pendiente»');
+  assert.ok(linea14.includes('hecho'), 'la línea de [#14] en «Pendiente» no dice «hecho»');
+});
