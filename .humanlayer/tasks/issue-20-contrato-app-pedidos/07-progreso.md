@@ -13,3 +13,4 @@
 - Re-review Opus del arreglo: 1 bloqueante (validación de email más estricta que el escritor frenaba leerDesde) y 1 menor (año extendido) arreglados con test; re-check sin bloqueantes. intake 315/315, app 84/84.
 - Queda afuera (en la PR): el remitente se valida con la regla del escritor (tiene «@»); endurecerlo cambiaría el Intake.
 - Próximo: etapa 7, PR.
+- Etapa 7: main sin cambios; PR #25 abierta, issue en agent:review. Merge lo hace el dueño.
