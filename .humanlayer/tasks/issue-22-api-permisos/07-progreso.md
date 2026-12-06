@@ -5,5 +5,7 @@
 - Próximo: etapa 2, architect en modo discusión (03).
 - Etapa 2: 03 sin Design Questions abiertas (decisiones D1… anotadas con prototipo). Specs 04 (CA-P1…CA-P22), 05 (firmas, tabla CA → test), 06 (grupo A acoplado A1–A3, grupo B independiente B1, verificación V).
 - Próximo: etapa 3, implementación según 06.
-- Etapa 3: A1–A3 (un dueño, commit 334bd38) y B1 (en paralelo, fed5c93). api-permisos 42/42 (39 + 3 de docs), app 84/84.
+- Etapa 3: A1–A3 (un dueño, commit 334bd38) y B1 (en paralelo, fed5c93). api-permisos 39/39, app 84/84.
 - Próximo: etapa 4, review Opus del diff completo contra main.
+- Etapa 4: review Opus: 0 bloqueantes, 2 menores en `test/docs.test.ts` (nombres literales de §8 y chequeos faltantes de CA-P3) arreglados (138492c). api-permisos 39/39.
+- Próximo: etapa 5, tester con todo `verificar`.
