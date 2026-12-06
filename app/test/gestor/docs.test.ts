@@ -10,7 +10,7 @@ const fila = (md: string, clave: string): string => {
   return f;
 };
 
-test('CA-T31: el README raíz ya no marca Triage ni Gestor como pendientes', () => {
+test('CA-T31: el README raíz marca Triage y Gestor como mocks sin estado', () => {
   const md = leer('../../../README.md');
   const i = md.indexOf('## Estructura del repo');
   assert.ok(i >= 0, 'falta la sección «Estructura del repo»');
@@ -21,7 +21,7 @@ test('CA-T31: el README raíz ya no marca Triage ni Gestor como pendientes', () 
   assert.ok(estructura.includes('src/gestor/'));
   assert.ok(!estructura.includes('(#21, pendiente)'));
   for (const pieza of ['Triage', 'Gestor de pedidos']) {
-    assert.ok(!fila(md, pieza).trimEnd().endsWith('| Pendiente |'), `«${pieza}» sigue pendiente`);
+    assert.ok(fila(md, pieza).includes('Mock sin estado en'), `«${pieza}» no dice «Mock sin estado en»`);
   }
 });
 
@@ -29,7 +29,7 @@ test('CA-T31: app/README.md explica el Triage y el Gestor', () => {
   const md = leer('../../README.md');
   for (const s of [
     '## Triage', '## Gestor', 'CRITERIOS_POR_TIPO', 'validar con Legales', 'crearGestor',
-    'sincronizar', 'ejecutar', 'subirDocumento', 'ficha', 'cola', 'en memoria',
+    'mocks sin estado', 'datos ficticios fijos', 'ejecutar', 'ficha', 'cola', 'leerDesde', 'crearRepositorioMock', 'queda pendiente',
   ]) {
     assert.ok(md.includes(s), `falta «${s}»`);
   }

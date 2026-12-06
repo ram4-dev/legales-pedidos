@@ -24,6 +24,8 @@ npm test
 
 ## Triage (`src/triage/`)
 
+Es un mock sin estado: una consulta a una tabla a partir del input, con datos ficticios fijos.
+
 `comandosDeTriage(hecho)` traduce un hecho `derivado_a_triage` del Intake en dos comandos del Gestor: `ingresar` y `asignar_ruta`. Cualquier otro hecho da una lista vacía. Las reglas son un supuesto a validar con Legales y se cambian en `CRITERIOS_POR_TIPO`:
 
 | Tipo | Plantilla aprobada | Cambios de la contraparte | Revisión especializada | Ruta |
@@ -34,17 +36,17 @@ npm test
 
 ## Gestor (`src/gestor/`)
 
+El Triage y el Gestor son **mocks sin estado**: responden con el input o con datos ficticios fijos, y nada se guarda entre llamadas. La lógica real (estado, validaciones, idempotencia) queda pendiente.
+
 ```ts
-const g = crearGestor({ intake: abrirStore(/* … */), ahora: () => new Date().toISOString() });
-await g.sincronizar();
+const g = crearGestor({ ahora: () => new Date().toISOString() });
 ```
 
-- `sincronizar()` lee los hechos nuevos del Intake y aplica el Triage. El estado vive en memoria: se reconstruye sincronizando desde el principio. Un `cursor_invalido` no reinicia nada.
-- `ejecutar(comando)` aplica un comando del contrato (tomar, avanzar, etc.) con idempotencia por `requestId`.
-- `subirDocumento({ requestId, pedidoId, por, contenido })` es el único camino para subir documentos. `documentos` es de solo lectura (`vigente`, `historial`, `contenido`).
-- `cola(ruta)` lista los pedidos sin responsable de esa ruta, en orden de ingreso.
-- `ficha(id)` arma la ficha de estado; la usa la API de permisos.
-- `leerDesde(cursor)` expone los hechos del Gestor para otros módulos.
+- `ejecutar(comando)` siempre devuelve `aplicado`, con el pedido y el hecho armados a partir del comando.
+- `cola(ruta)` devuelve una lista fija de pedidos ficticios por ruta.
+- `ficha(id)` devuelve la ficha de `FICHAS` con ese id, o `undefined`.
+- `leerDesde(cursor)` devuelve los hechos del Gestor de `HECHOS_EJEMPLO` con `null` y una lista vacía con otro cursor.
+- `crearRepositorioMock()` (`documentos.ts`) implementa `RepositorioDocumentos` sin guardar: sube la versión 1 con el input y lee datos ficticios fijos.
 
 ## Cómo lo importa un paquete hermano
 

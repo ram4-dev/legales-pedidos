@@ -16,7 +16,7 @@ const especificadoresDe = (src: string): string[] =>
 
 test('CA-T30: src/triage y src/gestor solo importan lo permitido y no usan console ni require', () => {
   assert.ok(archivosTriage.length >= 1, 'faltan archivos en src/triage');
-  assert.ok(archivosGestor.length >= 3, 'faltan archivos en src/gestor');
+  assert.ok(archivosGestor.length >= 2, 'faltan archivos en src/gestor');
   const grupos: readonly (readonly [string, URL, readonly string[], RegExp])[] = [
     ['triage', triage, archivosTriage, /^(\.\.\/contrato\/[a-z]+\.ts|\.\/[a-z]+\.ts)$/],
     ['gestor', gestor, archivosGestor, /^(\.\.\/contrato\/[a-z]+\.ts|\.\.\/triage\/[a-z]+\.ts|\.\/[a-z]+\.ts|node:crypto)$/],
@@ -33,7 +33,7 @@ test('CA-T30: src/triage y src/gestor solo importan lo permitido y no usan conso
 
 test('CA-T30: src/triage y src/gestor no contienen any, TODO, enum ni namespace', () => {
   assert.ok(archivosTriage.length >= 1, 'faltan archivos en src/triage');
-  assert.ok(archivosGestor.length >= 3, 'faltan archivos en src/gestor');
+  assert.ok(archivosGestor.length >= 2, 'faltan archivos en src/gestor');
   const prohibidas: readonly (readonly [string, RegExp])[] = [
     ['any', /\bany\b/], ['TODO', /TODO/], ['enum', /\benum\b/], ['namespace', /\bnamespace\b/],
   ];
@@ -49,7 +49,7 @@ test('CA-T30: src/triage y src/gestor no contienen any, TODO, enum ni namespace'
 
 test('CA-T32: los archivos nuevos solo usan correos de empresa.test y ningún link http', () => {
   assert.ok(archivosTriage.length >= 1, 'faltan archivos en src/triage');
-  assert.ok(archivosGestor.length >= 3, 'faltan archivos en src/gestor');
+  assert.ok(archivosGestor.length >= 2, 'faltan archivos en src/gestor');
   const dirs = [triage, gestor, carpeta('../triage/'), carpeta('../gestor/')];
   let revisados = 0;
   for (const dir of dirs) {
@@ -61,5 +61,5 @@ test('CA-T32: los archivos nuevos solo usan correos de empresa.test y ningún li
       assert.doesNotMatch(src, /https?:\/\//, `${f} contiene un link http`);
     }
   }
-  assert.ok(revisados >= 4, 'se revisaron muy pocos archivos');
+  assert.ok(revisados >= 3, 'se revisaron muy pocos archivos');
 });
