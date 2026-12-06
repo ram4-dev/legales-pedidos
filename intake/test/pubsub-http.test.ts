@@ -305,6 +305,15 @@ test('CA-P18: un corte de red a mitad del cuerpo de un 2xx es un error de red tr
   l.fallas.pull.push(señalAlLeer());
   assert.equal(await intentar(() => l.cliente.pull(100, llamada.signal)), motivoLlamada);
 
+  // Lo mismo si el corte ocurre al leer el cuerpo del token.
+  const llamadaToken = new AbortController();
+  const motivoToken = new DOMException('corte', 'AbortError');
+  const k = armar();
+  k.fallas.token.push(new Response(new ReadableStream<Uint8Array>({
+    start(control) { llamadaToken.abort(motivoToken); control.error(new TypeError('terminated')); },
+  }), { status: 200 }));
+  assert.equal(await intentar(() => k.cliente.pull(100, llamadaToken.signal)), motivoToken);
+
   const proceso = new AbortController();
   const motivoProceso = new DOMException('cierre', 'AbortError');
   const q = armar({ señal: proceso.signal });

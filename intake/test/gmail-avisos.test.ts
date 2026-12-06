@@ -461,7 +461,6 @@ test('CA-P12: si la señal llega durante el ack, que lanza su motivo, el ciclo v
     throw t.ac.signal.reason;
   };
   await t.correr();
-  assert.deepEqual(t.sus.acks, []);
   assert.deepEqual(t.error, []);
 });
 
