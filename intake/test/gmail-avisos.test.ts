@@ -405,9 +405,17 @@ test('CA-P11: con Pub/Sub caído de forma sostenida el respaldo corre en cada in
   p.sus.antesDePull = () => { throw new ErrorPubSub('red', null); };
   p.reloj.alEsperar = () => { if (p.reloj.ahora() - p.e.inicio >= 600_000) p.ac.abort(); };
   await p.correr();
-  assert.ok(p.e.syncs >= 10, `syncs: ${p.e.syncs}`);   // la inicial y una por intervalo (~10 en 600 s)
+  assert.ok(p.e.syncs >= 10 && p.e.syncs <= 11, `syncs: ${p.e.syncs}`);   // la inicial y una por intervalo, no una por falla
   assert.ok(p.error.every((t) => t === 'Pub/Sub: red; se reintenta en 10 s'));
   assert.deepEqual(p.sus.acks, []);
+
+  // Con la señal abortada durante la pausa y el respaldo vencido no se sincroniza.
+  const q = armar(60_000);
+  q.sus.antesDePull = () => { throw new ErrorPubSub('red', null); };
+  q.reloj.alEsperar = () => { q.reloj.avanzar(70_000); q.ac.abort(); };
+  await q.correr();
+  assert.equal(q.e.syncs, 1);
+  assert.deepEqual(q.sus.acks, []);
 });
 
 test('CA-P12: la señal corta el ciclo en el pull, durante la sincronización, en el watch y en las pausas sin confirmar', async () => {
