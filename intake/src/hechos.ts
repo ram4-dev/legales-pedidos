@@ -10,10 +10,11 @@ function en<T extends string>(lista: readonly T[], v: unknown): v is T {
 }
 
 const ID_PEDIDO = /^P-\d{4,}$/;
-const EMAIL = /^[^\s@]+@[^\s@]+$/;
-const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+// Año como lo da toISOString(): 4 dígitos, o ±6 en años extendidos.
+const ISO = /^(\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const esIdPedido = (v: unknown): v is string => typeof v === 'string' && ID_PEDIDO.test(v);
-const esEmail = (v: unknown): v is string => typeof v === 'string' && EMAIL.test(v);
+// La misma regla con que el Intake escribe el remitente (lectores de correo y directorio de chat): tiene «@», sin espacios en los bordes y en minúsculas.
+const esEmail = (v: unknown): v is string => typeof v === 'string' && v.includes('@') && v === v.trim().toLowerCase();
 const esInstante = (v: unknown): v is string => typeof v === 'string' && ISO.test(v) && !Number.isNaN(Date.parse(v));
 const esNumero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 

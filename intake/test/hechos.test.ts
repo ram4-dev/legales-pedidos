@@ -279,6 +279,21 @@ test('CA-C17: una fila con pedidoId, candidato, en o solicitante que no tienen l
   }
 });
 
+test('CA-C17: los eventos que el Intake puede escribir (remitente con espacios internos, año extendido) se leen sin rechazar', async () => {
+  const ruta = join(tmp, 'legitima.sqlite');
+  abrirStore(ruta).cerrar();
+  const db = new DatabaseSync(ruta);
+  const fila = (e: object): void => { db.prepare('INSERT INTO eventos (json) VALUES (?)').run(JSON.stringify(e)); };
+  fila({ en: en(0), actor: 'intake', pedidoId: 'P-0001', accion: 'pedido_creado', detalle: { canal: 'chat', tipo: 'nda', solicitante: 'ana perez@empresa.test' } });
+  fila({ en: new Date(Date.UTC(10000, 0, 1)).toISOString(), actor: 'intake', pedidoId: 'P-0001', accion: 'solicitante_agregado', detalle: { solicitante: 'beto@', motivo: 'hilo', confianza: 1 } });
+  db.close();
+  const s = abrirStore(ruta);
+  const r = await s.leerDesde(null);
+  s.cerrar();
+  assert.equal(r.clase, 'ok');
+  assert.equal(r.clase === 'ok' ? r.hechos.length : -1, 2);
+});
+
 test('CA-C5: src/hechos.ts no contiene any ni TODO', () => {
   const src = readFileSync(new URL('../src/hechos.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /\bany\b/);
