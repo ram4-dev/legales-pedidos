@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -164,4 +164,27 @@ test('demo (CA-24, CA-I3): código 0 con el error de c08, cada sección del resu
   assert.equal(reporte.pedidos.length, 12);
   assert.deepEqual(reporte.erroresLectura, [{ archivo: 'chat/c08.json', motivo: 'autor_desconocido' }]);
   assert.equal(reporte.evaluacion.pedidos.diferencias.length, 0);
+});
+
+test('CA-S16: el CLI con --salida no crea ninguna base aunque INTAKE_BASE esté definida', async () => {
+  const tmp = await mkdtemp(join(tmpdir(), 'cli-base-'));
+  try {
+    const r = spawnSync(
+      process.execPath,
+      [join(INTAKE, 'src/cli.ts'), join(INTAKE, 'fixtures/bandeja-demo'), '--salida', 'reporte.json'],
+      { cwd: tmp, encoding: 'utf8', env: { ...process.env, INTAKE_BASE: join(tmp, 'base.sqlite') } },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(await readdir(tmp), ['reporte.json']);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('CA-S16: intake.ts, cli.ts, reporte.ts y resumen.ts no importan node:sqlite ni store.ts', async () => {
+  for (const f of ['intake.ts', 'cli.ts', 'reporte.ts', 'resumen.ts']) {
+    const fuente = await readFile(join(INTAKE, 'src', f), 'utf8');
+    assert.doesNotMatch(fuente, /node:sqlite/, f);
+    assert.doesNotMatch(fuente, /store\.ts/, f);
+  }
 });

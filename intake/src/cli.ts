@@ -2,8 +2,8 @@ import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { BandejaInvalida, leerBandeja } from './bandeja.ts';
-import { evaluar } from './evaluar.ts';
 import { procesarBandeja } from './intake.ts';
+import { armarReporte } from './reporte.ts';
 import { resumen } from './resumen.ts';
 import type { Reporte } from './tipos.ts';
 
@@ -34,12 +34,7 @@ async function main(argv: string[]): Promise<void> {
   try {
     const { mensajes, errores, esperado } = await leerBandeja(args.bandeja);
     const resultado = procesarBandeja(mensajes);
-    reporte = {
-      mensajesLeidos: mensajes.length,
-      erroresLectura: errores,
-      ...resultado,
-      evaluacion: esperado === null ? null : evaluar(resultado, errores, esperado),
-    };
+    reporte = armarReporte({ mensajesLeidos: mensajes.length, erroresLectura: errores, resultado, esperado });
   } catch (e) {
     if (!(e instanceof BandejaInvalida)) throw e;
     console.error(e.message);
