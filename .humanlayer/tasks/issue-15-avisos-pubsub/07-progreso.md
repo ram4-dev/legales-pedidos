@@ -18,3 +18,4 @@
 - Etapa 3 (recorte): S1–S3 implementadas y commiteadas. 295/295.
 - Etapa 4 (review Opus del recorte): bloqueante = descripción de la PR (Closes #15) corregida; 3 menores de test arreglados. 297/297.
 - Etapa 5: tester todo pasa (typecheck, 297/297, npm start, smoke, archivos de #14 idénticos a main). Etapa 7: main sin cambios; PR #18 con descripción Refs #15; issue en agent:review y comentado con lo pendiente.
+- Cambio pedido por el dueño: sacar todo lo de la conexión (variables GMAIL_PUBSUB_*, leerConfigAvisos, crearAvisos, falla cerrada, cableado en recibir). Queda solo el ciclo (gmail-avisos.ts) con suscriptor/watch falsos, sin tocar recibir.
