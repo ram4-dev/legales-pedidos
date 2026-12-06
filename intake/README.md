@@ -116,5 +116,9 @@ Con la demo, los tres duplicados dan confianzas de 0,633, 0,65 y 0,7 (se fusiona
 
 ## Pendiente
 
-- La lectura real del buzón y del canal queda simulada con archivos.
+- La lectura real del buzón y del canal queda simulada con archivos. La recepción real del buzón `legales@` (Google Workspace) está planificada en tres issues:
+  [#13](https://github.com/ram4-dev/legales-pedidos/issues/13) estado persistente en SQLite y procesamiento incremental,
+  [#14](https://github.com/ram4-dev/legales-pedidos/issues/14) lectura desde Gmail por historial con OAuth de `legales@` (solo lectura) y
+  [#15](https://github.com/ram4-dev/legales-pedidos/issues/15) avisos por Pub/Sub pull. La bandeja de demo sigue siendo la base de los tests: ningún test usa mails reales.
+- El canal de chat real sigue simulado con archivos.
 - Validar con Legales los campos mínimos y los umbrales de duplicados con mensajes reales.
