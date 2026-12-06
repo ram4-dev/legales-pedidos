@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BandejaInvalida, leerBandeja } from '../src/bandeja.ts';
+import { eml } from './ayudas.ts';
 
 // E2E de módulo: una bandeja ficticia en disco leída con leerBandeja, de punta a punta (CA-1..CA-8).
 
@@ -15,10 +16,6 @@ const PDF = Buffer.from('%PDF-1.4 contenido ficticio del NDA\n');
 const PDF_SHA = createHash('sha256').update(PDF).digest('hex');
 const IMG = Buffer.from('imagen ficticia del chat');
 const IMG_SHA = createHash('sha256').update(IMG).digest('hex');
-
-function eml(cabeceras: string[], cuerpo: string): string {
-  return [...cabeceras, '', cuerpo, ''].join('\r\n');
-}
 
 // m01: correo completo con respuesta, hilo con repetidos y adjunto con ruta maliciosa en el nombre.
 const M01 = eml(

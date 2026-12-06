@@ -1,0 +1,23 @@
+From: Laura Gomez <laura.gomez@empresa.test>
+To: legales@empresa.test
+Date: Mon, 16 Nov 2026 14:50:00 +0000
+Message-ID: <m10@empresa.test>
+In-Reply-To: <m09@empresa.test>
+References: <m09@empresa.test>
+Subject: =?UTF-8?B?UmU6IFJldmlzacOzbiBkZWwgYWN1ZXJkbyBjb24gRGVsdGE=?=
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="frontera"
+
+--frontera
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Les adjunto el documento que faltaba
+--frontera
+Content-Type: application/pdf; name="acuerdo-delta.pdf"
+Content-Disposition: attachment; filename="acuerdo-delta.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKJSBBY3VlcmRvIGZpY3RpY2lvIGRlIERlbHRhIENvbnN1bHRvcmVzIFMuQS4gKGRh
+dG9zIGRlIHBydWViYSkKJSVFT0YK
+--frontera--

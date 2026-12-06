@@ -1,0 +1,14 @@
+{
+  "id": "c03",
+  "canal": "legales",
+  "autor": "U04",
+  "fecha": "2026-11-16T13:00:00Z",
+  "texto": "Les paso de nuevo el contrato de Gamma Software S.A. para revisar",
+  "adjuntos": [
+    {
+      "nombre": "contrato-gamma.pdf",
+      "tipoMime": "application/pdf",
+      "contenidoBase64": "JVBERi0xLjQKJSBDb250cmF0byBmaWN0aWNpbyBkZSBHYW1tYSBTb2Z0d2FyZSBTLkEuIChkYXRvcyBkZSBwcnVlYmEpCiUlRU9GCg=="
+    }
+  ]
+}

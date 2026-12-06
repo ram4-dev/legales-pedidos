@@ -16,3 +16,8 @@ export function mensaje(parcial: Partial<MensajeEntrante> = {}): MensajeEntrante
     ...definidas,
   };
 }
+
+// Arma un .eml con CRLF: cabeceras, línea en blanco y cuerpo.
+export function eml(cabeceras: string[], cuerpo: string): string {
+  return [...cabeceras, '', cuerpo, ''].join('\r\n');
+}
