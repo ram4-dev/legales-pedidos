@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ConfigAvisosInvalida, correrContinuo, decodificarAviso, leerConfigAvisos, PAUSA_FALLA_MS, PAUSA_VACIO_MS, RENOVACION_MS, topeDePull, topicCompleto,
+  ConfigAvisosInvalida, correrContinuo, decodificarAviso, ErrorPubSub, leerConfigAvisos, PAUSA_FALLA_MS, PAUSA_VACIO_MS, RENOVACION_MS, topeDePull, topicCompleto,
 } from '../src/fuentes/gmail-avisos.ts';
 import type { Continuo } from '../src/fuentes/gmail-avisos.ts';
 import { ErrorGmail } from '../src/fuentes/gmail-http.ts';
-import { ErrorPubSub } from '../src/fuentes/pubsub-http.ts';
 import { BuzonFalso } from './buzon-falso.ts';
 import { relojFalso, SuscriptorFalso, TOPIC_PRUEBA } from './suscriptor-falso.ts';
 
@@ -123,6 +122,19 @@ function armar(intervaloMs = 60_000) {
   const sinSalida = () => bitacora.filter((l) => !l.startsWith('salida: '));
   return { c, ac, sus, reloj, buzon, salida, error, bitacora, sinSalida, e, correr: () => correrContinuo(c) };
 }
+
+test('CA-P18: ErrorPubSub tiene un mensaje de código cerrado y solo red y cuota_o_servidor son transitorios', () => {
+  assert.equal(new ErrorPubSub('red', null).message, 'Pub/Sub: red');
+  assert.equal(new ErrorPubSub('permiso', 403).message, 'Pub/Sub: permiso (HTTP 403)');
+  for (const codigo of ['red', 'cuota_o_servidor', 'no_autorizado', 'permiso', 'no_existe', 'http'] as const) {
+    const e = new ErrorPubSub(codigo, null);
+    assert.equal(e.transitorio, codigo === 'red' || codigo === 'cuota_o_servidor', codigo);
+    assert.equal(e.codigo, codigo);
+    assert.equal(e.name, 'ErrorPubSub');
+    assert.ok(e instanceof Error);
+    assert.equal(e.cause, undefined);
+  }
+});
 
 test('CA-P1: al arrancar lee la cuenta, llama a watch con el topic, imprime el vencimiento y sincroniza antes del primer pull', async () => {
   const t = armar();

@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { envSinGmail, fetchGoogle, navegador } from './buzon-falso.ts';
 import type { PedidoGoogle, RespuestaGoogle as Respuesta } from './buzon-falso.ts';
 import { autorizarGmail, USO } from '../src/autorizar-gmail.ts';
-import { SCOPE, SCOPE_PUBSUB } from '../src/fuentes/oauth.ts';
 
 const INTAKE = fileURLToPath(new URL('..', import.meta.url));
 const ENV_CLIENTE = { GMAIL_CLIENT_ID: 'id-cliente-de-prueba', GMAIL_CLIENT_SECRET: 'secreto-de-prueba-no-real' };
@@ -117,35 +116,6 @@ test('CA-G4: sin --cuenta, con opciones desconocidas o sin ruta de credenciales 
   assert.equal(existsSync(enRepo), false);
   assert.deepEqual(readdirSync(tmp), ['carpeta']);
   assert.deepEqual(readdirSync(carpeta), []);
-}));
-
-test('CA-P15: --con-avisos guarda los mismos tres campos con 0600 y un acceso parcial no guarda nada', conTmp(async (tmp) => {
-  assert.ok(USO.endsWith('[--credenciales <ruta>] [--con-avisos]'));
-  const ruta = join(tmp, 'gmail.json');
-  const campos = { clientId: 'id-cliente-de-prueba', clientSecret: 'secreto-de-prueba-no-real', refreshToken: 'refresh-de-prueba-no-real' };
-  const token = { access_token: 'acceso-de-prueba-no-real', refresh_token: 'refresh-de-prueba-no-real', token_type: 'Bearer' };
-
-  const ok = await correr([...CUENTA, '--credenciales', ruta, '--con-avisos'], ENV_CLIENTE, { canje: { cuerpo: { ...token, scope: `${SCOPE} ${SCOPE_PUBSUB}` } } });
-  assert.deepEqual(ok.error, []);
-  assert.equal(ok.codigo, 0);
-  assert.equal(new URL(ok.salida[1] ?? '').searchParams.get('scope'), `${SCOPE} ${SCOPE_PUBSUB}`);
-  assert.equal(statSync(ruta).mode & 0o777, 0o600);
-  assert.deepEqual(JSON.parse(readFileSync(ruta, 'utf8')), campos);
-  assert.deepEqual(readdirSync(tmp), ['gmail.json']);
-  assert.equal(ok.salida.length, 3);
-  assert.equal(ok.salida[2], `Autorización guardada en ${ruta} (permisos 0600). Ya podés correr npm run recibir.`);
-
-  const antes = readFileSync(ruta);
-  const parcial = await correr([...CUENTA, '--credenciales', ruta, '--con-avisos'], ENV_CLIENTE, { canje: { cuerpo: { ...token, scope: SCOPE } } });
-  assert.equal(parcial.codigo, 1);
-  assert.deepEqual(parcial.error, ['Autorización fallida: scope_distinto']);
-  assert.deepEqual(readFileSync(ruta), antes);
-  assert.deepEqual(readdirSync(tmp), ['gmail.json']);
-
-  const mal = lanzar(['--con-avisos', 'x'], envSinGmail());
-  assert.equal(mal.status, 1);
-  assert.equal(mal.stdout, '');
-  assert.equal(mal.stderr.trim(), USO);
 }));
 
 test('CA-G33: package.json define recibir y autorizar-gmail y no suma dependencias', () => {

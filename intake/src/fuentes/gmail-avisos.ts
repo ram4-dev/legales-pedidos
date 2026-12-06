@@ -14,6 +14,30 @@ export class ConfigAvisosInvalida extends Error { override name = 'ConfigAvisosI
 export interface ConfigAvisos { proyecto: string; topic: string; suscripcion: string }
 export interface Aviso { emailAddress: string; historyId: string }                 // historyId: solo dígitos
 
+// Lo que lanza un Suscriptor. El mensaje es solo código y estado: nunca lleva cuerpo, URL, tokens, secretos ni nombres de recursos.
+export type CodigoErrorPubSub = 'red' | 'cuota_o_servidor' | 'no_autorizado' | 'permiso' | 'no_existe' | 'http';
+export class ErrorPubSub extends Error {
+  override name = 'ErrorPubSub';
+  codigo: CodigoErrorPubSub;
+  estado: number | null;
+  transitorio: boolean;
+
+  constructor(codigo: CodigoErrorPubSub, estado: number | null) {
+    super(`Pub/Sub: ${codigo}` + (estado === null ? '' : ` (HTTP ${estado})`));
+    this.codigo = codigo;
+    this.estado = estado;
+    this.transitorio = codigo === 'red' || codigo === 'cuota_o_servidor';
+  }
+}
+
+// Default de `crearAvisos` mientras no haya conexión real con Google. Mensaje cerrado, sin valores.
+export class AvisosNoConectados extends Error {
+  override name = 'AvisosNoConectados';
+  constructor() {
+    super('Los avisos de Pub/Sub todavía no están conectados a Google: quitá las variables GMAIL_PUBSUB_* o usá --una-vez.');
+  }
+}
+
 export interface MensajePubSub { ackId: string; data: string }                     // data: base64 (estándar o URL) de {"emailAddress","historyId"}
 export interface Suscriptor {
   pull(max: number, señal: AbortSignal): Promise<MensajePubSub[]>;                 // [] = nada; lanza ErrorPubSub; con señal abortada lanza señal.reason
@@ -23,6 +47,7 @@ export interface ClienteWatch {
   cuenta(): Promise<string>;                                                       // users.getProfile.emailAddress
   watch(topic: string): Promise<{ expiracion: number }>;                           // users.watch; expiración en epoch ms
 }
+export interface ConexionAvisos { suscriptor: Suscriptor; watch: ClienteWatch }
 export interface Continuo {
   topic: string;                                                                   // 'projects/<p>/topics/<t>'
   intervaloMs: number;                                                             // respaldo y reintento de watch

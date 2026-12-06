@@ -1,9 +1,9 @@
 import { parseArgs } from 'node:util';
 import { comprobarDestino, CredencialesInvalidas, guardarCredenciales, leerCliente, rutaCredenciales } from './fuentes/credenciales.ts';
 import { errorInesperado } from './errores.ts';
-import { autorizar, AutorizacionFallida, ESPERA_MS, SCOPES_AVISOS } from './fuentes/oauth.ts';
+import { autorizar, AutorizacionFallida, ESPERA_MS } from './fuentes/oauth.ts';
 
-export const USO = 'Uso: npm run autorizar-gmail -- --cuenta <email> [--credenciales <ruta>] [--con-avisos]';
+export const USO = 'Uso: npm run autorizar-gmail -- --cuenta <email> [--credenciales <ruta>]';
 export interface DependenciasAutorizar {
   env: NodeJS.ProcessEnv;
   salida: (texto: string) => void;
@@ -12,19 +12,19 @@ export interface DependenciasAutorizar {
   espera: number;   // ms
 }
 
-function leerArgumentos(argv: string[]): { cuenta: string; credenciales?: string; conAvisos: boolean } | null {
+function leerArgumentos(argv: string[]): { cuenta: string; credenciales?: string } | null {
   let values;
   try {
     ({ values } = parseArgs({
       args: argv, strict: true, allowPositionals: false,
-      options: { cuenta: { type: 'string' }, credenciales: { type: 'string' }, 'con-avisos': { type: 'boolean' } },
+      options: { cuenta: { type: 'string' }, credenciales: { type: 'string' } },
     }));
   } catch {
     return null;
   }
   const { cuenta, credenciales } = values;
   if (cuenta === undefined || !cuenta.includes('@') || credenciales === '') return null;
-  return { cuenta, ...(credenciales === undefined ? {} : { credenciales }), conAvisos: values['con-avisos'] === true };
+  return { cuenta, ...(credenciales === undefined ? {} : { credenciales }) };
 }
 
 // Los errores propios tienen mensajes cerrados; de uno desconocido solo se muestran name y code (igual que recibir).
@@ -62,7 +62,6 @@ export async function autorizarGmail(argv: string[], deps: Partial<DependenciasA
     const cliente = leerCliente(args.credenciales, d.env);
     const refreshToken = await autorizar({
       ...cliente, cuenta, fetch: d.fetch, espera: d.espera,
-      ...(args.conAvisos ? { scopes: SCOPES_AVISOS } : {}),
       mostrarUrl: (url) => {
         d.salida(`Abrí esta URL en el navegador e iniciá sesión con ${cuenta} (espera máxima: 5 minutos):`);
         d.salida(url);

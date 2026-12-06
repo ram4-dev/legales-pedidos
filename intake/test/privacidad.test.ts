@@ -17,8 +17,8 @@ import { BuzonFalso, envSinGmail, fetchDeBuzon, fetchGoogle, navegador } from '.
 import { recibir } from '../src/recibir.ts';
 import { crearClienteGmail } from '../src/fuentes/gmail-http.ts';
 import { autorizarGmail } from '../src/autorizar-gmail.ts';
-import { crearSuscriptor } from '../src/fuentes/pubsub-http.ts';
-import { fetchDePubSub, relojFalso, SuscriptorFalso } from './suscriptor-falso.ts';
+import { ErrorPubSub } from '../src/fuentes/gmail-avisos.ts';
+import { relojFalso, SuscriptorFalso } from './suscriptor-falso.ts';
 
 // CA-22: ninguna cadena sensible de la bandeja de demo (leída del disco) aparece en las salidas transversales.
 
@@ -267,15 +267,14 @@ test('CA-G31: los tests de Gmail usan solo direcciones @empresa.test y los spawn
   }
 });
 
-test('CA-P16: gmail-avisos.ts, pubsub-http.ts y recibir.ts no abren listeners, no importan módulos de servidor ni oauth.ts', () => {
+test('CA-P16: gmail-avisos.ts y recibir.ts no abren listeners, no importan módulos de servidor ni oauth.ts', () => {
   const intake = fileURLToPath(new URL('..', import.meta.url));
-  for (const rel of [join('src', 'fuentes', 'gmail-avisos.ts'), join('src', 'fuentes', 'pubsub-http.ts'), join('src', 'recibir.ts')]) {
+  for (const rel of [join('src', 'fuentes', 'gmail-avisos.ts'), join('src', 'recibir.ts')]) {
     const fuente = readFileSync(join(intake, rel), 'utf8');
     assert.doesNotMatch(fuente, /from 'node:(http|https|http2|net|tls|dgram)'/, rel);
     assert.doesNotMatch(fuente, /\.listen\(/, rel);
     assert.doesNotMatch(fuente, /from '[^']*oauth\.ts'/, rel);
   }
-  assert.ok(readFileSync(join(intake, 'src', 'fuentes', 'pubsub-http.ts'), 'utf8').includes('pubsub.googleapis.com'));
 });
 
 test('CA-P20: la salida y los errores del modo continuo no contienen contenido, direcciones, ackId, nombres de recursos ni credenciales', async () => {
@@ -291,7 +290,6 @@ test('CA-P20: la salida y los errores del modo continuo no contienen contenido, 
     ['To: legales@empresa.test', 'Date: Mon, 16 Nov 2026 11:00:00 +0000', 'Message-ID: <ilegible@empresa.test>', `Subject: ${asuntoIlegible}`],
     cuerpoIlegible);
   const gmail = ['id-cliente-de-prueba', 'secreto-de-prueba-no-real', 'refresh-de-prueba-no-real', 'acceso-de-prueba-no-real'];
-  const pubsub = ['acceso-pubsub-de-prueba-no-real'];
   const recursos = ['proyecto-de-prueba', 'topic-de-prueba', 'suscripcion-de-prueba'];
   const direcciones = ['legales@empresa.test', 'sofia.paz@empresa.test'];
 
@@ -302,7 +300,6 @@ test('CA-P20: la salida y los errores del modo continuo no contienen contenido, 
     const sus = new SuscriptorFalso();
     const reloj = relojFalso();
     const ac = new AbortController();
-    const fallasPull: Response[] = [];
     sus.antesDePull = (n) => {
       if (n === 1) {
         for (const nombre of readdirSync(join(DEMO, 'correo')).filter((a) => a.endsWith('.eml')).sort()) {
@@ -312,9 +309,9 @@ test('CA-P20: la salida y los errores del modo continuo no contienen contenido, 
         sus.publicar({ historyId: '1013' });
         sus.publicar({ historyId: '1014', emailAddress: 'sofia.paz@empresa.test' });
         sus.publicar({ crudo: '!!!' });
-        fallasPull.push(new Response(JSON.stringify({ error: { message: `${lineaM01} sofia.paz@empresa.test` } }), { status: 500 }));
       }
-      if (n === 2) ac.abort();
+      if (n === 2) sus.fallas.pull.push(new ErrorPubSub('cuota_o_servidor', 500));
+      if (n === 3) ac.abort();
     };
     const salida: string[] = [];
     const error: string[] = [];
@@ -326,9 +323,7 @@ test('CA-P20: la salida y los errores del modo continuo no contienen contenido, 
       salida: (t) => { salida.push(t); },
       error: (t) => { error.push(t); },
       crearCliente: (cred, señal) => crearClienteGmail(cred, { fetch: fetchDeBuzon(buzon, { snippet }), esperar: async () => {}, señal }),
-      crearSuscriptor: (config, cred, señal) => crearSuscriptor(config, cred, {
-        fetch: fetchDePubSub(sus, { fallas: { pull: fallasPull } }), ahora: reloj.ahora, señal,
-      }),
+      crearAvisos: () => ({ suscriptor: sus, watch: buzon }),
       ahora: reloj.ahora,
       esperar: reloj.esperar,
       señal: ac.signal,
@@ -355,9 +350,9 @@ test('CA-P20: la salida y los errores del modo continuo no contienen contenido, 
     }
     listas = {
       ...listas,
-      ilegible: new Set([asuntoIlegible, cuerpoIlegible]), snippet: new Set([snippet]), linea500: new Set([lineaM01]),
-      direcciones: new Set(direcciones), identificadores: new Set(['ack-de-prueba-', 'id-mensaje-de-prueba']),
-      recursos: new Set(recursos), credenciales: new Set([...gmail, ...pubsub]),
+      ilegible: new Set([asuntoIlegible, cuerpoIlegible]), snippet: new Set([snippet]),
+      direcciones: new Set(direcciones), identificadores: new Set(['ack-de-prueba-']),
+      recursos: new Set(recursos), credenciales: new Set(gmail),
     };
     for (const [nombre, lista] of Object.entries(listas)) {
       for (const s of lista) assert.ok(!texto.includes(s), `el modo continuo filtra ${nombre}: ${s}`);
@@ -370,7 +365,7 @@ test('CA-P20: la salida y los errores del modo continuo no contienen contenido, 
 test('CA-P21: los tests de avisos usan solo direcciones @empresa.test, no escriben claves privadas y no usan red', () => {
   const intake = fileURLToPath(new URL('..', import.meta.url));
   const test = join(intake, 'test');
-  const nuevos = ['gmail-avisos.test.ts', 'pubsub-http.test.ts', 'recibir-avisos.test.ts', 'suscriptor-falso.ts'];
+  const nuevos = ['gmail-avisos.test.ts', 'recibir-avisos.test.ts', 'suscriptor-falso.ts'];
   for (const a of nuevos) {
     const fuente = readFileSync(join(test, a), 'utf8');
     for (const d of fuente.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? []) assert.ok(d.toLowerCase().endsWith('@empresa.test'), `${a}: ${d}`);

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { crearClienteGmail, ErrorGmail, TIEMPO_MAXIMO_MS } from '../src/fuentes/gmail-http.ts';
 import type { CodigoErrorGmail, DependenciasHttp } from '../src/fuentes/gmail-http.ts';
 import { HistorialVencido } from '../src/fuentes/gmail.ts';
-import { BuzonFalso, fetchDeBuzon } from './buzon-falso.ts';
 
 const ID = 'id-cliente-de-prueba', SECRETO = 'secreto-de-prueba-no-real', REFRESH = 'refresh-de-prueba-no-real';
 const ACCESO = 'acceso-de-prueba-no-real';
@@ -349,87 +348,4 @@ test('CA-G20: los mensajes de ErrorGmail son códigos de una lista cerrada sin c
   const codigos: CodigoErrorGmail[] = ['red', 'cuota_o_servidor', 'cuota_diaria', 'no_autorizado', 'refresh_invalido', 'permiso', 'http'];
   assert.deepEqual(codigos.filter((c) => new ErrorGmail(c, null).transitorio), ['red', 'cuota_o_servidor', 'cuota_diaria']);
   assert.equal(new ErrorGmail('permiso', 403).message, 'Gmail: permiso (HTTP 403)');
-});
-
-test('CA-P19: cuenta() y watch() arman los pedidos, reusan token y reintentos y dan errores de código cerrado', async () => {
-  const TOPIC = 'projects/proyecto-de-prueba/topics/topic-de-prueba';
-  const watch = (expiration: unknown = '1797156000000') => json(200, { historyId: '1013', expiration });
-
-  // Con el buzón falso: pedidos exactos y un solo canje de token entre cuenta() y watch().
-  const buzon = new BuzonFalso();
-  const base = fetchDeBuzon(buzon);
-  const vistos: Pedido[] = [];
-  const espia: typeof fetch = async (entrada, init) => {
-    vistos.push({
-      metodo: init?.method ?? 'GET', url: String(entrada), cabeceras: new Headers(init?.headers),
-      cuerpo: init?.body === undefined || init.body === null ? '' : String(init.body), señal: init?.signal ?? undefined,
-    });
-    return base(entrada, init);
-  };
-  const cliente = crearClienteGmail(CRED, { fetch: espia, esperar: async () => {}, azar: () => 0 });
-  assert.equal(await cliente.cuenta(), 'legales@empresa.test');
-  assert.deepEqual(await cliente.watch(TOPIC), { expiracion: 1797156000000 });
-  assert.deepEqual(buzon.watches, [TOPIC]);
-  assert.deepEqual(buzon.llamadas, ['profile']);   // solo el perfil pasa por el buzón; el watch del fetch falso anota en `watches`
-  assert.deepEqual(vistos.map((p) => `${p.metodo} ${p.url}`), [
-    `POST ${URL_TOKEN}`, `GET ${API}/profile`, `POST ${API}/watch`,
-  ]);
-  const pedidoWatch = vistos[2]!;
-  assert.equal(pedidoWatch.cabeceras.get('content-type'), 'application/json');
-  assert.equal(pedidoWatch.cabeceras.get('authorization'), `Bearer ${ACCESO}`);
-  assert.deepEqual(JSON.parse(pedidoWatch.cuerpo), { topicName: TOPIC, labelIds: ['INBOX'], labelFilterBehavior: 'INCLUDE' });
-  assert.equal(vistos[1]!.cabeceras.get('authorization'), `Bearer ${ACCESO}`);
-  assert.equal(vistos[1]!.cuerpo, '');
-
-  // El perfil usa la dirección configurada en el buzón falso.
-  buzon.cuentaPropia = 'sofia.paz@empresa.test';
-  assert.equal(await cliente.cuenta(), 'sofia.paz@empresa.test');
-
-  // Los métodos propios del buzón falso no escriben en `llamadas`.
-  const propio = new BuzonFalso();
-  assert.equal(await propio.cuenta(), 'legales@empresa.test');
-  assert.deepEqual(await propio.watch(TOPIC), { expiracion: 1797156000000 });
-  assert.deepEqual([propio.cuentas, propio.watches, propio.llamadas], [1, [TOPIC], []]);
-  propio.falloWatch = () => new ErrorGmail('permiso', 403);
-  await falla(propio.watch(TOPIC), 'permiso');
-
-  // Reintentos y token compartidos con el resto del cliente.
-  const a = armar([token(), json(503, {}), watch()]);
-  assert.deepEqual(await a.cliente.watch(TOPIC), { expiracion: 1797156000000 });
-  assert.deepEqual(a.ms(), [1000]);
-  assert.deepEqual(a.pedidos.slice(1).map((p) => p.cuerpo), [a.pedidos[1]!.cuerpo, a.pedidos[1]!.cuerpo]);
-  assert.equal(JSON.parse(a.pedidos[2]!.cuerpo).topicName, TOPIC);
-
-  const tasa = armar([token(), razon(403, 'rateLimitExceeded'), watch()]);
-  assert.equal((await tasa.cliente.watch(TOPIC)).expiracion, 1797156000000);
-  assert.deepEqual(tasa.ms(), [1000]);
-
-  const permiso = armar([token(), razon(403, 'insufficientPermissions'), watch()]);
-  await falla(permiso.cliente.watch(TOPIC), 'permiso', 'Gmail: permiso (HTTP 403)');
-  assert.deepEqual(permiso.esperas, []);
-  assert.equal(permiso.pedidos.length, 2);
-
-  const renueva = armar([token(), json(401, {}), token(), watch()]);
-  assert.equal((await renueva.cliente.watch(TOPIC)).expiracion, 1797156000000);
-  assert.equal(renueva.pedidos.filter((p) => p.url === URL_TOKEN).length, 2);
-
-  const dosVeces = armar([token(), json(401, {}), token(), json(401, {})]);
-  await falla(dosVeces.cliente.watch(TOPIC), 'no_autorizado', 'Gmail: no_autorizado (HTTP 401)');
-
-  const malo = armar([token(), json(400, { error: { message: `${ASUNTO} ${TOPIC}` } })]);
-  const e400 = await falla(malo.cliente.watch(TOPIC), 'http', 'Gmail: http (HTTP 400)');
-  assert.ok(!e400.message.includes(ASUNTO) && !e400.message.includes(TOPIC));
-  assert.ok(!String(e400.stack).includes(ASUNTO));
-
-  await falla(armar([token(), json(404, {})]).cliente.watch(TOPIC), 'http', 'Gmail: http (HTTP 404)');
-  await falla(armar([token(), json(404, {})]).cliente.cuenta(), 'http', 'Gmail: http (HTTP 404)');
-
-  // Respuestas 2xx sin lo que se necesita.
-  for (const cuerpo of [{ historyId: '1013' }, { expiration: 'x' }, { expiration: '' }, { expiration: '12ab' }, { expiration: 0 }, { expiration: 1.5 }, { expiration: null }]) {
-    await falla(armar([token(), json(200, cuerpo)]).cliente.watch(TOPIC), 'http', 'Gmail: http (HTTP 200)');
-  }
-  await falla(armar([token(), new Response('<html>hola</html>', { status: 200 })]).cliente.watch(TOPIC), 'http', 'Gmail: http (HTTP 200)');
-  assert.deepEqual(await armar([token(), watch(1797156000000)]).cliente.watch(TOPIC), { expiracion: 1797156000000 });
-  await falla(armar([token(), json(200, { historyId: '1' })]).cliente.cuenta(), 'http', 'Gmail: http (HTTP 200)');
-  await falla(armar([token(), json(200, { emailAddress: '' })]).cliente.cuenta(), 'http', 'Gmail: http (HTTP 200)');
 });
