@@ -15,7 +15,7 @@ function leerArgumentos(argv: string[]): { bandeja: string; salida?: string } | 
       args: argv, allowPositionals: true, strict: true, options: { salida: { type: 'string' } },
     });
     const [bandeja, ...resto] = positionals;
-    if (bandeja === undefined || resto.length > 0) return null;
+    if (bandeja === undefined || resto.length > 0 || values.salida === '') return null;
     return values.salida === undefined ? { bandeja } : { bandeja, salida: values.salida };
   } catch {
     return null;

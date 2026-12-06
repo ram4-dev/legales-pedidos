@@ -55,7 +55,7 @@ La bandeja simula el buzón y el canal con archivos. Los formatos exactos están
 
 ## Qué muestra el resumen
 
-El resumen es solo texto con cantidades, IDs, tipos, estados, motivos, nombres de campos y de archivos de la bandeja, y métricas. No imprime cuerpos, asuntos, valores de campos, adjuntos ni emails de contraparte. Con la demo (`npm start`):
+El resumen es solo texto con cantidades, IDs, tipos, estados, motivos, nombres de campos y de archivos de la bandeja, y métricas. No imprime cuerpos, asuntos, valores de campos, adjuntos ni emails, salvo los solicitantes que aparezcan dentro de las diferencias de la evaluación. Con la demo (`npm start`):
 
 ```
 19 mensajes, 12 pedidos

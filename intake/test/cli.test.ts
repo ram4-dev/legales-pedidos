@@ -75,7 +75,7 @@ test('CA-6: sin directorio.json: código 1 y stderr con la ruta', async () => {
 });
 
 test('CA-I2: sin argumentos, opción desconocida o --salida sin valor: uso en stderr, código 1, stdout vacío', () => {
-  for (const args of [[], ['--nada', vacia], [vacia, '--salida'], ['--salida']]) {
+  for (const args of [[], ['--nada', vacia], [vacia, '--salida'], [vacia, '--salida='], ['--salida']]) {
     const r = correr(...args);
     assert.equal(r.codigo, 1, args.join(' '));
     assert.match(r.stderr, /Uso: node src\/cli\.ts <bandeja> \[--salida <archivo>\]/, args.join(' '));
