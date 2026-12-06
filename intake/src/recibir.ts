@@ -7,6 +7,7 @@ import { ImportacionConCursor, sincronizar } from './fuentes/gmail.ts';
 import type { ClienteGmail, InformeTanda } from './fuentes/gmail.ts';
 import { armarReporte } from './reporte.ts';
 import { resumen } from './resumen.ts';
+import { errorInesperado } from './errores.ts';
 import { abrirStore, BaseIncompatible, resolverRutaBase, RutaBaseInvalida } from './store.ts';
 import type { ResultadoEntrada, Store } from './store.ts';
 import type { Reporte } from './tipos.ts';
@@ -21,6 +22,7 @@ export interface DependenciasRecibir {
   crearCliente: (cred: Credenciales, señal: AbortSignal) => ClienteGmail;
   esperar: (ms: number, señal: AbortSignal) => Promise<void>;
   señal: AbortSignal;
+  abrirStore: (ruta: string) => Store;
 }
 
 const entero = (v: string, min: number, max: number): number | null => {
@@ -80,8 +82,7 @@ function reporteDe(store: Store): Reporte {
 function mensajeDeError(e: unknown): string {
   if (e instanceof RutaBaseInvalida || e instanceof BaseIncompatible || e instanceof CredencialesInvalidas
     || e instanceof ErrorGmail || e instanceof ImportacionConCursor) return e.message;
-  const code = (e as { code?: unknown } | null)?.code;
-  return `Error inesperado: ${e instanceof Error ? e.name : typeof e}` + (typeof code === 'string' ? ` (${code})` : '');
+  return errorInesperado(e);
 }
 
 function porDefecto(): DependenciasRecibir {
@@ -92,6 +93,7 @@ function porDefecto(): DependenciasRecibir {
     crearCliente: (cred, señal) => crearClienteGmail(cred, { señal }),
     esperar: (ms, señal) => setTimeout(ms, undefined, { signal: señal }),
     señal: new AbortController().signal,
+    abrirStore,
   };
 }
 
@@ -110,7 +112,7 @@ export async function recibir(argv: string[], deps: Partial<DependenciasRecibir>
   try {
     const ruta = resolverRutaBase(args.base, d.env);            // no crea nada
     const cred = leerCredenciales(args.credenciales, d.env);    // antes de crear la base (CA-G22)
-    store = abrirStore(ruta);                                   // una vez por proceso
+    store = d.abrirStore(ruta);                                 // una vez por proceso
     const cliente = d.crearCliente(cred, d.señal);              // una vez por proceso
     let importar = args.importar;
     for (;;) {

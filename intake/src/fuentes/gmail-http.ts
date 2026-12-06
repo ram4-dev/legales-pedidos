@@ -31,6 +31,7 @@ export interface DependenciasHttp {
   azar?: () => number;                                         // por defecto Math.random
   señal?: AbortSignal;
   intentos?: number;                                           // por defecto INTENTOS
+  tiempoMaximo?: number;                                       // ms por pedido; por defecto TIEMPO_MAXIMO_MS
 }
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -56,6 +57,7 @@ export function crearClienteGmail(cred: Credenciales, deps: DependenciasHttp = {
   const azar = deps.azar ?? Math.random;
   const señal = deps.señal;
   const intentos = deps.intentos ?? INTENTOS;
+  const tiempoMaximo = deps.tiempoMaximo ?? TIEMPO_MAXIMO_MS;
   let acceso: string | null = null;   // access token: solo en este closure
 
   function siCortado(): void {
@@ -65,7 +67,7 @@ export function crearClienteGmail(cred: Credenciales, deps: DependenciasHttp = {
   // Un pedido. null = falló la red o venció el tiempo; un corte por la señal se relanza.
   async function unPedido(url: string, init: RequestInit): Promise<Respuesta | null> {
     siCortado();
-    const tiempo = AbortSignal.timeout(TIEMPO_MAXIMO_MS);
+    const tiempo = AbortSignal.timeout(tiempoMaximo);
     let estado: number;
     let texto: string;
     try {

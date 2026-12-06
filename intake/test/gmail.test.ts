@@ -1,25 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { eml } from './ayudas.ts';
-import { BuzonFalso } from './buzon-falso.ts';
+import { BuzonFalso, correo, demo, roto } from './buzon-falso.ts';
 import { abrirStore } from '../src/store.ts';
 import type { Store, Tanda } from '../src/store.ts';
 import { FUENTE, ImportacionConCursor, sincronizar } from '../src/fuentes/gmail.ts';
 import type { Destino } from '../src/fuentes/gmail.ts';
-
-const CORREOS_DEMO = fileURLToPath(new URL('../fixtures/bandeja-demo/correo/', import.meta.url));
-const demo = () => readdirSync(CORREOS_DEMO).filter((a) => a.endsWith('.eml')).sort()
-  .map((a) => ({ id: a.replace('.eml', ''), contenido: readFileSync(join(CORREOS_DEMO, a)) }));
-
-const correo = (id: string, hora = '10:00', de = 'laura.gomez@empresa.test') => eml(
-  [`From: ${de}`, 'To: legales@empresa.test', `Date: Mon, 16 Nov 2026 ${hora}:00 +0000`, `Message-ID: <${id}@empresa.test>`, 'Subject: NDA con Acme Logistica S.A.'],
-  'Necesito un NDA con Acme Logistica S.A. para evaluar la integracion del sistema de envios.');
-const roto = eml(['To: legales@empresa.test', 'Date: Mon, 16 Nov 2026 11:00:00 +0000', 'Message-ID: <roto@empresa.test>', 'Subject: Clausula reservada de prueba'],
-  'Texto reservado del mail ilegible de prueba');   // sin From => sin_remitente
 
 async function conStore(fn: (store: Store) => Promise<void>): Promise<void> {
   const tmp = mkdtempSync(join(tmpdir(), 'gmail-'));

@@ -1,55 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { connect } from 'node:net';
 import { autorizar, AutorizacionFallida, SCOPE } from '../src/fuentes/oauth.ts';
 import type { CodigoAutorizacion } from '../src/fuentes/oauth.ts';
+import { fetchGoogle, navegador } from './buzon-falso.ts';
+import type { Pagina, RespuestaGoogle as Respuesta } from './buzon-falso.ts';
 
 const PAGINA = 'La autorización terminó. Podés cerrar esta ventana y volver a la terminal.';
 const CLIENTE = { clientId: 'id-cliente-de-prueba', clientSecret: 'secreto-de-prueba-no-real', cuenta: 'legales@empresa.test' };
-
-interface Pagina { estado: number; texto: string }
-
-// «Navegador» del test: vuelve al loopback con el state de la URL y code=codigo-de-prueba, salvo lo que cambie el caso.
-// Es el único fetch real de estos tests y solo va a 127.0.0.1. No rechaza nunca: un fallo da estado 0.
-async function navegador(url: string, cambiar: (p: URLSearchParams) => void = () => {}): Promise<Pagina> {
-  const u = new URL(url);
-  const p = new URLSearchParams({ state: u.searchParams.get('state') ?? '', code: 'codigo-de-prueba' });
-  cambiar(p);
-  try {
-    const r = await fetch(`${u.searchParams.get('redirect_uri')}/?${p}`);
-    return { estado: r.status, texto: await r.text() };
-  } catch {
-    return { estado: 0, texto: '' };
-  }
-}
-
-interface Pedido { url: string; metodo: string; cuerpo: URLSearchParams | null; autorizacion: string | null }
-type Respuesta = { estado?: number; cuerpo?: unknown } | 'red';
-
-// Google falso para el canje de token y el perfil. Anota cada pedido en `pedidos`.
-function fetchGoogle(o: { canje?: Respuesta; perfil?: Respuesta } = {}): typeof fetch & { pedidos: Pedido[] } {
-  const pedidos: Pedido[] = [];
-  const responder = (r: Respuesta, cuerpo: unknown): Response => {
-    if (r === 'red') throw new TypeError('fetch failed');
-    return new Response(JSON.stringify(r.cuerpo ?? cuerpo), { status: r.estado ?? 200, headers: { 'content-type': 'application/json' } });
-  };
-  const falso = async (entrada: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    const url = String(entrada instanceof Request ? entrada.url : entrada);
-    const metodo = init?.method ?? 'GET';
-    const autorizacion = new Headers(init?.headers).get('authorization');
-    pedidos.push({ url, metodo, cuerpo: init?.body === undefined ? null : new URLSearchParams(String(init.body)), autorizacion });
-    if (metodo === 'POST' && url === 'https://oauth2.googleapis.com/token') {
-      return responder(o.canje ?? {}, {
-        access_token: 'acceso-de-prueba-no-real', refresh_token: 'refresh-de-prueba-no-real', scope: SCOPE, token_type: 'Bearer',
-      });
-    }
-    if (metodo === 'GET' && url === 'https://gmail.googleapis.com/gmail/v1/users/me/profile') {
-      return responder(o.perfil ?? {}, { emailAddress: 'Legales@Empresa.test', historyId: '1' });
-    }
-    throw new Error('URL no prevista');
-  };
-  return Object.assign(falso as typeof fetch, { pedidos });
-}
 
 test('CA-G1: la URL lleva PKCE S256, state, login_hint, scope gmail.readonly y redirect a 127.0.0.1, y se ignoran pedidos sin parámetros', async () => {
   const google = fetchGoogle();
@@ -90,6 +49,30 @@ test('CA-G1: la URL lleva PKCE S256, state, login_hint, scope gmail.readonly y r
   const verifier = canje?.cuerpo?.get('code_verifier') ?? '';
   assert.equal(verifier.length, 64);
   assert.equal(q.get('code_challenge'), createHash('sha256').update(verifier).digest('base64url'));
+});
+
+// Intenta abrir una conexión TCP local y la cierra enseguida. 127.0.0.2 es loopback en Linux: no sale a la red.
+function conecta(host: string, port: number): Promise<boolean> {
+  return new Promise((ok) => {
+    const s = connect({ host, port });
+    s.once('connect', () => { s.destroy(); ok(true); });
+    s.once('error', () => ok(false));
+  });
+}
+
+test('CA-G1: el servidor de loopback escucha solo en 127.0.0.1', { skip: process.platform !== 'linux' && '127.0.0.2 solo es loopback garantizado en Linux' }, async () => {
+  let otra: Promise<boolean> = Promise.resolve(true);
+  let pagina: Promise<Pagina> = Promise.resolve({ estado: 0, texto: '' });
+  await autorizar({
+    ...CLIENTE, fetch: fetchGoogle(), espera: 2000,
+    mostrarUrl: (u) => {
+      const port = Number(new URL(new URL(u).searchParams.get('redirect_uri') ?? '').port);
+      otra = conecta('127.0.0.2', port);
+      pagina = otra.then(() => navegador(u));
+    },
+  });
+  assert.equal((await pagina).estado, 200, 'por 127.0.0.1 sí responde');
+  assert.equal(await otra, false, 'por otra dirección local no acepta conexiones');
 });
 
 test('CA-G2: con consentimiento, scope y cuenta correctos devuelve el refresh token y la página no repite parámetros', async () => {

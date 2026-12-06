@@ -1,12 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { eml } from './ayudas.ts';
-import { BuzonFalso, envSinGmail } from './buzon-falso.ts';
+import { BuzonFalso, correo, demo, envSinGmail, roto } from './buzon-falso.ts';
 import { CORTE, lineaInforme, recibir, USO } from '../src/recibir.ts';
 import { ErrorGmail } from '../src/fuentes/gmail-http.ts';
 import { FUENTE, ImportacionConCursor } from '../src/fuentes/gmail.ts';
@@ -17,20 +16,11 @@ import { armarReporte } from '../src/reporte.ts';
 import { resumen } from '../src/resumen.ts';
 
 const INTAKE = fileURLToPath(new URL('..', import.meta.url));
-const CORREOS_DEMO = fileURLToPath(new URL('../fixtures/bandeja-demo/correo/', import.meta.url));
-const demo = () => readdirSync(CORREOS_DEMO).filter((a) => a.endsWith('.eml')).sort()
-  .map((a) => ({ id: a.replace('.eml', ''), contenido: readFileSync(join(CORREOS_DEMO, a)) }));
 const ENV_GMAIL = {
   GMAIL_CLIENT_ID: 'id-cliente-de-prueba', GMAIL_CLIENT_SECRET: 'secreto-de-prueba-no-real', GMAIL_REFRESH_TOKEN: 'refresh-de-prueba-no-real',
 };
 
-const correo = (id: string, hora = '10:00', de = 'laura.gomez@empresa.test') => eml(
-  [`From: ${de}`, 'To: legales@empresa.test', `Date: Mon, 16 Nov 2026 ${hora}:00 +0000`, `Message-ID: <${id}@empresa.test>`, 'Subject: NDA con Acme Logistica S.A.'],
-  'Necesito un NDA con Acme Logistica S.A. para evaluar la integracion del sistema de envios.');
-const roto = eml(['To: legales@empresa.test', 'Date: Mon, 16 Nov 2026 11:00:00 +0000', 'Message-ID: <roto@empresa.test>', 'Subject: Clausula reservada de prueba'],
-  'Texto reservado del mail ilegible de prueba');   // sin From => sin_remitente
-
-interface Corrida { codigo: number; salida: string[]; error: string[]; esperas: number[]; clientes: number }
+interface Corrida { codigo: number; salida: string[]; error: string[]; esperas: number[]; clientes: number; aperturas: number; cierres: number }
 interface Extra { env?: NodeJS.ProcessEnv; alEsperar?: (n: number) => void }
 interface Prueba {
   tmp: string; base: string; buzon: BuzonFalso; ac: AbortController;
@@ -47,7 +37,7 @@ async function conPrueba(fn: (p: Prueba) => Promise<void>): Promise<void> {
     const salida: string[] = [];
     const error: string[] = [];
     const esperas: number[] = [];
-    let clientes = 0;
+    let clientes = 0, aperturas = 0, cierres = 0;
     const codigo = await recibir(argv, {
       env: extra.env ?? { INTAKE_BASE: base, ...ENV_GMAIL },
       salida: (t) => { salida.push(t); },
@@ -55,8 +45,15 @@ async function conPrueba(fn: (p: Prueba) => Promise<void>): Promise<void> {
       crearCliente: () => { clientes += 1; return buzon; },
       esperar: async (ms) => { esperas.push(ms); extra.alEsperar?.(esperas.length); },
       señal: ac.signal,
+      abrirStore: (ruta) => {
+        const store = abrirStore(ruta);
+        aperturas += 1;
+        const cerrar = store.cerrar.bind(store);
+        store.cerrar = () => { cierres += 1; cerrar(); };
+        return store;
+      },
     });
-    return { codigo, salida, error, esperas, clientes };
+    return { codigo, salida, error, esperas, clientes, aperturas, cierres };
   };
   try {
     await fn({ tmp, base, buzon, ac, correr });
@@ -87,8 +84,8 @@ test('CA-G21: argumentos inválidos imprimen el uso y salen con 1 sin crear la b
       ['--x'], ['pos'],
       ['--intervalo', '5'], ['--intervalo', '3601'], ['--intervalo', '1.5'],
       ['--una-vez', '--intervalo', '60'],
-      ['--importar', '0'], ['--importar', '501'],
-      ['--base', ''],
+      ['--importar', '0'], ['--importar', '501'], ['--importar', '1.5'], ['--importar', 'abc'],
+      ['--base', ''], ['--intervalo', ''], ['--credenciales', ''], ['--importar', ''],
     ];
     for (const a of casos) {
       const r = lanzar(a, envSinGmail({ INTAKE_BASE: base }));
@@ -263,6 +260,56 @@ test('CA-G25: una señal durante la tanda o la espera corta con 0 sin guardar la
     assert.equal(r.salida.length, 3);
     assert.equal(r.salida.at(-1), CORTE);
     assert.equal(leerBase(p.base, (s) => s.leerCursor(FUENTE)), '1000');
+  });
+});
+
+test('CA-G24, CA-G25: la base se abre una sola vez por proceso y se cierra al terminar, al cortar o ante un error', async () => {
+  await conPrueba(async (p) => {
+    const bucle = await p.correr([], {
+      alEsperar: (n) => {
+        if (n === 1) p.buzon.agregar('a', correo('a'));
+        if (n === 3) p.ac.abort();
+      },
+    });
+    assert.equal(bucle.codigo, 0);
+    assert.equal(bucle.esperas.length, 3);
+    assert.deepEqual([bucle.aperturas, bucle.cierres], [1, 1], 'bucle de varias vueltas cortado por señal');
+  });
+
+  await conPrueba(async (p) => {
+    const unaVez = await p.correr(['--una-vez']);
+    assert.equal(unaVez.codigo, 0);
+    assert.deepEqual([unaVez.aperturas, unaVez.cierres], [1, 1], '--una-vez');
+  });
+
+  await conPrueba(async (p) => {
+    const enEspera = await p.correr([], { alEsperar: () => { p.ac.abort(); throw p.ac.signal.reason; } });
+    assert.equal(enEspera.salida.at(-1), CORTE);
+    assert.deepEqual([enEspera.aperturas, enEspera.cierres], [1, 1], 'corte durante la espera');
+  });
+
+  await conPrueba(async (p) => {
+    assert.equal((await p.correr(['--una-vez'])).codigo, 0);
+    p.buzon.agregar('a', correo('a'));
+    p.buzon.fallarEn = 'a';
+    p.buzon.error = () => { p.ac.abort(); return new DOMException('corte', 'AbortError'); };
+    const enTanda = await p.correr([]);
+    assert.equal(enTanda.salida.at(-1), CORTE);
+    assert.deepEqual([enTanda.aperturas, enTanda.cierres], [1, 1], 'corte durante la tanda');
+  });
+
+  await conPrueba(async (p) => {
+    assert.equal((await p.correr(['--una-vez'])).codigo, 0);
+    p.buzon.agregar('a', correo('a'));
+    p.buzon.fallarEn = 'a';
+    p.buzon.error = () => new ErrorGmail('permiso', 403);
+    const error = await p.correr([], { alEsperar: () => p.ac.abort() });
+    assert.equal(error.codigo, 1);
+    assert.deepEqual([error.aperturas, error.cierres], [1, 1], 'error que corta');
+
+    const sinCred = await p.correr(['--una-vez'], { env: { INTAKE_BASE: p.base } });
+    assert.equal(sinCred.codigo, 1);
+    assert.deepEqual([sinCred.aperturas, sinCred.cierres], [0, 0], 'sin credenciales no se abre la base');
   });
 });
 

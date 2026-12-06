@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BuzonFalso } from './buzon-falso.ts';
+import { BuzonFalso, demo } from './buzon-falso.ts';
 import { leerBandeja } from '../src/bandeja.ts';
 import { procesarBandeja } from '../src/intake.ts';
 import { abrirStore } from '../src/store.ts';
@@ -14,9 +14,6 @@ import { FUENTE, sincronizar } from '../src/fuentes/gmail.ts';
 // E2E: los 12 correos de la demo servidos por un Gmail falso dan lo mismo que leídos de disco (CA-G27, D13).
 
 const DEMO = fileURLToPath(new URL('../fixtures/bandeja-demo', import.meta.url));
-const CORREOS_DEMO = join(DEMO, 'correo');
-const demo = () => readdirSync(CORREOS_DEMO).filter((a) => a.endsWith('.eml')).sort()
-  .map((a) => ({ id: a.replace('.eml', ''), contenido: readFileSync(join(CORREOS_DEMO, a)) }));
 const correosDeDisco = async () => (await leerBandeja(DEMO)).mensajes.filter((m) => m.canal === 'correo');
 
 test('CA-G27: cada correo de la demo servido como raw da el mismo MensajeEntrante que leerBandeja, con y sin padding', async () => {

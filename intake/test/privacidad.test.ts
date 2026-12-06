@@ -13,12 +13,10 @@ import { abrirStore } from '../src/store.ts';
 import type { MensajeEntrante, Reporte, ResultadoIntake } from '../src/tipos.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { eml } from './ayudas.ts';
-import { BuzonFalso, fetchDeBuzon } from './buzon-falso.ts';
+import { BuzonFalso, envSinGmail, fetchDeBuzon, fetchGoogle, navegador } from './buzon-falso.ts';
 import { recibir } from '../src/recibir.ts';
 import { crearClienteGmail } from '../src/fuentes/gmail-http.ts';
-import { envSinGmail } from './buzon-falso.ts';
 import { autorizarGmail } from '../src/autorizar-gmail.ts';
-import { SCOPE } from '../src/fuentes/oauth.ts';
 
 // CA-22: ninguna cadena sensible de la bandeja de demo (leída del disco) aparece en las salidas transversales.
 
@@ -210,23 +208,6 @@ test('CA-G30: src/ y test/ no tienen prefijos de secretos reales de Google, fuen
 
 test('CA-G29: la salida de autorizar-gmail no contiene el refresh token, el código, el client secret ni el access token', async () => {
   const secretos = ['refresh-de-prueba-no-real', 'codigo-de-prueba', 'secreto-de-prueba-no-real', 'acceso-de-prueba-no-real'];
-  // Google falso (token y perfil) y «navegador» hacia el loopback, como en test/oauth.test.ts.
-  const google = (estadoCanje: number) => (async (entrada: string | URL | Request) => {
-    const url = String(entrada instanceof Request ? entrada.url : entrada);
-    const cuerpo = url === 'https://oauth2.googleapis.com/token'
-      ? { access_token: 'acceso-de-prueba-no-real', refresh_token: 'refresh-de-prueba-no-real', scope: SCOPE, token_type: 'Bearer' }
-      : { emailAddress: 'legales@empresa.test', historyId: '1' };
-    return new Response(JSON.stringify(cuerpo), { status: url.endsWith('/token') ? estadoCanje : 200 });
-  }) as typeof fetch;
-  const navegador = async (url: string) => {
-    const q = new URL(url).searchParams;
-    try {
-      await (await fetch(`${q.get('redirect_uri')}/?${new URLSearchParams({ state: q.get('state') ?? '', code: 'codigo-de-prueba' })}`)).text();
-    } catch {
-      // el resultado se ve en el código de salida
-    }
-  };
-
   const carpeta = await mkdtemp(join(tmpdir(), 'gmail-'));
   try {
     const textos: string[] = [];
@@ -237,7 +218,7 @@ test('CA-G29: la salida de autorizar-gmail no contiene el refresh token, el cód
         if (t.startsWith('https://accounts.google.com/')) void navegador(t);
       },
       error: (t) => { textos.push(t); },
-      fetch: google(estadoCanje),
+      fetch: fetchGoogle({ canje: { estado: estadoCanje } }),
       espera: 2000,
     });
     assert.equal(await correr(200), 0);

@@ -5,51 +5,15 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { envSinGmail } from './buzon-falso.ts';
+import { envSinGmail, fetchGoogle, navegador } from './buzon-falso.ts';
+import type { PedidoGoogle, RespuestaGoogle as Respuesta } from './buzon-falso.ts';
 import { autorizarGmail, USO } from '../src/autorizar-gmail.ts';
-import { SCOPE } from '../src/fuentes/oauth.ts';
 
 const INTAKE = fileURLToPath(new URL('..', import.meta.url));
 const ENV_CLIENTE = { GMAIL_CLIENT_ID: 'id-cliente-de-prueba', GMAIL_CLIENT_SECRET: 'secreto-de-prueba-no-real' };
 const CUENTA = ['--cuenta', 'legales@empresa.test'];
 
-// Ayudas copiadas de test/oauth.test.ts (importarlo correría sus tests otra vez).
-async function navegador(url: string, cambiar: (p: URLSearchParams) => void = () => {}): Promise<void> {
-  const u = new URL(url);
-  const p = new URLSearchParams({ state: u.searchParams.get('state') ?? '', code: 'codigo-de-prueba' });
-  cambiar(p);
-  try {
-    await (await fetch(`${u.searchParams.get('redirect_uri')}/?${p}`)).text();
-  } catch {
-    // el test verifica el resultado del comando, no la página
-  }
-}
-
-type Respuesta = { estado?: number; cuerpo?: unknown } | 'red';
-function fetchGoogle(o: { canje?: Respuesta; perfil?: Respuesta } = {}): typeof fetch & { pedidos: string[] } {
-  const pedidos: string[] = [];
-  const responder = (r: Respuesta, cuerpo: unknown): Response => {
-    if (r === 'red') throw new TypeError('fetch failed');
-    return new Response(JSON.stringify(r.cuerpo ?? cuerpo), { status: r.estado ?? 200, headers: { 'content-type': 'application/json' } });
-  };
-  const falso = async (entrada: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    const url = String(entrada instanceof Request ? entrada.url : entrada);
-    const metodo = init?.method ?? 'GET';
-    pedidos.push(`${metodo} ${url}`);
-    if (metodo === 'POST' && url === 'https://oauth2.googleapis.com/token') {
-      return responder(o.canje ?? {}, {
-        access_token: 'acceso-de-prueba-no-real', refresh_token: 'refresh-de-prueba-no-real', scope: SCOPE, token_type: 'Bearer',
-      });
-    }
-    if (metodo === 'GET' && url === 'https://gmail.googleapis.com/gmail/v1/users/me/profile') {
-      return responder(o.perfil ?? {}, { emailAddress: 'Legales@Empresa.test', historyId: '1' });
-    }
-    throw new Error('URL no prevista');
-  };
-  return Object.assign(falso as typeof fetch, { pedidos });
-}
-
-interface Corrida { codigo: number; salida: string[]; error: string[]; pedidos: string[] }
+interface Corrida { codigo: number; salida: string[]; error: string[]; pedidos: PedidoGoogle[] }
 
 // autorizar-gmail en proceso: cuando sale la URL, el «navegador» vuelve al loopback.
 async function correr(argv: string[], env: NodeJS.ProcessEnv, o: { canje?: Respuesta; volver?: (p: URLSearchParams) => void } = {}): Promise<Corrida> {
@@ -120,12 +84,12 @@ test('CA-G3: si la autorización falla no se crea ni cambia el archivo de creden
 
 test('CA-G4: sin --cuenta, con opciones desconocidas o sin ruta de credenciales sale con 1; un destino inválido o sin client id falla antes de abrir el servidor', conTmp(async (tmp) => {
   for (const args of [[], ['--cuenta', 'sin-arroba'], [...CUENTA, '--x'], [...CUENTA, 'posicional'], ['--cuenta', '']]) {
-    const r = lanzar([...args, '--credenciales', join(tmp, 'gmail.json')], envSinGmail(ENV_CLIENTE));
+    const r = lanzar([...args, '--credenciales', join(tmp, 'gmail.json')], envSinGmail());
     assert.equal(r.status, 1, JSON.stringify(args));
     assert.equal(r.stdout, '', JSON.stringify(args));
     assert.equal(r.stderr.trim(), USO, JSON.stringify(args));
   }
-  const sinRuta = lanzar(CUENTA, envSinGmail(ENV_CLIENTE));
+  const sinRuta = lanzar(CUENTA, envSinGmail());
   assert.equal(sinRuta.status, 1);
   assert.equal(sinRuta.stdout, '');
   assert.match(sinRuta.stderr, /--credenciales/);

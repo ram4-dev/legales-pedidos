@@ -182,6 +182,41 @@ test('CA-G18: 429, 5xx, 403 por tasa y errores de red se reintentan con backoff 
   assert.deepEqual(h.ms(), []);
 });
 
+test('CA-G18: cada pedido lleva su propio tiempo máximo, que vence como error de red sin abortar la señal del proceso', async () => {
+  // fetch colgado: solo termina cuando se aborta su signal. La guarda (ms) evita colgar el test si no hay tiempo máximo.
+  const colgado = (señales: AbortSignal[]): typeof fetch => async (_entrada, init) => {
+    const s = init?.signal ?? undefined;
+    if (s === undefined || s === null) throw new Error('pedido sin signal');
+    señales.push(s);
+    return new Promise<Response>((ok, mal) => {
+      const guarda = setTimeout(() => ok(token()), 500);
+      s.addEventListener('abort', () => { clearTimeout(guarda); mal(s.reason); }, { once: true });
+    });
+  };
+
+  const sinSeñal: AbortSignal[] = [];
+  const a = crearClienteGmail(CRED, { fetch: colgado(sinSeñal), esperar: async () => {}, intentos: 1, tiempoMaximo: 5 });
+  await falla(a.historyIdActual(), 'red', 'Gmail: red');
+  assert.equal(sinSeñal.length, 1);
+  assert.equal(sinSeñal[0]?.aborted, true);
+  assert.equal((sinSeñal[0]?.reason as Error).name, 'TimeoutError');
+
+  const proceso = new AbortController();
+  const conSeñal: AbortSignal[] = [];
+  const b = crearClienteGmail(CRED, {
+    fetch: colgado(conSeñal), esperar: async () => {}, intentos: 2, tiempoMaximo: 5, señal: proceso.signal,
+  });
+  await falla(b.historyIdActual(), 'red', 'Gmail: red');
+  assert.equal(conSeñal.length, 2, 'el tiempo vencido se reintenta');
+  for (const s of conSeñal) {
+    assert.notEqual(s, proceso.signal);
+    assert.equal(s.aborted, true);
+    assert.equal((s.reason as Error).name, 'TimeoutError');
+  }
+  assert.notEqual(conSeñal[0], conSeñal[1], 'cada intento tiene su propio tiempo');
+  assert.equal(proceso.signal.aborted, false);
+});
+
 test('CA-G18: una señal abortada corta sin reintentar', async () => {
   const yaAbortada = new AbortController();
   yaAbortada.abort();

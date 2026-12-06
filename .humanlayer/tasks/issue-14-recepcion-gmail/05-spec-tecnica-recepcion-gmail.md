@@ -136,6 +136,7 @@ export interface DependenciasHttp {
   azar?: () => number;                                         // por defecto Math.random
   señal?: AbortSignal;
   intentos?: number;                                           // por defecto INTENTOS
+  tiempoMaximo?: number;                                       // ms por pedido; por defecto TIEMPO_MAXIMO_MS (los tests usan uno chico)
 }
 export function crearClienteGmail(cred: Credenciales, deps?: DependenciasHttp): ClienteGmail;
 ```
@@ -180,13 +181,14 @@ export interface DependenciasRecibir {
   crearCliente: (cred: Credenciales, señal: AbortSignal) => ClienteGmail;
   esperar: (ms: number, señal: AbortSignal) => Promise<void>;
   señal: AbortSignal;
+  abrirStore: (ruta: string) => Store;
 }
 export function leerArgumentos(argv: string[]): ArgumentosRecibir | null;
 export function lineaInforme(inf: InformeTanda): string;
 export function recibir(argv: string[], deps?: Partial<DependenciasRecibir>): Promise<number>;   // código de salida
 ```
 
-Valores por defecto: `env = process.env`, `salida = (t) => console.log(t)`, `error = (t) => console.error(t)`, `crearCliente = (cred, señal) => crearClienteGmail(cred, { señal })`, `esperar = (ms, señal) => setTimeout(ms, undefined, { signal: señal })` (de `node:timers/promises`) y `señal = new AbortController().signal`. Al final del archivo:
+Valores por defecto: `env = process.env`, `salida = (t) => console.log(t)`, `error = (t) => console.error(t)`, `crearCliente = (cred, señal) => crearClienteGmail(cred, { señal })`, `esperar = (ms, señal) => setTimeout(ms, undefined, { signal: señal })` (de `node:timers/promises`) `señal = new AbortController().signal` y `abrirStore` = el de `src/store.ts` (los tests lo envuelven para contar aperturas y cierres). Al final del archivo:
 
 ```ts
 if (import.meta.main) {
@@ -284,7 +286,7 @@ Constantes: `API = 'https://gmail.googleapis.com/gmail/v1/users/me'`, `URL_TOKEN
 | access token | `POST URL_TOKEN`, cuerpo `URLSearchParams({ client_id, client_secret, refresh_token, grant_type: 'refresh_token' })` | `access_token` |
 
 - Cabecera de los GET: `authorization: Bearer <access token>`. El token se pide en el primer GET y se guarda en una variable del closure. Ante un 401 se descarta y se pide otro, **una vez por pedido**. Así también se cubre el vencimiento horario del token en el bucle.
-- Cada `fetch` lleva `signal: señal === undefined ? AbortSignal.timeout(TIEMPO_MAXIMO_MS) : AbortSignal.any([señal, AbortSignal.timeout(TIEMPO_MAXIMO_MS)])`.
+- Cada `fetch` lleva `signal: señal === undefined ? AbortSignal.timeout(tiempoMaximo) : AbortSignal.any([señal, AbortSignal.timeout(tiempoMaximo)])`, con `tiempoMaximo = deps.tiempoMaximo ?? TIEMPO_MAXIMO_MS`. El tiempo vencido se trata como error de red.
 - Una respuesta 2xx que no es JSON, o a la que le falta un campo usado (`historyId` o `raw` de tipo string), da `ErrorGmail('http', estado)`.
 
 Decisión por respuesta, para los GET de Gmail (CA-G18, CA-G19):
@@ -379,7 +381,7 @@ const corte = () => { d.salida(CORTE); return 0; };
 try {
   const ruta = resolverRutaBase(args.base, d.env);           // 1. no crea nada
   const cred = leerCredenciales(args.credenciales, d.env);   // 2. antes de crear la base (CA-G22)
-  store = abrirStore(ruta);                                  // 3. una vez por proceso
+  store = d.abrirStore(ruta);                                // 3. una vez por proceso
   const cliente = d.crearCliente(cred, d.señal);             // 4. una vez por proceso
   let importar = args.importar;
   for (;;) {
@@ -409,7 +411,7 @@ try {
 ```
 
 - `reporteDe(store)`: `const resultado = store.leerResultado(); return armarReporte({ mensajesLeidos: resultado.pedidos.reduce((n, p) => n + p.mensajes.length, 0), erroresLectura: store.leerErroresLectura(), resultado, esperado: null });`
-- `mensajeDeError(e)`: si `e` es `RutaBaseInvalida`, `BaseIncompatible`, `CredencialesInvalidas`, `ErrorGmail` o `ImportacionConCursor` → `e.message`. Si no → `` `Error inesperado: ${e instanceof Error ? e.name : typeof e}` `` más `` ` (${code})` `` si `(e as { code?: unknown }).code` es string.
+- `mensajeDeError(e)`: si `e` es `RutaBaseInvalida`, `BaseIncompatible`, `CredencialesInvalidas`, `ErrorGmail` o `ImportacionConCursor` → `e.message`. Si no → `errorInesperado(e)` de `src/errores.ts`: `` `Error inesperado: ${e instanceof Error ? e.name : typeof e}` `` más `` ` (${code})` `` si `(e as { code?: unknown }).code` es string.
 
 ### 4.6 `autorizarGmail(argv, deps)`
 
@@ -420,7 +422,7 @@ try {
 5. `guardarCredenciales(ruta, { ...cliente, refreshToken: refresh })`.
 6. `salida(\`Autorización guardada en ${ruta} (permisos 0600). Ya podés correr npm run recibir.\`)`, 0.
 
-Errores: `CredencialesInvalidas` y `AutorizacionFallida` → `error(e.message)`, 1. Cualquier otro → `Error inesperado: <name>[ (<code>)]`, 1 (igual que `recibir`).
+Errores: `CredencialesInvalidas` y `AutorizacionFallida` → `error(e.message)`, 1. Cualquier otro → `errorInesperado(e)` (`Error inesperado: <name>[ (<code>)]`), 1 (igual que `recibir`).
 
 ## 5. Salida exacta
 
@@ -504,9 +506,10 @@ Además:
 | `src/fuentes/oauth.ts` | crear (§2.5, §4.4) |
 | `src/recibir.ts` | crear (§2.6, §4.5, §5) |
 | `src/autorizar-gmail.ts` | crear (§2.7, §4.6) |
+| `src/errores.ts` | crear: `errorInesperado(e: unknown): string`, compartido por `recibir` y `autorizar-gmail` (§4.5, §4.6) |
 | `package.json` | 2 scripts (§2.8) |
 | `README.md` | §7 |
-| `test/buzon-falso.ts` | crear (§9.1): `BuzonFalso`, `fetchDeBuzon` y `envSinGmail` |
+| `test/buzon-falso.ts` | crear (§9.1): `BuzonFalso`, `fetchDeBuzon`, `envSinGmail` y las ayudas compartidas `demo`, `correo`, `roto`, `navegador` y `fetchGoogle` |
 | `test/rutas.test.ts`, `test/credenciales.test.ts`, `test/gmail.test.ts`, `test/gmail-http.test.ts`, `test/gmail.e2e.test.ts`, `test/recibir.test.ts`, `test/oauth.test.ts`, `test/autorizar-gmail.test.ts` | crear |
 | `test/privacidad.test.ts`, `test/docs.test.ts` | solo agregar tests (no se modifican los existentes ni `cadenasSensibles`) |
 
@@ -554,11 +557,18 @@ export class BuzonFalso implements ClienteGmail {
 
 `envSinGmail(extra: Record<string, string> = {}): NodeJS.ProcessEnv`: copia `process.env` sin las claves que empiezan con `GMAIL_` ni `INTAKE_BASE`, y le agrega `extra`. Es el único `env` que usan los `spawnSync` de este issue.
 
+Ayudas compartidas por los tests (para no copiarlas entre archivos `.test.ts`):
+- `demo()`: los 12 `.eml` de `fixtures/bandeja-demo/correo/` en orden alfabético, como `{ id, contenido }` con el nombre sin extensión como id.
+- `correo(id, hora = '10:00', de = 'laura.gomez@empresa.test')`: un pedido de NDA válido armado con `eml()`; `roto`: un mail sin `From` (da `sin_remitente`).
+- `navegador(url, cambiar?)`: vuelve al `redirect_uri` en `127.0.0.1` con el `state` de la URL y `code=codigo-de-prueba`; devuelve `{ estado, texto }` y nunca rechaza (un fallo da estado 0).
+- `fetchGoogle({ canje?, perfil? })`: `fetch` falso para el canje de token y el perfil que anota cada pedido en `pedidos`; cualquier otra URL lanza `Error('URL no prevista')`.
+
 ## 10. Criterios de aceptación → tests
 
 | CA | Tipo | Archivo | Test |
 |---|---|---|---|
 | CA-G1 | unit (loopback) | `test/oauth.test.ts` | `CA-G1: la URL lleva PKCE S256, state, login_hint, scope gmail.readonly y redirect a 127.0.0.1, y se ignoran pedidos sin parámetros` |
+| CA-G1 | unit (loopback) | `test/oauth.test.ts` | `CA-G1: el servidor de loopback escucha solo en 127.0.0.1` (en Linux: conecta por 127.0.0.1 y es rechazado por 127.0.0.2) |
 | CA-G2 | unit (loopback) | `test/oauth.test.ts` | `CA-G2: con consentimiento, scope y cuenta correctos devuelve el refresh token y la página no repite parámetros` |
 | CA-G2 | E2E en proceso | `test/autorizar-gmail.test.ts` | `CA-G2: autorizar-gmail guarda clientId, clientSecret y refreshToken con modo 0600 e imprime solo la URL y la ruta` |
 | CA-G3 | unit (loopback) | `test/oauth.test.ts` | `CA-G3: state distinto, rechazo, error de canje, sin refresh token, scope extra, cuenta distinta o tiempo agotado lanzan AutorizacionFallida` |
@@ -584,6 +594,7 @@ export class BuzonFalso implements ClienteGmail {
 | CA-G16 | unit | `test/gmail.test.ts` | `CA-G16: un fallo a mitad de la tanda no guarda nada ni mueve el cursor y la corrida siguiente guarda todo` |
 | CA-G17 | unit | `test/gmail-http.test.ts` | `CA-G17: arma los pedidos a Gmail y al endpoint de token, reusa el access token y no propaga snippet` |
 | CA-G18 | unit | `test/gmail-http.test.ts` | `CA-G18: 429, 5xx, 403 por tasa y errores de red se reintentan con backoff 1, 2, 4 y 8 s más jitter, hasta 5 intentos` |
+| CA-G18 | unit | `test/gmail-http.test.ts` | `CA-G18: cada pedido lleva su propio tiempo máximo, que vence como error de red sin abortar la señal del proceso` |
 | CA-G18 | unit | `test/gmail-http.test.ts` | `CA-G18: una señal abortada corta sin reintentar` |
 | CA-G19 | unit | `test/gmail-http.test.ts` | `CA-G19: 401 refresca una vez; invalid_grant da refresh_invalido; cuota diaria, permiso y otros 4xx no se reintentan; 404 según el método` |
 | CA-G20 | unit | `test/gmail-http.test.ts` | `CA-G20: los mensajes de ErrorGmail son códigos de una lista cerrada sin cuerpo, token ni credenciales` |
@@ -593,6 +604,7 @@ export class BuzonFalso implements ClienteGmail {
 | CA-G23 | unit | `test/recibir.test.ts` | `CA-G23: lineaInforme da el formato exacto para los cuatro modos y el tope` |
 | CA-G24 | E2E en proceso | `test/recibir.test.ts` | `CA-G24: en bucle espera el intervalo, calla las vueltas sin novedades, reintenta errores transitorios y corta con los demás` |
 | CA-G25 | E2E en proceso | `test/recibir.test.ts` | `CA-G25: una señal durante la tanda o la espera corta con 0 sin guardar la tanda a medias` |
+| CA-G24, CA-G25 | E2E en proceso | `test/recibir.test.ts` | `CA-G24, CA-G25: la base se abre una sola vez por proceso y se cierra al terminar, al cortar o ante un error` |
 | CA-G26 | E2E en proceso | `test/recibir.test.ts` | `CA-G26: con --una-vez un error sale con 1 y solo muestra códigos; --importar con cursor es error de uso` |
 | CA-G27 | E2E | `test/gmail.e2e.test.ts` | `CA-G27: cada correo de la demo servido como raw da el mismo MensajeEntrante que leerBandeja, con y sin padding` |
 | CA-G27 | E2E | `test/gmail.e2e.test.ts` | `CA-G27: los 12 correos en orden alfabético o inverso y en páginas de 1, 5 o 100 dan el mismo resultado que procesarBandeja y releer da 0 entradas` |

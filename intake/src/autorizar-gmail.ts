@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import { comprobarDestino, CredencialesInvalidas, guardarCredenciales, leerCliente, rutaCredenciales } from './fuentes/credenciales.ts';
+import { errorInesperado } from './errores.ts';
 import { autorizar, AutorizacionFallida, ESPERA_MS } from './fuentes/oauth.ts';
 
 export const USO = 'Uso: npm run autorizar-gmail -- --cuenta <email> [--credenciales <ruta>]';
@@ -29,8 +30,7 @@ function leerArgumentos(argv: string[]): { cuenta: string; credenciales?: string
 // Los errores propios tienen mensajes cerrados; de uno desconocido solo se muestran name y code (igual que recibir).
 function mensajeDeError(e: unknown): string {
   if (e instanceof CredencialesInvalidas || e instanceof AutorizacionFallida) return e.message;
-  const code = (e as { code?: unknown } | null)?.code;
-  return `Error inesperado: ${e instanceof Error ? e.name : typeof e}` + (typeof code === 'string' ? ` (${code})` : '');
+  return errorInesperado(e);
 }
 
 function porDefecto(): DependenciasAutorizar {
