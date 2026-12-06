@@ -1,52 +1,64 @@
 ---
 task: issue-15-avisos-pubsub
 type: spec-tecnica
+revision: 2
 repo: legales-pedidos
-fuentes: 04-spec-funcional-avisos-pubsub.md (CA-P1…CA-P24), 03-design-discussion-avisos-pubsub.md (decisiones 1–20), 02-research-avisos-pubsub.md
+fuentes: 04-spec-funcional-avisos-pubsub.md (CA-P1…CA-P24), 03-design-discussion-avisos-pubsub.md (decisiones 1–26, revisión 2), 02-research-avisos-pubsub.md
 ---
 
 # Spec técnica: avisos de Gmail por Pub/Sub pull y renovación del watch (#15)
 
-Rutas relativas a `intake/`. Node local 24.23.0 (`engines` pide `>=26` y no cambia). Sin dependencias nuevas (decisión 1). El diseño prototipó la firma RS256 con `node:crypto` y el ciclo secuencial con un suscriptor falso; esta spec es autosuficiente. Base: 260 tests existentes en verde.
+Rutas relativas a `intake/`. Node local 24.23.0 (`engines` pide `>=26` y no cambia). Sin dependencias nuevas (decisión 1). El diseño prototipó el ciclo secuencial con un suscriptor falso y la comparación de scopes por conjunto; esta spec es autosuficiente.
+
+**Revisión 2.** Pub/Sub se lee con el refresh token de `legales@` (scopes `gmail.readonly` + `pubsub`) y no con una cuenta de servicio (diseño, decisión 2). El código commiteado implementa la cuenta de servicio y tiene 303 tests en verde: esta spec describe el **estado final** y §8 lista el **delta** archivo por archivo. Lo que no figura como cambio ya está implementado y no se toca.
 
 Diferencias deliberadas con el diseño (manda la spec):
-- `leerCuentaDeServicio(ruta)` recibe la **ruta**, no el `env`: `gmail-avisos.ts` es el único dueño de los nombres `GMAIL_PUBSUB_*` (incluida la de las credenciales) y `credenciales.ts` solo sabe leer archivos protegidos.
+- `ConfigAvisos` y `VARIABLES_AVISOS` no tienen credenciales: `crearSuscriptor` recibe las `Credenciales` de Gmail que `recibir` ya leyó con `leerCredenciales`. `gmail-avisos.ts` sigue siendo el único dueño de los nombres `GMAIL_PUBSUB_*`.
 - `labelFilterBehavior` va como `'INCLUDE'` (el enum de la API de Gmail va en mayúsculas; el diseño lo escribió en minúscula). Si Google lo rechazara, el arranque falla con `Gmail: http (HTTP 400)`: es un riesgo de despliegue (diseño, decisión 20).
 - Los tests de «solo `@empresa.test`» y «sin SDK de Google» de #14 (`CA-G31`, `CA-G33`) **no se editan**: el cambio de alcance que pide el diseño (nuevos archivos, `@google-cloud/*`) se cubre con tests nuevos (`CA-P21`, `CA-P22`). Mismo efecto, y los tests existentes quedan intactos.
 
 ## 1. Forma de los datos
 
-El cambio cruza el límite `recibir` ↔ avisos. Estado nuevo persistido: **ninguno**. Estado en memoria de `correrContinuo`: `proximaRenovacion`, `proximoRespaldo`, `cuentaPropia`. El cursor y las tablas siguen siendo de #14/#13.
+El cambio cruza tres límites: `recibir` ↔ avisos (ya implementado, sin cambios), `recibir` ↔ cliente de Pub/Sub (de dónde sale el token) y `autorizar-gmail` ↔ `oauth.ts` (qué scopes se piden y se verifican). Estado nuevo persistido: **ninguno** (el archivo de credenciales conserva sus tres campos). Estado en memoria: el de `correrContinuo` (`proximaRenovacion`, `proximoRespaldo`, `cuentaPropia`) y el access token de Pub/Sub. El cursor y las tablas siguen siendo de #14/#13.
 
-Dos formas para ese límite (diseño, «Dos formas consideradas»):
+**Límite 1 · `recibir` ↔ avisos** (diseño, «Dos formas consideradas»):
+- **A (elegida): `gmail-avisos.ts` es dueño del ciclo y recibe `sincronizar(): Promise<boolean>`.** `correrContinuo(c)` decide cuándo sincronizar, confirmar y renovar. `recibir` solo le pasa cómo sincronizar e informar y cómo hablar con Gmail/Pub/Sub.
+- **B (descartada): `recibir` conserva el bucle y consulta `avisos.siguiente(): Promise<{ motivo, confirmar() }>`.** Dos dueños de «una sola sincronización a la vez» y quien llama tendría que acordarse de `confirmar()` en el orden correcto.
+- **Motivo:** A deja un solo dueño del ritmo y del `ack`, elimina la concurrencia en vez de protegerla con un candado y obliga a `recibir` a saber menos.
 
-- **A (elegida): `gmail-avisos.ts` es dueño del ciclo y recibe `sincronizar(): Promise<boolean>`.** `correrContinuo(c)` decide cuándo sincronizar, cuándo confirmar y cuándo renovar. `recibir` solo le pasa cómo sincronizar e informar (lo que ya sabía hacer) y cómo hablar con Gmail/Pub/Sub.
-- **B (descartada): `recibir` conserva el bucle y consulta `avisos.siguiente(): Promise<{ motivo, confirmar() }>`.** Habría dos dueños de «una sola sincronización a la vez» (el bucle y la cola interna) y quien llama tendría que acordarse de llamar `confirmar()` después de guardar y en el orden correcto.
+**Límite 2 · token de Pub/Sub** (revisión 2; diseño, «Dos formas para el token»):
+- **A (elegida): `crearSuscriptor(config, cred, deps)` recibe las `Credenciales` y saca su propio token** con `grant_type=refresh_token` y `scope=…/pubsub`. El access token vive en su closure. `recibir` solo pasa lo que ya tenía.
+- **B (descartada): un módulo compartido `crearFuenteDeToken(cred, scope?)`** usado por `gmail-http.ts` y `pubsub-http.ts`. Habría un dueño del protocolo del refresh, pero obliga a sacar `canjear` y sus reintentos de `gmail-http.ts` (que lanza `ErrorGmail`), generalizar el error y tocar código y tests de #14; y `recibir` tendría que armar y repartir las fuentes de token.
+- **Motivo:** cada access token tiene un solo dueño (su cliente), quien llama no sabe nada del scope ni del endpoint y #14 no se toca. El costo es ~20 líneas de POST de formulario repetidas.
 
-**Motivo:** A deja un solo dueño del ritmo y del `ack`, elimina la concurrencia en vez de protegerla con un candado (el ciclo es secuencial por construcción) y obliga a `recibir` a saber menos (no conoce el protocolo de confirmación). `sincronizar` de `gmail.ts` no cambia.
+**Límite 3 · scopes de la autorización** (revisión 2; diseño, «Dos formas para los scopes»):
+- **2 (elegida): `autorizar({ scopes })`.** `autorizar-gmail.ts` decide la lista (por defecto `[SCOPE]`; con `--con-avisos`, `SCOPES_AVISOS`); `oauth.ts` la manda y verifica **el mismo valor**: lo pedido es lo que se comprueba y no pueden divergir. `oauth.ts` no sabe qué es «avisos».
+- **1 (descartada): `autorizar({ conAvisos })`.** `oauth.ts` traduciría el booleano a una lista y mantendría otra para verificar.
 
 | Estado | Dueño | Quién lo lee |
 |---|---|---|
-| Ritmo del ciclo, orden pull → sync → ack, plazos de renovación y respaldo | `fuentes/gmail-avisos.ts` (`correrContinuo`), solo en variables locales | nadie más |
+| Ritmo del ciclo, orden pull → sync → ack, plazos de renovación y respaldo | `fuentes/gmail-avisos.ts` (`correrContinuo`), solo variables locales | nadie más |
 | Cursor `gmail` y tanda | `fuentes/gmail.ts` vía `procesarNuevos` (sin cambios) | `fuentes/gmail.ts` |
-| Access token de Pub/Sub | closure de `crearSuscriptor` (`fuentes/pubsub-http.ts`), solo en memoria | nadie más |
-| Clave de la cuenta de servicio (archivo, permisos, parseo a `KeyObject`) | `fuentes/credenciales.ts` (`leerCuentaDeServicio`) | `recibir.ts` y `pubsub-http.ts` vía `CuentaDeServicio` |
+| Refresh token, client id y client secret | archivo o variables de #14; `fuentes/credenciales.ts` (sin cambios); `recibir.ts` los lee una vez | `crearClienteGmail` y `crearSuscriptor` |
+| Access token de Gmail (sin `scope`) | closure de `crearClienteGmail` (sin cambios) | nadie más |
+| Access token de Pub/Sub (`scope` = pubsub) | closure de `crearSuscriptor` (`fuentes/pubsub-http.ts`), solo en memoria | nadie más |
+| Scopes que se piden y se verifican al autorizar | `autorizar-gmail.ts` decide la lista; `oauth.ts` la envía y la compara | nadie más |
 | Nombres `GMAIL_PUBSUB_*` y su validación | `fuentes/gmail-avisos.ts` (`leerConfigAvisos`) | `recibir.ts` |
-| Salida por consola | `recibir.ts` (por `salida` y `error` inyectables, que pasan a `correrContinuo`) | — |
+| Salida por consola | `recibir.ts` (por `salida` y `error` inyectables) | — |
 
 ```mermaid
 flowchart LR
   R["recibir.ts"] -->|"leerConfigAvisos"| AV["fuentes/gmail-avisos.ts"]
-  R -->|"leerCuentaDeServicio"| C["fuentes/credenciales.ts"]
   R -->|"crearCliente (ClienteGmail & ClienteWatch)"| H["fuentes/gmail-http.ts"]
-  R -->|"crearSuscriptor"| P["fuentes/pubsub-http.ts"]
+  R -->|"crearSuscriptor(config, cred)"| P["fuentes/pubsub-http.ts"]
   R -->|"correrContinuo({ sincronizar, suscriptor, watch… })"| AV
   AV -->|"watch.cuenta / watch.watch"| H
   AV -->|"pull / ack"| P
   AV -->|"sincronizar()"| R
   R --> S["fuentes/gmail.ts · sincronizar()"] --> ST[(store.ts)]
-  H -->|fetch| G[(Gmail API / oauth2)]
-  P -->|fetch| PS[(pubsub.googleapis.com / oauth2)]
+  H -->|"fetch · token sin scope"| G[(Gmail API / oauth2)]
+  P -->|"fetch · token con scope pubsub"| PS[(pubsub.googleapis.com / oauth2)]
+  AG["autorizar-gmail.ts"] -->|"scopes"| O["fuentes/oauth.ts"] -->|"consentimiento y canje"| GA[(accounts.google.com / oauth2)]
 ```
 
 ## 2. Interfaces (congeladas)
@@ -64,12 +76,11 @@ export const PAUSA_VACIO_MS = 1_000;
 export const PAUSA_FALLA_MS = 10_000;
 export const TOPE_PULL_MS = 30_000;
 export const VARIABLES_AVISOS = {
-  proyecto: 'GMAIL_PUBSUB_PROYECTO', topic: 'GMAIL_PUBSUB_TOPIC',
-  suscripcion: 'GMAIL_PUBSUB_SUSCRIPCION', credenciales: 'GMAIL_PUBSUB_CREDENCIALES',
+  proyecto: 'GMAIL_PUBSUB_PROYECTO', topic: 'GMAIL_PUBSUB_TOPIC', suscripcion: 'GMAIL_PUBSUB_SUSCRIPCION',
 } as const;
 
 export class ConfigAvisosInvalida extends Error { override name = 'ConfigAvisosInvalida'; }
-export interface ConfigAvisos { proyecto: string; topic: string; suscripcion: string; credenciales: string }  // credenciales = ruta
+export interface ConfigAvisos { proyecto: string; topic: string; suscripcion: string }
 export interface Aviso { emailAddress: string; historyId: string }                 // historyId: solo dígitos
 
 export interface MensajePubSub { ackId: string; data: string }                     // data: base64 (estándar o URL) de {"emailAddress","historyId"}
@@ -99,32 +110,34 @@ export function correrContinuo(c: Continuo): Promise<void>;                     
 
 `gmail-avisos.ts` no importa nada de `gmail-http.ts` ni de `pubsub-http.ts`: decide «transitorio» por la propiedad `transitorio: boolean` que tienen `ErrorGmail` y `ErrorPubSub`.
 
-### 2.2 `src/fuentes/pubsub-http.ts` (nuevo)
+### 2.2 `src/fuentes/pubsub-http.ts` (nuevo; cambia en el delta)
 
 ```ts
+import type { Credenciales } from './credenciales.ts';
 import type { ConfigAvisos, MensajePubSub, Suscriptor } from './gmail-avisos.ts';
-import type { CuentaDeServicio } from './credenciales.ts';
 
 export const TIEMPO_MAXIMO_MS = 45_000;                 // por pedido (mayor que TOPE_PULL_MS)
 export type CodigoErrorPubSub =
   | 'red' | 'cuota_o_servidor'                          // transitorios
-  | 'no_autorizado' | 'credencial_invalida' | 'permiso' | 'no_existe' | 'http';
+  | 'no_autorizado' | 'credencial_invalida' | 'scope_faltante' | 'permiso' | 'no_existe' | 'http';
 export class ErrorPubSub extends Error {
   override name = 'ErrorPubSub';
   codigo: CodigoErrorPubSub;
   estado: number | null;
   transitorio: boolean;                                 // codigo === 'red' || codigo === 'cuota_o_servidor'
-  constructor(codigo: CodigoErrorPubSub, estado: number | null);   // message = `Pub/Sub: ${codigo}` + (estado === null ? '' : ` (HTTP ${estado})`)
+  constructor(codigo: CodigoErrorPubSub, estado: number | null);
+  // message = `Pub/Sub: ${codigo}` + (estado === null ? '' : ` (HTTP ${estado})`)
+  //           + (codigo === 'scope_faltante' ? ': volvé a correr npm run autorizar-gmail con --con-avisos' : '')
 }
 export interface DependenciasPubSub {
   fetch?: typeof fetch;            // por defecto globalThis.fetch
-  ahora?: () => number;            // epoch ms; por defecto Date.now (iat/exp del JWT y vencimiento del token)
+  ahora?: () => number;            // epoch ms; por defecto Date.now (vencimiento del token)
   señal?: AbortSignal;             // señal del proceso
   tiempoMaximo?: number;           // ms por pedido; por defecto TIEMPO_MAXIMO_MS
 }
-export function crearSuscriptor(config: ConfigAvisos, cuenta: CuentaDeServicio, deps?: DependenciasPubSub): Suscriptor;
+export function crearSuscriptor(config: ConfigAvisos, cred: Credenciales, deps?: DependenciasPubSub): Suscriptor;
 ```
-No se asigna `cause`. Sin reintentos internos.
+No se asigna `cause`. Sin reintentos internos. No importa `node:crypto`, `oauth.ts` ni `credenciales.ts` más que como tipo (`import type`).
 
 ### 2.3 `src/fuentes/gmail-http.ts` (cambia)
 
@@ -134,14 +147,9 @@ export function crearClienteGmail(cred: Credenciales, deps?: DependenciasHttp): 
 ```
 Todo lo demás (`ErrorGmail`, `DependenciasHttp`, constantes, el resto de métodos) queda igual. La función local `get(ruta, params)` se generaliza a un pedido autenticado que acepta método y cuerpo JSON (§4.3); los cinco métodos existentes siguen llamando con `GET`.
 
-### 2.4 `src/fuentes/credenciales.ts` (cambia)
+### 2.4 `src/fuentes/credenciales.ts` (sin cambios respecto de `main`)
 
-```ts
-import type { KeyObject } from 'node:crypto';
-export interface CuentaDeServicio { email: string; clave: KeyObject }   // clave RSA privada ya parseada
-export function leerCuentaDeServicio(ruta: string): CuentaDeServicio;    // lanza CredencialesInvalidas
-```
-Refactor interno sin cambiar un solo mensaje de #14: `leerArchivo(ruta, opcional)` se parte en `leerJson(ruta, { opcional, rotulo, forma, valido })` (pasos 1 a 7 de #14 §4.3) y `leerArchivo` lo llama con `rotulo: 'credenciales'`, `forma: 'clientId, clientSecret y refreshToken'` y el chequeo de tipos de los tres campos como `valido`. Los mensajes se arman como `El archivo de ${rotulo} ${ruta} …` (con `rotulo: 'credenciales'` dan exactamente los de hoy). Ver §4.4.
+Vuelve a la versión de #14: se retiran `CuentaDeServicio`, `leerCuentaDeServicio`, el import de `createPrivateKey`/`KeyObject` y el refactor `leerJson`/`OpcionesJson`, que existía solo para la cuenta de servicio. Procedimiento: `git checkout main -- intake/src/fuentes/credenciales.ts` y comprobar que `git diff main -- intake/src/fuentes/credenciales.ts` queda vacío. `leerCredenciales` ya devuelve lo que necesita `crearSuscriptor`.
 
 ### 2.5 `src/recibir.ts` (cambia)
 
@@ -151,23 +159,42 @@ export interface DependenciasRecibir {
   salida: (texto: string) => void;
   error: (texto: string) => void;
   crearCliente: (cred: Credenciales, señal: AbortSignal) => ClienteGmail & ClienteWatch;   // cambia el tipo de retorno
-  crearSuscriptor: (config: ConfigAvisos, cuenta: CuentaDeServicio, señal: AbortSignal) => Suscriptor;   // nuevo
+  crearSuscriptor: (config: ConfigAvisos, cred: Credenciales, señal: AbortSignal) => Suscriptor;   // nuevo; recibe las credenciales de Gmail ya leídas
   ahora: () => number;                                                                     // nuevo
   esperar: (ms: number, señal: AbortSignal) => Promise<void>;
   señal: AbortSignal;
   abrirStore: (ruta: string) => Store;
 }
 ```
-Valores por defecto nuevos: `crearSuscriptor = (config, cuenta, señal) => crearSuscriptorHttp(config, cuenta, { señal })` (import `crearSuscriptor as crearSuscriptorHttp` de `pubsub-http.ts`) y `ahora = () => Date.now()`. `USO`, `CORTE`, `ArgumentosRecibir`, `leerArgumentos` y `lineaInforme` no cambian. `mensajeDeError` suma `ConfigAvisosInvalida` y `ErrorPubSub` a las clases cuyo `message` se muestra tal cual.
+Valores por defecto nuevos: `crearSuscriptor = (config, cred, señal) => crearSuscriptorHttp(config, cred, { señal })` (import `crearSuscriptor as crearSuscriptorHttp` de `pubsub-http.ts`) y `ahora = () => Date.now()`. `USO`, `CORTE`, `ArgumentosRecibir`, `leerArgumentos` y `lineaInforme` no cambian. `mensajeDeError` suma `ConfigAvisosInvalida` y `ErrorPubSub` a las clases cuyo `message` se muestra tal cual.
 
 ### 2.6 `package.json`
 
 Sin cambios.
 
+### 2.7 `src/fuentes/oauth.ts` y `src/autorizar-gmail.ts` (cambian)
+
+```ts
+// oauth.ts
+export const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';              // sin cambios
+export const SCOPE_PUBSUB = 'https://www.googleapis.com/auth/pubsub';
+export const SCOPES_AVISOS: readonly string[] = [SCOPE, SCOPE_PUBSUB];
+export async function autorizar(o: {
+  clientId: string; clientSecret: string; cuenta: string;
+  mostrarUrl: (url: string) => void;
+  fetch?: typeof fetch; espera?: number;
+  scopes?: readonly string[];                                                        // nuevo; por defecto [SCOPE]
+}): Promise<string>;
+
+// autorizar-gmail.ts
+export const USO = 'Uso: npm run autorizar-gmail -- --cuenta <email> [--credenciales <ruta>] [--con-avisos]';
+```
+`CodigoAutorizacion`, `AutorizacionFallida`, `ESPERA_MS` y el resto no cambian: `scope_distinto` cubre «falta uno» y «sobra uno». `SCOPE_PUBSUB` tiene un segundo literal en `pubsub-http.ts` (§4.5): ese módulo no importa `oauth.ts` porque este abre un servidor de loopback (CA-P16). Los dos literales se fijan con tests (CA-P15 y CA-P17).
+
 ## 3. Datos y migraciones
 
 - **No hay tablas ni migraciones.** La expiración del watch vive en memoria y en la línea de log. El cursor sigue siendo la fila `cursores('gmail', …)` de #13.
-- **Rollback compatible.** Volver al código de #14 no deja nada que no entienda. Mientras tanto, Gmail sigue publicando en el topic hasta que el watch vence (7 días) y los avisos quedan retenidos en la suscripción (7 días por defecto; con `--expiration-period=never` la suscripción no expira): el código anterior no los lee y el respaldo periódico de #14 cubre la demora.
+- **Rollback compatible.** Volver al código de #14 no deja nada que no entienda. Mientras tanto, Gmail sigue publicando en el topic hasta que el watch vence (7 días) y los avisos quedan retenidos en la suscripción (7 días por defecto; con `--expiration-period=never` la suscripción no expira): el código anterior no los lee y el respaldo periódico de #14 cubre la demora. Un refresh token reautorizado con `--con-avisos` también sirve al código anterior: solo usa `gmail.readonly`, que sigue otorgado.
 - **Reentrega inocua.** Cualquier aviso reentregado (corte, error transitorio, plazo vencido) solo causa una sincronización que no encuentra nada nuevo.
 
 ## 4. Algoritmos
@@ -177,9 +204,9 @@ Sin cambios.
 `leerConfigAvisos(env)`:
 1. Por cada clave de `VARIABLES_AVISOS`, el valor es `env[nombre]` si es un string no vacío.
 2. Si ninguna tiene valor → `null`.
-3. Si faltan algunas → `ConfigAvisosInvalida('Faltan variables de los avisos de Gmail (' + faltantes.join(', ') + '): definí las cuatro o ninguna.')`. `faltantes` son nombres de variable, en el orden de `VARIABLES_AVISOS`.
+3. Si faltan algunas → `ConfigAvisosInvalida('Faltan variables de los avisos de Gmail (' + faltantes.join(', ') + '): definí las tres o ninguna.')`. `faltantes` son nombres de variable, en el orden de `VARIABLES_AVISOS`.
 4. Para `proyecto`, `topic` y `suscripcion`: si no cumple `/^[A-Za-z0-9._~+%-]{1,255}$/` → `ConfigAvisosInvalida(\`La variable ${nombre} no es un nombre válido de Google Cloud.\`)` (nunca el valor). Se chequean en ese orden; la primera inválida corta.
-5. Devuelve `{ proyecto, topic, suscripcion, credenciales }`. La ruta no se valida acá (lo hace `leerCuentaDeServicio`).
+5. Devuelve `{ proyecto, topic, suscripcion }`. La variable retirada `GMAIL_PUBSUB_CREDENCIALES` no se lee: sola no activa los avisos.
 
 `topicCompleto(c)` = `` `projects/${c.proyecto}/topics/${c.topic}` ``.
 
@@ -298,38 +325,30 @@ El pedido autenticado de `gmail-http.ts` pasa de `get(ruta, params)` a `pedir(me
 
 `historyId` de la respuesta de `watch` se descarta. Ningún error copia el cuerpo.
 
-### 4.4 `leerCuentaDeServicio(ruta)` y refactor de `credenciales.ts`
+### 4.4 `oauth.ts` y `autorizar-gmail.ts`: scopes por conjunto
 
-`leerJson(ruta, { opcional, rotulo, forma, valido })` ejecuta los pasos 1 a 7 de #14 §4.3 sustituyendo los textos por:
-- dentro del repo: `El archivo de ${rotulo} ${ruta} queda dentro del repo; usá una ruta fuera de él.`
-- no regular: `El archivo de ${rotulo} ${ruta} no es un archivo regular.`
-- permisos: `El archivo de ${rotulo} ${ruta} tiene permisos demasiado abiertos (${modo}); usá chmod 600.`
-- no se pudo leer: `No se pudo leer el archivo de ${rotulo} ${ruta}: ${code}`
-- JSON inválido, o no es un objeto, o `valido(obj)` es `false`: `El archivo de ${rotulo} ${ruta} no es un JSON válido con ${forma}.`
+`autorizar(o)`:
+1. `scopes = o.scopes ?? [SCOPE]`. La URL de consentimiento lleva `scope = scopes.join(' ')` (en vez de `SCOPE`); los demás parámetros no cambian.
+2. Tras el canje, la comprobación actual `scopes.length !== 1 || scopes[0] !== SCOPE` pasa a:
+   ```ts
+   const pedidos = new Set(scopes);
+   const otorgados = new Set(typeof token.scope === 'string' ? token.scope.split(' ').filter(Boolean) : []);
+   if (otorgados.size !== pedidos.size || [...pedidos].some((s) => !otorgados.has(s))) throw new AutorizacionFallida('scope_distinto');
+   ```
+   Conjunto exacto (se prototipó en 9 casos): el orden y los repetidos no importan; falta uno, sobra uno o no hay `scope` → `scope_distinto` y no se guarda nada. Va en el mismo lugar que hoy (antes de pedir el perfil). Con el valor por defecto exige lo mismo que antes: solo `gmail.readonly`.
+3. El resto (PKCE, state, loopback, perfil, cuenta) no cambia.
 
-El paso 7 sigue sin propagar el mensaje de `JSON.parse`. `leerArchivo` (Gmail) = `leerJson(ruta, { opcional, rotulo: 'credenciales', forma: 'clientId, clientSecret y refreshToken', valido: (o) => CLAVES.every((k) => o[k] === undefined || typeof o[k] === 'string') })`. Los textos de `comprobarDestino` no cambian.
-
-`leerCuentaDeServicio(ruta)`:
-```ts
-const o = leerJson(ruta, { opcional: false, rotulo: 'la cuenta de servicio', forma: 'client_email y private_key (clave RSA)',
-  valido: (x) => typeof x.client_email === 'string' && x.client_email !== '' && typeof x.private_key === 'string' && x.private_key !== '' });
-if (o === null) throw …;   // no ocurre: opcional es false
-let clave: KeyObject;
-try { clave = createPrivateKey(o.private_key as string); if (clave.asymmetricKeyType !== 'rsa') throw 0; }
-catch { throw new CredencialesInvalidas(`El archivo de la cuenta de servicio ${ruta} no es un JSON válido con client_email y private_key (clave RSA).`); }
-return { email: o.client_email as string, clave };
-```
-El `catch` no propaga el error de OpenSSL (puede traer fragmentos de la clave). Se ignoran `token_uri` y cualquier otro campo.
+`autorizarGmail(argv)`: `leerArgumentos` suma `'con-avisos': { type: 'boolean' }` y devuelve `conAvisos`. Llama a `autorizar({ ...cliente, cuenta, fetch, espera, mostrarUrl, ...(conAvisos ? { scopes: SCOPES_AVISOS } : {}) })`. El archivo que guarda (`clientId`, `clientSecret`, `refreshToken`) y todos los mensajes, incluido el de éxito, no cambian. La opción no lleva valor; con un valor posicional o desconocido, `parseArgs` estricto falla y sale `USO` con código 1.
 
 ### 4.5 `crearSuscriptor` (pubsub-http)
 
-Constantes: `API = 'https://pubsub.googleapis.com/v1'`, `URL_TOKEN = 'https://oauth2.googleapis.com/token'`, `SCOPE = 'https://www.googleapis.com/auth/pubsub'`. `base = \`${API}/projects/${encodeURIComponent(proyecto)}/subscriptions/${encodeURIComponent(suscripcion)}\``.
+Constantes: `API = 'https://pubsub.googleapis.com/v1'`, `URL_TOKEN = 'https://oauth2.googleapis.com/token'`, `SCOPE = 'https://www.googleapis.com/auth/pubsub'` (mismo literal que `SCOPE_PUBSUB` de `oauth.ts`, que este módulo no importa). `base = \`${API}/projects/${encodeURIComponent(proyecto)}/subscriptions/${encodeURIComponent(suscripcion)}\``.
 
-**Token** (en el closure: `acceso: string | null`, `venceEn: number`):
-1. `iat = Math.floor(ahora() / 1000)`. `cabecera = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))`. `claims = b64url(JSON.stringify({ iss: cuenta.email, scope: SCOPE, aud: URL_TOKEN, iat, exp: iat + 3600 }))`. `firma = createSign('RSA-SHA256').update(\`${cabecera}.${claims}\`).sign(cuenta.clave).toString('base64url')`. `assertion = \`${cabecera}.${claims}.${firma}\``. `b64url(s) = Buffer.from(s).toString('base64url')`.
-2. `POST URL_TOKEN` con `URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion })`. El endpoint es constante: no se usa `token_uri` del archivo.
-3. Respuesta: `fetch` lanza → `red`; 429, 500, 502, 503, 504 → `cuota_o_servidor`; 400 o 401 → `credencial_invalida`; otro no-2xx → `no_autorizado`; 2xx sin `access_token` string no vacío → `no_autorizado`.
-4. `venceEn = ahora() + (Number(expires_in) || 3600) * 1000 - 60_000`. El token se reusa mientras `ahora() < venceEn`.
+**Token** (en el closure: `acceso: string | null`, `venceEn: number`). Se pide con las `Credenciales` de Gmail que recibe `crearSuscriptor(config, cred, deps)`; sin JWT ni `node:crypto`:
+1. `POST URL_TOKEN` con `URLSearchParams({ client_id: cred.clientId, client_secret: cred.clientSecret, refresh_token: cred.refreshToken, grant_type: 'refresh_token', scope: SCOPE })`. El `scope` acota el access token a Pub/Sub. El endpoint es constante.
+2. Respuesta no 2xx: `fetch` lanza → `red`; 429, 500, 502, 503, 504 → `cuota_o_servidor`; 400 o 401 → se lee el cuerpo **solo para mirar el campo `error`**: `invalid_scope` o `invalid_grant` → `scope_faltante` (con el estado); cualquier otro valor, o un cuerpo que no es JSON → `credencial_invalida`; si falla la lectura del cuerpo es `red`, como en cualquier pedido; otro no-2xx → `no_autorizado`. El cuerpo nunca se copia al error.
+3. Respuesta 2xx: sin `access_token` string no vacío → `no_autorizado`; si trae `scope` (string) y su lista separada por espacios no incluye `SCOPE` → `ErrorPubSub('scope_faltante', null)` (Google ignoró el `scope` pedido y el refresh token no tiene Pub/Sub: se evita esperar un 403 confuso de la API).
+4. `venceEn = ahora() + (Number(expires_in) || 3600) * 1000 - 60_000`. El token se reusa mientras `ahora() < venceEn`; es independiente del de Gmail.
 
 **Pedido** `llamar(sufijo: ':pull' | ':acknowledge', cuerpo, señalLlamada?)`:
 - Señal de cada `fetch`: `AbortSignal.any([...señalProceso, ...señalLlamada, AbortSignal.timeout(tiempoMaximo)])` (se omiten las ausentes).
@@ -348,8 +367,7 @@ Cambios sobre #14 §4.5 (el resto, igual):
 const ruta = resolverRutaBase(args.base, d.env);                           // 1
 const cred = leerCredenciales(args.credenciales, d.env);                   // 2
 const avisos = args.unaVez ? null : leerConfigAvisos(d.env);               // 3 (nuevo) con --una-vez no se lee
-const servicio = avisos === null ? null : leerCuentaDeServicio(avisos.credenciales);   // 4 (nuevo)
-store = d.abrirStore(ruta);                                                // 5: una vez por proceso
+store = d.abrirStore(ruta);                                                // 4: una vez por proceso
 const cliente = d.crearCliente(cred, d.señal);
 let importar = args.importar;
 // Una sincronización + informe. true = tanda guardada; false = falla transitoria informada o corte.
@@ -366,10 +384,10 @@ const vuelta = async (): Promise<boolean> => {
     return false;
   }
 };
-if (avisos !== null && servicio !== null) {                                // modo continuo con avisos
+if (avisos !== null) {                                // modo continuo con avisos
   await correrContinuo({
     topic: topicCompleto(avisos), intervaloMs: args.intervalo * 1000,
-    suscriptor: d.crearSuscriptor(avisos, servicio, d.señal), watch: cliente,
+    suscriptor: d.crearSuscriptor(avisos, cred, d.señal), watch: cliente,
     sincronizar: vuelta, ahora: d.ahora, esperar: d.esperar, salida: d.salida, error: d.error, señal: d.señal,
   });
   return corte();                                                          // solo vuelve al abortar la señal
@@ -383,7 +401,7 @@ for (;;) {                                                                 // bu
   catch (e) { if (d.señal.aborted) return corte(); throw e; }
 }
 ```
-(`store` ya no es `undefined` al definir `vuelta`; usar una constante local tras `abrirStore`.) `reporteDe`, `corte`, `finally { store?.cerrar() }` y el `catch` externo (`d.error(mensajeDeError(e))`, `return 1`) no cambian. Con `--una-vez` o sin variables `GMAIL_PUBSUB_*` ni `crearSuscriptor` ni `ahora` se invocan, y el cliente no recibe `cuenta()` ni `watch()`. En modo continuo, `--importar` se aplica a la sincronización inicial (la primera exitosa), igual que hoy a la primera vuelta.
+(`store` ya no es `undefined` al definir `vuelta`; usar una constante local tras `abrirStore`.) `reporteDe`, `corte`, `finally { store?.cerrar() }` y el `catch` externo (`d.error(mensajeDeError(e))`, `return 1`) no cambian. Con `--una-vez` o sin variables `GMAIL_PUBSUB_*` ni `crearSuscriptor` ni `ahora` se invocan, y el cliente no recibe `cuenta()` ni `watch()`. En modo continuo, `--importar` se aplica a la sincronización inicial (la primera exitosa), igual que hoy a la primera vuelta. Un refresh token sin el scope `pubsub` falla en el primer `pull` (`ErrorPubSub('scope_faltante')`, no transitorio), después del watch y de la sincronización inicial: `correrContinuo` lo relanza y `recibir` sale con 1.
 
 ## 5. Salida exacta
 
@@ -402,13 +420,14 @@ Líneas nuevas, por `salida` (stdout) salvo las marcadas:
 | error fatal (watch al arrancar, Pub/Sub no transitorio, sincronización no transitoria, config) | `mensajeDeError(e)`, código 1 | stderr |
 | señal | lo ya impreso y `Corte: se guardó hasta la última tanda completa`, código 0 | stdout |
 
-Mensajes cerrados nuevos: `Faltan variables de los avisos de Gmail (…): definí las cuatro o ninguna.`, `La variable <NOMBRE> no es un nombre válido de Google Cloud.`, `El archivo de la cuenta de servicio <ruta> …` (§4.4) y `Pub/Sub: <código>[ (HTTP <n>)]`. Nunca llevan valores, direcciones, `ackId`, nombres de recursos ni fragmentos de archivos.
+Mensajes cerrados nuevos: `Faltan variables de los avisos de Gmail (…): definí las tres o ninguna.`, `La variable <NOMBRE> no es un nombre válido de Google Cloud.` y `Pub/Sub: <código>[ (HTTP <n>)]` (con `: volvé a correr npm run autorizar-gmail con --con-avisos` si el código es `scope_faltante`). Nunca llevan valores, direcciones, `ackId`, nombres de recursos, tokens ni secretos.
 
 ## 6. Seguridad y privacidad
 
-- **Mínimo privilegio.** La cuenta de servicio solo recibe `roles/pubsub.subscriber` sobre la suscripción; no tiene acceso al buzón. El refresh token de `legales@` (único scope `gmail.readonly`, sin cambios en `oauth.ts`) se usa solo para `users.getProfile` y `users.watch`, que `gmail.readonly` permite. Ningún cambio de scope ni de permisos de Gmail.
-- **Clave privada.** Vive en un archivo `0600` fuera del repo (mismas comprobaciones que el de credenciales, incluido enlace simbólico). Se parsea una vez a `KeyObject`; el PEM no se guarda ni se imprime ni va en un error. Ningún test escribe una clave en el repo: se genera con `generateKeyPairSync`.
-- **Token de Pub/Sub** solo en memoria, en el closure. El JWT no se loguea. El endpoint de token es constante (no se usa `token_uri` del archivo).
+- **Una sola credencial.** Pub/Sub se lee con el refresh token de `legales@` (scopes `gmail.readonly` + `pubsub`); no hay cuenta de servicio ni clave JSON que custodiar. El refresh token sigue en el archivo `0600` fuera del repo (o en variables) de #14 y `recibir` lo lee una sola vez.
+- **Mínimo privilegio por IAM y por scope.** El scope `pubsub` solo habilita llamar a la API: lo que `legales@` puede hacer lo decide IAM, y se le da `roles/pubsub.subscriber` **solo sobre la suscripción** (README), sin roles de proyecto. El access token de Pub/Sub se pide con `scope=…/pubsub` (acotado), es distinto del de Gmail y vive solo en memoria; el de Gmail se sigue pidiendo sin `scope` (#14). Costo aceptado (diseño, decisión 2): el refresh token de un buzón compartido pasa a poder obtener tokens de Pub/Sub; protegerlo es lo mismo que en #14 (archivo `0600` fuera del repo, nada en logs).
+- **Autorización explícita.** `--con-avisos` es opt-in y la verificación exige el conjunto exacto de scopes: no se guarda un refresh token con más ni con menos de lo pedido.
+- **Errores sin secretos.** Del cuerpo de error del endpoint de token solo se lee el campo `error` para decidir; nunca se copia. Los mensajes son cerrados y nunca llevan refresh token, client secret, access token, URL ni nombres de recursos.
 - **Nombres de recursos** validados con `/^[A-Za-z0-9._~+%-]{1,255}$/` y con `encodeURIComponent` al armar la URL; no se imprimen.
 - **Sin superficie de entrada.** Conexiones solo salientes. Un aviso es un dato no confiable: se decodifica con parseo defensivo, no se evalúa y su `historyId` solo se usa como dígitos en un log. Un aviso falso no puede hacer más que causar una sincronización inocua.
 - **Sin contenido a Pub/Sub.** Solo se envían `maxMessages` y `ackIds`.
@@ -417,63 +436,75 @@ Mensajes cerrados nuevos: `Faltan variables de los avisos de Gmail (…): defin�
 
 ## 7. Sección del README
 
-Dentro de «Recepción desde Gmail (`legales@`)», entre «Correr» y «Códigos de salida y errores», nueva subsección **`### Avisos por Pub/Sub (modo continuo)`**:
+Dentro de «Recepción desde Gmail (`legales@`)», entre «Correr» y «Códigos de salida y errores», la subsección **`### Avisos por Pub/Sub (modo continuo)`** (ya existe; se reescribe lo de la cuenta de servicio):
 
 1. **Qué hace.** Pull por conexión saliente (sin endpoint público), `users.watch` al arrancar y cada 24 h, una sincronización por ráfaga de avisos, `ack` después de guardar, respaldo cada `--intervalo`. Sin variables o con `--una-vez` no cambia nada.
-2. **Qué pedirle a IT** (una vez, en el proyecto de Google Cloud del Workspace), con comandos de ejemplo con `<proyecto>`, `<topic>`, `<suscripcion>`:
+2. **Qué pedirle a IT** (una vez, en el proyecto de Google Cloud del cliente OAuth), con `<proyecto>`, `<topic>`, `<suscripcion>` y `<dominio>`:
+   - `gcloud services enable pubsub.googleapis.com`;
    - `gcloud pubsub topics create <topic>`;
    - `gcloud pubsub topics add-iam-policy-binding <topic> --member=serviceAccount:gmail-api-push@system.gserviceaccount.com --role=roles/pubsub.publisher`;
    - `gcloud pubsub subscriptions create <suscripcion> --topic=<topic> --ack-deadline=60 --expiration-period=never` (retención por defecto de 7 días);
-   - una cuenta de servicio con clave JSON (`gcloud iam service-accounts create …`, `gcloud iam service-accounts keys create /srv/intake/pubsub.json --iam-account=…`) y `gcloud pubsub subscriptions add-iam-policy-binding <suscripcion> --member=serviceAccount:<cuenta> --role=roles/pubsub.subscriber`;
-   - aclarar que la cuenta de servicio no tiene acceso al buzón y que la política de la organización tiene que permitir crear claves.
-3. **Variables.** Tabla de `GMAIL_PUBSUB_PROYECTO`, `GMAIL_PUBSUB_TOPIC`, `GMAIL_PUBSUB_SUSCRIPCION` (nombres cortos) y `GMAIL_PUBSUB_CREDENCIALES` (ruta del JSON; fuera del repo, `chmod 600`, es un secreto). Todas o ninguna.
-4. **Correr.** `npm run recibir -- --intervalo 60`. Ejemplo de salida: `watch: vigente hasta 2026-12-13T10:00:00.000Z`, `avisos: 1 recibidos (historyId máx 1013)` y la línea de informe de #14. `--intervalo` es el intervalo del respaldo (y del reintento de watch). Cómo se corta (`Ctrl+C`/`SIGTERM`, sin `users.stop`).
-5. **Errores y códigos nuevos.** Tabla de §5 y de los códigos `Pub/Sub: red | cuota_o_servidor` (transitorios) y `no_autorizado | credencial_invalida | permiso | no_existe | http`; qué hacer con cada uno (por ejemplo `permiso` → revisar `roles/pubsub.subscriber`; `no_existe` → nombres de suscripción; `Gmail: permiso` o `http` al arrancar → permiso de publicación sobre el topic).
-6. **Privacidad y red.** Ahora también habla con `pubsub.googleapis.com`; solo envía ids de confirmación; los logs no llevan direcciones ni nombres de recursos.
-7. **Límites.** Un solo proceso `recibir` por base; si la sincronización tarda más que `--ack-deadline` hay una sincronización extra inocua; los avisos pueden demorarse o perderse (por eso el respaldo).
+   - `gcloud pubsub subscriptions add-iam-policy-binding <suscripcion> --member=user:legales@<dominio> --role=roles/pubsub.subscriber`: solo sobre la suscripción, sin rol de proyecto;
+   - aclarar que no hay cuenta de servicio ni clave JSON, y que sigue sin usarse delegación de dominio.
+3. **Reautorizar `legales@` una vez.** `npm run autorizar-gmail -- --cuenta legales@<dominio> --credenciales /srv/intake/gmail.json --con-avisos` (la sintaxis de «Autorizar» más la opción). El consentimiento pide `gmail.readonly` y Pub/Sub: hay que aceptar ambos. Sin la opción se sigue pidiendo solo `gmail.readonly`. El archivo guardado es el mismo (tres campos). Si sale `sin_refresh_token`, revocar el acceso de la app en la cuenta de `legales@` y repetir. El refresh token vale para Gmail y para Pub/Sub; el access token de Pub/Sub se pide aparte, acotado a Pub/Sub.
+4. **Variables.** Tabla de `GMAIL_PUBSUB_PROYECTO`, `GMAIL_PUBSUB_TOPIC` y `GMAIL_PUBSUB_SUSCRIPCION` (nombres cortos). Todas o ninguna. Las credenciales son las de Gmail (variables `GMAIL_CLIENT_*`/`GMAIL_REFRESH_TOKEN` o el archivo): no hay variable ni archivo propios de Pub/Sub.
+5. **Correr.** `npm run recibir -- --intervalo 60`. Ejemplo de salida: `watch: vigente hasta 2026-12-13T10:00:00.000Z`, `avisos: 1 recibidos (historyId máx 1013)` y la línea de informe de #14. `--intervalo` es el intervalo del respaldo (y del reintento de watch). Cómo se corta (`Ctrl+C`/`SIGTERM`, sin `users.stop`).
+6. **Errores y códigos nuevos.** Tabla de §5 y los códigos `Pub/Sub: red | cuota_o_servidor` (transitorios) y `no_autorizado | credencial_invalida | scope_faltante | permiso | no_existe | http`, con qué hacer en cada caso: `scope_faltante` → reautorizar con `--con-avisos` (o el refresh token se revocó); `credencial_invalida` → client id o secret; `permiso` → falta `roles/pubsub.subscriber` para `legales@` en la suscripción, o la API de Pub/Sub no está habilitada en el proyecto del cliente OAuth; `no_existe` → nombres de proyecto o suscripción; `Gmail: permiso` o `http` al arrancar → permiso de publicación sobre el topic.
+7. **Privacidad y red.** Ahora también habla con `pubsub.googleapis.com`; solo envía ids de confirmación; los logs no llevan direcciones ni nombres de recursos.
+8. **Límites.** Un solo proceso `recibir` por base; si la sincronización tarda más que `--ack-deadline` hay una sincronización extra inocua; los avisos pueden demorarse o perderse (por eso el respaldo); si la organización aplica el control de sesión de Google Cloud, el refresh token puede caducar y habrá que reautorizar.
 
 Además:
-- reemplazar «solo habla con Google (`gmail.googleapis.com` y `oauth2.googleapis.com`)» por una frase que sume `pubsub.googleapis.com` cuando se usan los avisos;
-- en «Qué pedirle a IT», reemplazar «nada de cuenta de servicio ni delegación de dominio: …» por una frase que conserve «delegación de dominio» y aclare que la única cuenta de servicio es la de Pub/Sub (opcional, ver «Avisos por Pub/Sub»);
-- en «Estado persistente (para conectores)», quitar «Pub/Sub (#15)» de la lista de «Quedan afuera»;
-- en «Códigos de salida y errores», agregar a la tabla las filas del modo continuo (o referirse a la subsección);
-- en «Pendiente», marcar #15 como hecho (la línea que contiene `[#15]` debe incluir `hecho`).
+- reemplazar «solo habla con Google (`gmail.googleapis.com` y `oauth2.googleapis.com`)» por una frase que sume `pubsub.googleapis.com` cuando se usan los avisos (ya hecho);
+- en «Qué pedirle a IT», reemplazar la frase de la cuenta de servicio por una que diga que no hay cuenta de servicio ni **delegación de dominio** (la cadena la fija `CA-G32`) y remita a «Avisos por Pub/Sub»;
+- en «Autorizar», el paso que dice que el acceso concedido sea solo `gmail.readonly` pasa a decir «solo `gmail.readonly` (o `gmail.readonly` y Pub/Sub con `--con-avisos`)» y se menciona la opción; la fila de `autorizar-gmail` de la tabla de comandos suma `[--con-avisos]`;
+- en «Límites» del final de la subsección, quitar «la cuenta de servicio» y «Tampoco cambia el scope de `legales@`»;
+- «Estado persistente», «Códigos de salida y errores» y «Pendiente»: ya hechos, sin cambios.
 Sin valores de credenciales ni claves, ni siquiera de ejemplo con forma real: nada de `GOCSPX-`, `ya29.`, `.apps.googleusercontent.com`, ni `BEGIN PRIVATE KEY`.
 
-## 8. Archivos
+## 8. Archivos (delta sobre lo commiteado)
 
-| Archivo | Cambio |
+Estado actual: 303 tests, cuenta de servicio. La columna «Delta» es lo que cambia.
+
+| Archivo | Delta |
 |---|---|
-| `src/fuentes/gmail-avisos.ts` | crear (§2.1, §4.1, §4.2) |
-| `src/fuentes/pubsub-http.ts` | crear (§2.2, §4.5) |
-| `src/fuentes/gmail-http.ts` | `cuenta()`, `watch()`, tipo de retorno, pedido autenticado con método (§2.3, §4.3) |
-| `src/fuentes/credenciales.ts` | `CuentaDeServicio`, `leerCuentaDeServicio`, refactor `leerJson` (§2.4, §4.4) |
-| `src/recibir.ts` | modo continuo con avisos (§2.5, §4.6) |
+| `src/fuentes/oauth.ts` | `SCOPE_PUBSUB`, `SCOPES_AVISOS`, `scopes?` en `autorizar`, URL con `scopes.join(' ')` y comparación por conjunto (§2.7, §4.4) |
+| `src/autorizar-gmail.ts` | opción `--con-avisos` y `USO` (§2.7, §4.4) |
+| `src/fuentes/pubsub-http.ts` | `crearSuscriptor(config, cred, deps)`; token por refresh con `scope`; se va `createSign`/JWT; `scope_faltante` (§2.2, §4.5) |
+| `src/fuentes/gmail-avisos.ts` | `VARIABLES_AVISOS` y `ConfigAvisos` sin `credenciales`; mensaje «las tres» (§2.1, §4.1) |
+| `src/recibir.ts` | sin `leerCuentaDeServicio` ni `servicio`; `crearSuscriptor(config, cred, señal)` (§2.5, §4.6) |
+| `src/fuentes/credenciales.ts` | volver a `main` (§2.4) |
 | `README.md` | §7 |
-| `test/gmail-avisos.test.ts`, `test/pubsub-http.test.ts`, `test/recibir-avisos.test.ts` | crear |
-| `test/suscriptor-falso.ts`, `test/cuenta-de-servicio.ts` | crear (§9) |
-| `test/buzon-falso.ts` | agregar a `BuzonFalso` `cuenta()`, `watch()` y su estado, y a `fetchDeBuzon` la ruta `POST …/watch` (§9.2); sin tocar nada existente |
-| `test/credenciales.test.ts`, `test/gmail-http.test.ts`, `test/privacidad.test.ts`, `test/docs.test.ts` | solo agregar tests (no se modifican los existentes) |
+| `test/cuenta-de-servicio.ts` | **eliminar** |
+| `test/credenciales.test.ts` | volver a `main` (se va el test `CA-P15` de la cuenta de servicio) |
+| `test/suscriptor-falso.ts` | `CRED_PRUEBA`; el token responde con `scope` (§9.1) |
+| `test/pubsub-http.test.ts` | adaptar a `CRED_PRUEBA`; el test del JWT pasa a ser el del refresh; filas nuevas de CA-P18 (§10) |
+| `test/gmail-avisos.test.ts` | tres variables (§10) |
+| `test/recibir-avisos.test.ts` | entorno sin `GMAIL_PUBSUB_CREDENCIALES`; CA-P13 con tres; CA-P15 nuevos (§10) |
+| `test/oauth.test.ts`, `test/autorizar-gmail.test.ts` | solo agregar los tests de CA-P15 |
+| `test/privacidad.test.ts` | CA-P16 (no importa `oauth.ts`); CA-P20 y CA-P21 sin cuenta de servicio |
+| `test/docs.test.ts` | CA-P23 actualizado |
+| `src/fuentes/gmail-http.ts`, `src/fuentes/gmail.ts`, `test/buzon-falso.ts`, `test/gmail-http.test.ts` | sin cambios en el delta |
 
-No se tocan `src/cli.ts`, `src/intake.ts`, `src/reporte.ts`, `src/resumen.ts`, `src/tipos.ts`, `src/store.ts`, `src/rutas.ts`, `src/errores.ts`, `src/lectores/`, `src/fuentes/gmail.ts`, `src/fuentes/oauth.ts`, `src/autorizar-gmail.ts`, `test/ayudas.ts`, `package.json`, `fixtures/`, `.gitignore`, `.github/workflows/` ni `docs/`.
+No se tocan `src/cli.ts`, `src/intake.ts`, `src/reporte.ts`, `src/resumen.ts`, `src/tipos.ts`, `src/store.ts`, `src/rutas.ts`, `src/errores.ts`, `src/lectores/`, `src/fuentes/gmail.ts`, `test/ayudas.ts`, `package.json`, `fixtures/`, `.gitignore`, `.github/workflows/` ni `docs/`.
 
 ## 9. Restricciones de tests
 
 - `node:test` + `node:assert/strict`. Bases y archivos en `mkdtemp(join(tmpdir(), 'avisos-'))`, borrados en `finally`. Cada test cierra sus stores.
 - **Sin red ni sueño.** El cliente de Gmail y el de Pub/Sub siempre reciben un `fetch` falso, o `recibir` recibe `crearCliente` (`BuzonFalso`) y `crearSuscriptor` (`SuscriptorFalso`). `esperar` y `ahora` son los del reloj falso (§9.1): el tiempo avanza a mano y ningún test duerme. El único temporizador real es el `AbortSignal.timeout(topeDePull(…))` de `correrContinuo` (≥ 1 s, sin referencia viva): los fakes responden al instante, así que nunca vence. Un test no puede depender de que venza.
 - **Fin del ciclo.** Todo test de `correrContinuo` o de `recibir` en modo continuo corta abortando un `AbortController` desde un gancho (`antesDePull`, `alEsperar`, la propia `sincronizar`). El reloj falso lanza `Error('bucle sin fin')` si se llama a `esperar` más de 2000 veces.
-- **Datos.** Direcciones solo `@empresa.test` (buzón `legales@empresa.test`, otra cuenta `sofia.paz@empresa.test`, servicio `cuenta-avisos@empresa.test`). Los mails de `BuzonFalso` salen de `demo()` (los 12 `.eml` de `fixtures/bandeja-demo/correo/`) o de `correo(id)`. Constantes de prueba: proyecto `proyecto-de-prueba`, topic `topic-de-prueba`, suscripción `suscripcion-de-prueba`, access token de Pub/Sub `acceso-pubsub-de-prueba-no-real`, `ackId` `ack-de-prueba-<n>`, `messageId` `id-mensaje-de-prueba`. Las credenciales de Gmail de #14 se reusan de `recibir.test.ts`.
-- **Claves.** Se generan con `generateKeyPairSync('rsa', { modulusLength: 2048 })` una vez por proceso de test (memoizado en `cuenta-de-servicio.ts`). Ningún archivo del repo contiene un PEM (CA-P21).
+- **Datos.** Direcciones solo `@empresa.test` (buzón `legales@empresa.test`, otra cuenta `sofia.paz@empresa.test`). Los mails de `BuzonFalso` salen de `demo()` (los 12 `.eml` de `fixtures/bandeja-demo/correo/`) o de `correo(id)`. Constantes de prueba: proyecto `proyecto-de-prueba`, topic `topic-de-prueba`, suscripción `suscripcion-de-prueba`, access token de Pub/Sub `acceso-pubsub-de-prueba-no-real`, `ackId` `ack-de-prueba-<n>`, `messageId` `id-mensaje-de-prueba`. Las credenciales de Gmail de #14 se reusan de `recibir.test.ts`.
+- **Credenciales.** Las de Gmail de #14 (`CRED_PRUEBA` en `suscriptor-falso.ts`: `id-cliente-de-prueba`, `secreto-de-prueba-no-real`, `refresh-de-prueba-no-real`) alimentan también al cliente de Pub/Sub. No hay claves ni PEM: ningún archivo del repo contiene un PEM (CA-P21).
 - **Spawn.** No hay tests con `spawnSync` nuevos: todo corre en proceso. Si algún test los usara, valdría la regla de #14 (`envSinGmail()`).
-- Los archivos de la cuenta de servicio de prueba se escriben con `writeFileSync(ruta, json, { mode: 0o600 })`, y los de permisos abiertos con `chmodSync(ruta, 0o644)`.
+- Cuando un test necesita `GMAIL_CREDENCIALES`, escribe el archivo en línea: `writeFileSync(ruta, JSON.stringify({ clientId, clientSecret, refreshToken }), { mode: 0o600 })` en un `mkdtemp`.
 - Igualdad de resultados con `assert.equal(JSON.stringify(a), JSON.stringify(b))`.
 
-### 9.1 `test/suscriptor-falso.ts` y `test/cuenta-de-servicio.ts` (nuevos)
+### 9.1 `test/suscriptor-falso.ts` (nuevo; cambia en el delta)
 
 ```ts
 // suscriptor-falso.ts
 export const CONFIG_PRUEBA = { proyecto: 'proyecto-de-prueba', topic: 'topic-de-prueba', suscripcion: 'suscripcion-de-prueba' };
 export const TOPIC_PRUEBA = 'projects/proyecto-de-prueba/topics/topic-de-prueba';
+export const CRED_PRUEBA: Credenciales = { clientId: 'id-cliente-de-prueba', clientSecret: 'secreto-de-prueba-no-real', refreshToken: 'refresh-de-prueba-no-real' };   // las de Gmail de #14
 export type AvisoPrueba = { historyId: string | number; emailAddress?: string } | { crudo: string };   // emailAddress por defecto 'legales@empresa.test'; crudo = `data` tal cual
 export class SuscriptorFalso implements Suscriptor {
   constructor(bitacora: string[] = []);                         // la bitácora compartida recibe 'pull' y `ack ${ids.join(',')}` en orden
@@ -495,16 +526,10 @@ export interface RelojFalso {
 export function relojFalso(inicio = Date.UTC(2026, 11, 6, 10, 0, 0)): RelojFalso;   // esperar: si la señal está abortada lanza señal.reason; anota ms, suma ms al reloj, llama alEsperar(n)
 export interface PedidoPubSub { url: string; metodo: string; cuerpo: unknown; autorizacion: string | null }
 export function fetchDePubSub(s: SuscriptorFalso, o?: { fallas?: { token?: (Response | Error)[]; pull?: (Response | Error)[]; ack?: (Response | Error)[] } }): typeof fetch & { pedidos: PedidoPubSub[] };
-// fetchDePubSub: POST https://oauth2.googleapis.com/token -> { access_token: 'acceso-pubsub-de-prueba-no-real', expires_in: 3599, token_type: 'Bearer' };
+// fetchDePubSub: POST https://oauth2.googleapis.com/token -> { access_token: 'acceso-pubsub-de-prueba-no-real', expires_in: 3599, scope: 'https://www.googleapis.com/auth/pubsub', token_type: 'Bearer' } (el formulario queda en `pedidos` como `URLSearchParams`);
 //   POST …/projects/proyecto-de-prueba/subscriptions/suscripcion-de-prueba:pull -> s.pull(max, init.signal) -> {} o { receivedMessages: [{ ackId, message: { data, messageId: 'id-mensaje-de-prueba', publishTime } }] };
 //   :acknowledge -> s.ack(ackIds) -> {}. Mientras queden elementos en `fallas.<token|pull|ack>`, el pedido correspondiente devuelve el primero (un `Error` se lanza, una `Response` se devuelve)
 //   sin llegar al suscriptor. El test puede agregar elementos a esos arreglos más tarde (por ejemplo desde `antesDePull`). Otra URL lanza Error('URL no prevista').
-
-// cuenta-de-servicio.ts
-export const EMAIL_SERVICIO = 'cuenta-avisos@empresa.test';
-export interface CuentaDePrueba { cuenta: CuentaDeServicio; publica: KeyObject; json: Record<string, unknown> }
-export function cuentaDePrueba(): CuentaDePrueba;               // memoizado; json = { type: 'service_account', project_id, client_email: EMAIL_SERVICIO, private_key: <PEM pkcs8 exportado>, token_uri: 'https://ejemplo.empresa.test/token' }
-export function escribirCuentaDeServicio(carpeta: string, nombre?: string, cambiar?: (o: Record<string, unknown>) => Record<string, unknown>): string;   // escribe 0600, devuelve la ruta
 ```
 
 ### 9.2 Cambios a `test/buzon-falso.ts`
@@ -548,25 +573,30 @@ Estos métodos no escriben en `llamadas` (así los tests de #14 que comparan esa
 | CA-P11 | E2E en proceso | `test/recibir-avisos.test.ts` | `CA-P11: un error no transitorio de Pub/Sub sale con 1 con su mensaje cerrado` |
 | CA-P12 | unit | `test/gmail-avisos.test.ts` | `CA-P12: la señal corta el ciclo en el pull, durante la sincronización, en el watch y en las pausas sin confirmar` |
 | CA-P12 | E2E en proceso | `test/recibir-avisos.test.ts` | `CA-P12: una señal en modo continuo cierra la base, imprime CORTE y sale con 0` |
-| CA-P13 | unit | `test/gmail-avisos.test.ts` | `CA-P13: leerConfigAvisos devuelve null sin variables, la config con las cuatro y lanza nombrando las que faltan o las inválidas` |
+| CA-P13 | unit | `test/gmail-avisos.test.ts` | `CA-P13: leerConfigAvisos devuelve null sin variables, la config con las tres y lanza nombrando las que faltan o las inválidas` |
 | CA-P13 | E2E en proceso | `test/recibir-avisos.test.ts` | `CA-P13: con variables GMAIL_PUBSUB_* incompletas o inválidas sale con 1 antes de abrir la base; con --una-vez no se leen` |
 | CA-P14 | E2E en proceso | `test/recibir-avisos.test.ts` | `CA-P14: sin variables GMAIL_PUBSUB_* o con --una-vez recibir no usa avisos ni watch` |
 | CA-P14 | existentes | `test/recibir.test.ts` | `CA-G21` a `CA-G26` (sin cambios) |
-| CA-P15 | unit | `test/credenciales.test.ts` | `CA-P15: leerCuentaDeServicio devuelve email y clave de un archivo 0600 fuera del repo y rechaza lo inseguro o roto sin mostrar su contenido` |
-| CA-P15 | E2E en proceso | `test/recibir-avisos.test.ts` | `CA-P15: un archivo de cuenta de servicio inseguro hace salir a recibir con 1 antes de abrir la base` |
-| CA-P16 | estático | `test/privacidad.test.ts` | `CA-P16: gmail-avisos.ts, pubsub-http.ts y recibir.ts no abren listeners ni importan módulos de servidor` |
+| CA-P15 | unit | `test/oauth.test.ts` | `CA-P15: autorizar con los scopes de avisos pide gmail.readonly y pubsub en la URL y acepta exactamente ese conjunto, en cualquier orden` |
+| CA-P15 | unit | `test/oauth.test.ts` | `CA-P15: con los scopes de avisos, un acceso sin pubsub, con un scope de más, solo gmail o sin scope da scope_distinto; sin scopes sigue exigiendo solo gmail.readonly` |
+| CA-P15 | E2E en proceso | `test/autorizar-gmail.test.ts` | `CA-P15: --con-avisos guarda los mismos tres campos con 0600 y un acceso parcial no guarda nada` |
+| CA-P15 | E2E en proceso | `test/recibir-avisos.test.ts` | `CA-P15: recibir usa las credenciales de Gmail del archivo también para Pub/Sub, con un token propio y scope acotado` |
+| CA-P15 | E2E en proceso | `test/recibir-avisos.test.ts` | `CA-P15: un refresh token sin scope pubsub hace salir a recibir con 1 y la instrucción de reautorizar, después del watch y de la sincronización inicial y sin confirmar` |
+| CA-P16 | estático | `test/privacidad.test.ts` | `CA-P16: gmail-avisos.ts, pubsub-http.ts y recibir.ts no abren listeners, no importan módulos de servidor ni oauth.ts` |
 | CA-P17 | unit | `test/pubsub-http.test.ts` | `CA-P17: pull y ack arman los pedidos REST, escapan los nombres y reusan el token hasta 60 s antes de vencer` |
-| CA-P17 | unit | `test/pubsub-http.test.ts` | `CA-P17: el token se pide con un JWT RS256 firmado con la clave de la cuenta de servicio` |
+| CA-P17 | unit | `test/pubsub-http.test.ts` | `CA-P17: el token se pide con grant_type=refresh_token, las credenciales de Gmail y scope pubsub, sin JWT` |
 | CA-P17 | unit | `test/pubsub-http.test.ts` | `CA-P17: pull devuelve [] con {} y solo ackId y data; ack sin ids no hace pedidos` |
 | CA-P17 | unit | `test/pubsub-http.test.ts` | `CA-P17: un 401 renueva el token una vez` |
-| CA-P18 | unit | `test/pubsub-http.test.ts` | `CA-P18: los errores son códigos de una lista cerrada sin cuerpo, token, clave ni nombres de recursos` |
+| CA-P18 | unit | `test/pubsub-http.test.ts` | `CA-P18: los errores son códigos de una lista cerrada sin cuerpo, token, secreto ni nombres de recursos` |
 | CA-P18 | unit | `test/pubsub-http.test.ts` | `CA-P18: una señal abortada relanza su motivo y no es error de red` |
+| CA-P18 | unit | `test/pubsub-http.test.ts` | `CA-P18: un corte de red a mitad del cuerpo de un 2xx es un error de red transitorio en token, pull y ack` (sin cambios) |
+| CA-P18 | unit | `test/pubsub-http.test.ts` | `CA-P18: si el tiempo máximo vence mientras se lee el cuerpo de un 2xx es un error de red y no corta el proceso` (sin cambios) |
 | CA-P19 | unit | `test/gmail-http.test.ts` | `CA-P19: cuenta() y watch() arman los pedidos, reusan token y reintentos y dan errores de código cerrado` |
 | CA-P20 | E2E | `test/privacidad.test.ts` | `CA-P20: la salida y los errores del modo continuo no contienen contenido, direcciones, ackId, nombres de recursos ni credenciales` |
 | CA-P21 | estático | `test/privacidad.test.ts` | `CA-P21: los tests de avisos usan solo direcciones @empresa.test, no escriben claves privadas y no usan red` |
 | CA-P22 | estático | `test/privacidad.test.ts` | `CA-P22: package.json no suma dependencias y src/ no importa SDK de Google ni @google-cloud` |
 | CA-P23 | unit | `test/docs.test.ts` | `CA-P23: el README explica topic, suscripción, permisos, variables y el modo continuo con avisos` |
-| CA-P24 | existentes | todos | los 260 tests actuales sin cambios, `npm run typecheck` y las verificaciones de abajo |
+| CA-P24 | existentes | todos | los 260 tests anteriores a #15 sin cambios, `npm run typecheck` y las verificaciones de abajo |
 
 Detalle de lo que verifica cada test que no es obvio por su nombre (`reloj` = `relojFalso()`, `sus` = `SuscriptorFalso`; `correr` arma un `Continuo` con `sincronizar` espía, `watch` = `BuzonFalso`, `salida`/`error` que juntan líneas):
 
@@ -590,22 +620,26 @@ Detalle de lo que verifica cada test que no es obvio por su nombre (`reloj` = `r
 - **CA-P11 (E2E):** `crearSuscriptor` real (`crearSuscriptor` de `pubsub-http.ts` con `fetchDePubSub` y `fallas: { pull: [new Response('', { status: 403 })] }`): código 1 y `error` = `['Pub/Sub: permiso (HTTP 403)']`, sin confirmar.
 - **CA-P12 (unit):** cuatro casos, cada uno con su señal: (1) `antesDePull(1)` aborta y `pull` lanza `señal.reason`: `correrContinuo` resuelve sin error ni `ack`; (2) `sincronizar` aborta y devuelve `false` con un aviso en la mano: resuelve sin `ack` ni pausa; (3) `falloWatch` hace abortar durante `watch()` al arrancar: resuelve sin sincronizar; (4) `reloj.alEsperar` aborta durante una pausa: `esperar` lanza `señal.reason` y `correrContinuo` resuelve.
 - **CA-P12 (E2E):** `ac.abort()` durante `esperar`: código 0, última línea de salida `CORTE`, `aperturas === 1` y `cierres === 1`.
-- **CA-P13 (unit):** `{}` y todas vacías (`''`) → `null`; las cuatro → `{ proyecto: 'proyecto-de-prueba', topic: 'topic-de-prueba', suscripcion: 'suscripcion-de-prueba', credenciales: '/x/pubsub.json' }`; solo `GMAIL_PUBSUB_TOPIC` → mensaje con `GMAIL_PUBSUB_PROYECTO, GMAIL_PUBSUB_SUSCRIPCION, GMAIL_PUBSUB_CREDENCIALES`; `GMAIL_PUBSUB_TOPIC = 'a/b'` o `'x'.repeat(256)` → `La variable GMAIL_PUBSUB_TOPIC no es un nombre válido de Google Cloud.`, sin el valor. `topicCompleto` da `TOPIC_PRUEBA`.
-- **CA-P13 (E2E):** con una sola variable `GMAIL_PUBSUB_TOPIC`: código 1, `error` nombra las otras tres, `aperturas === 0`, `clientes === 0`; con un topic inválido: nombra la variable y no el valor; con `--una-vez` y las variables incompletas: código 0, no se lee ninguna. Con la base mal (`INTAKE_BASE` ausente) y avisos incompletos, gana el mensaje de la base.
-- **CA-P14:** sin variables, en bucle con el patrón de `CA-G24` (esperar espía, abort en la 3.ª): `crearSuscriptor` espía con 0 llamadas, `buzon.cuentas === 0`, `buzon.watches` vacío, salida sin `watch:` ni `avisos:`. Lo mismo con `--una-vez` y las cuatro variables válidas (archivo de cuenta de servicio real en `mkdtemp`).
-- **CA-P15 (unit):** archivo 0600 de `escribirCuentaDeServicio` → `{ email: EMAIL_SERVICIO, clave }` con `clave.asymmetricKeyType === 'rsa'` y que firma/verifica con la pública de `cuentaDePrueba()`; rechaza (con la ruta, sin el PEM ni el email en el mensaje): un archivo dentro del repo (`fileURLToPath(new URL('../pubsub-prueba.json', import.meta.url))`, que no se crea), un enlace simbólico en tmp hacia `intake/package.json`, una carpeta, `chmodSync(…, 0o644)` (mensaje con `0644` y `chmod 600`), un archivo inexistente, texto `{"private_key": "…` roto (el mensaje no contiene el texto), `[]`, un objeto sin `client_email`, uno con `private_key: 'no-es-una-clave'`, y uno con una clave EC (`generateKeyPairSync('ec', …)`).
-- **CA-P15 (E2E):** `GMAIL_PUBSUB_CREDENCIALES` apunta a un archivo `0644`: código 1, `error` con `chmod 600`, `aperturas === 0`.
-- **CA-P16:** los tres archivos no contienen `/from 'node:(http|https|http2|net|tls|dgram)'/` ni `/\.listen\(/`, y `pubsub-http.ts` contiene `pubsub.googleapis.com`.
-- **CA-P17:** `fetchDePubSub(sus)` sobre `SuscriptorFalso`; `ahora` del reloj falso. Pedidos: el token (`pedidos[0]`) es `POST https://oauth2.googleapis.com/token` con `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`; `pull` es `POST https://pubsub.googleapis.com/v1/projects/proyecto-de-prueba/subscriptions/suscripcion-de-prueba:pull` con cuerpo `{ maxMessages: 100 }` y `authorization: Bearer acceso-pubsub-de-prueba-no-real`; `ack` es `…:acknowledge` con `{ ackIds: [...] }`; un solo pedido de token para pull + ack; con `ahora` avanzado 3600 s se pide otro; los nombres `a/b?c` y `a b` van escapados (con `config` armada a mano). **JWT:** el `assertion` tiene 3 partes; la cabecera decodificada es `{ alg: 'RS256', typ: 'JWT' }`; los claims tienen `iss === EMAIL_SERVICIO`, `scope === 'https://www.googleapis.com/auth/pubsub'`, `aud === 'https://oauth2.googleapis.com/token'`, `exp - iat === 3600` e `iat === floor(reloj.ahora() / 1000)`; `createVerify('RSA-SHA256')` con `publica` valida la firma de `cabecera.claims`. El `token_uri` del archivo no se usa (todos los pedidos de token van a `oauth2.googleapis.com`). **Vacío y mapeo:** `{}` → `[]`; un mensaje con `messageId`, `publishTime` y `attributes` devuelve exactamente `{ ackId, data }`; un `receivedMessage` sin `ackId` se descarta; `ack([])` no hace pedidos. **401:** el primer `:pull` responde 401 (vía `fallas.pull`) y el segundo 200: dos pedidos de token en total y el `pull` devuelve lo esperado; dos 401 seguidos → `Pub/Sub: no_autorizado (HTTP 401)`.
-- **CA-P18:** una fila por cada fila de la tabla de CA-P18, con `fallas.pull`, `fallas.ack` y `fallas.token`: `fetch` que lanza → `Pub/Sub: red`; 429, 500, 502, 503, 504 → `Pub/Sub: cuota_o_servidor (HTTP n)` y `transitorio === true`; 403 → `permiso`; 404 → `no_existe`; 409 y 200 con cuerpo no JSON → `http`; token 400 y 401 → `credencial_invalida`, token 403 → `no_autorizado`, token 200 sin `access_token` → `no_autorizado`, token 429/503 → `cuota_o_servidor`. Los cuerpos de error traen una dirección, `Asunto: NDA con Acme Logística S.A.`, el access token de prueba, el nombre del proyecto y un reason inventado (`motivoRaro`); ni `message` ni `stack` los contienen y no hay `cause`. **Señal:** con `AbortSignal.abort()` (motivo `AbortError`) pasado a `pull`, el `fetch` falso rechaza con el motivo de la señal: el error que sale es ese motivo (`name === 'AbortError'`), no un `ErrorPubSub`; con `AbortSignal.abort(new DOMException('tiempo', 'TimeoutError'))` sale ese `TimeoutError`; con la señal del proceso abortada sale su motivo; con un `fetch` que lanza `TypeError` sin señales abortadas sale `Pub/Sub: red`; con `tiempoMaximo` de 20 ms y un `fetch` que no responde hasta que se aborta su señal sale `Pub/Sub: red`, sin abortar la señal del proceso.
+- **CA-P13 (unit):** `{}` y todas vacías (`''`) → `null`; las tres → `{ proyecto: 'proyecto-de-prueba', topic: 'topic-de-prueba', suscripcion: 'suscripcion-de-prueba' }`; solo `GMAIL_PUBSUB_CREDENCIALES` (la variable retirada) → `null`; solo `GMAIL_PUBSUB_TOPIC` → mensaje con `GMAIL_PUBSUB_PROYECTO, GMAIL_PUBSUB_SUSCRIPCION` y `definí las tres o ninguna`; `GMAIL_PUBSUB_TOPIC = 'a/b'` o `'x'.repeat(256)` → `La variable GMAIL_PUBSUB_TOPIC no es un nombre válido de Google Cloud.`, sin el valor. `topicCompleto` da `TOPIC_PRUEBA`.
+- **CA-P13 (E2E):** con una sola variable `GMAIL_PUBSUB_TOPIC`: código 1, `error` nombra las otras dos, `aperturas === 0`, `clientes === 0`; con un topic inválido: nombra la variable y no el valor; con `--una-vez` y las variables incompletas: código 0, no se lee ninguna. Con la base mal (`INTAKE_BASE` ausente) y avisos incompletos, gana el mensaje de la base.
+- **CA-P14:** sin variables, en bucle con el patrón de `CA-G24` (esperar espía, abort en la 3.ª): `crearSuscriptor` espía con 0 llamadas, `buzon.cuentas === 0`, `buzon.watches` vacío, salida sin `watch:` ni `avisos:`. Lo mismo con `--una-vez` y las tres variables válidas.
+- **CA-P15 (oauth, unit):** (a) `autorizar({ …CLIENTE, scopes: SCOPES_AVISOS, fetch: fetchGoogle({ canje: { cuerpo: { access_token, refresh_token, scope: \`${SCOPE_PUBSUB} ${SCOPE}\`, token_type: 'Bearer' } } }) })` devuelve el refresh token; la URL tiene `scope === \`${SCOPE} ${SCOPE_PUBSUB}\``; `SCOPE_PUBSUB === 'https://www.googleapis.com/auth/pubsub'`; con un `scope` otorgado con repetidos y otro orden también acepta. (b) con `scopes: SCOPES_AVISOS` falla con `AutorizacionFallida('scope_distinto')` (mensaje `Autorización fallida: scope_distinto`) cuando el canje otorga solo `SCOPE`, solo `SCOPE_PUBSUB`, ambos más `https://www.googleapis.com/auth/gmail.send`, o no trae `scope`; sin `scopes`, la URL pide solo `SCOPE` y otorgar `${SCOPE} ${SCOPE_PUBSUB}` también es `scope_distinto`. Los tests de #14 (CA-G1, CA-G3) no se tocan.
+- **CA-P15 (autorizar-gmail, E2E en proceso):** con el `correr` local de `autorizar-gmail.test.ts`, `correr([...CUENTA, '--credenciales', ruta, '--con-avisos'], ENV_CLIENTE, { canje: <otorga ambos scopes> })`: código 0; la URL (`salida[1]`) lleva `scope` con los dos; el archivo es `0600` y contiene exactamente `{ clientId, clientSecret, refreshToken }`; la salida tiene las mismas 3 líneas que CA-G2 (la última, `Autorización guardada en <ruta> (permisos 0600). Ya podés correr npm run recibir.`). Con un canje que otorga solo `gmail.readonly`: código 1, `error` = `['Autorización fallida: scope_distinto']` y el archivo previo (escrito antes con esos tres campos) queda byte a byte igual y sin temporales. `USO` incluye `--con-avisos`; `['--con-avisos', 'x']` → `USO` y código 1.
+- **CA-P15 (recibir, credenciales compartidas):** el entorno no tiene `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` ni `GMAIL_REFRESH_TOKEN` y sí `GMAIL_CREDENCIALES` apuntando a un archivo `0600` en `mkdtemp` con los tres campos de prueba. `crearCliente = crearClienteGmail(cred, { fetch: <fetchDeBuzon envuelto en un fetch local que anota el cuerpo de los POST a `https://oauth2.googleapis.com/token`>, … })` y `crearSuscriptor = crearSuscriptor(config, cred, { fetch: fetchDePubSub(sus), ahora: reloj.ahora, señal })` con las `cred` que `recibir` les pasa. Resultado: dos pedidos de token; el de Gmail con `refresh_token` del archivo y **sin** `scope`; el de Pub/Sub con el mismo `refresh_token`, `client_id`, `client_secret`, `grant_type=refresh_token` y `scope=https://www.googleapis.com/auth/pubsub`; ninguna variable ni archivo propios de Pub/Sub; código 0 al cortar.
+- **CA-P15 (recibir, sin scope):** `crearSuscriptor` real sobre `fetchDePubSub` con `fallas: { token: [new Response(JSON.stringify({ error: 'invalid_scope', error_description: 'texto sensible' }), { status: 400 })] }`: código 1; `error` = `['Pub/Sub: scope_faltante (HTTP 400): volvé a correr npm run autorizar-gmail con --con-avisos']`; `buzon.watches` = `[TOPIC_PRUEBA]` y la sincronización inicial corrió (hay una llamada a `historyIdActual`); `sus.acks` vacío; `aperturas === 1` y `cierres === 1`; ni la salida ni los errores contienen `texto sensible`.
+- **CA-P16:** los tres archivos no contienen `/from 'node:(http|https|http2|net|tls|dgram)'/` ni `/\.listen\(/` ni `/from '[^']*oauth\.ts'/`, y `pubsub-http.ts` contiene `pubsub.googleapis.com`.
+- **CA-P17:** `fetchDePubSub(sus)` sobre `SuscriptorFalso`; `ahora` del reloj falso; `crearSuscriptor(config, CRED_PRUEBA, …)`. Pedidos: el token (`pedidos[0]`) es `POST https://oauth2.googleapis.com/token` con el formulario exacto `client_id`, `client_secret`, `refresh_token`, `grant_type=refresh_token` y `scope=https://www.googleapis.com/auth/pubsub` (sin `assertion`, sin JWT: el cuerpo no tiene otras claves); `pull` es `POST https://pubsub.googleapis.com/v1/projects/proyecto-de-prueba/subscriptions/suscripcion-de-prueba:pull` con cuerpo `{ maxMessages: 100 }` y `authorization: Bearer acceso-pubsub-de-prueba-no-real`; `ack` es `…:acknowledge` con `{ ackIds: [...] }`; un solo pedido de token para pull + ack; con `ahora` avanzado 3600 s se pide otro; los nombres `a/b?c` y `a b` van escapados (con `config` armada a mano). **Vacío y mapeo:** `{}` → `[]`; un mensaje con `messageId`, `publishTime` y `attributes` devuelve exactamente `{ ackId, data }`; un `receivedMessage` sin `ackId` se descarta; `ack([])` no hace pedidos. **401:** el primer `:pull` responde 401 (vía `fallas.pull`) y el segundo 200: dos pedidos de token en total y el `pull` devuelve lo esperado; dos 401 seguidos → `Pub/Sub: no_autorizado (HTTP 401)`.
+- **CA-P18:** una fila por cada fila de la tabla de CA-P18, con `fallas.pull`, `fallas.ack` y `fallas.token`: `fetch` que lanza → `Pub/Sub: red`; 429, 500, 502, 503, 504 → `Pub/Sub: cuota_o_servidor (HTTP n)` y `transitorio === true`; 403 → `permiso`; 404 → `no_existe`; 409 y 200 con cuerpo no JSON → `http`; token 400 o 401 con `{ error: 'invalid_scope' }` o `{ error: 'invalid_grant' }` → `scope_faltante` (mensaje con `(HTTP 400)` y `volvé a correr npm run autorizar-gmail con --con-avisos`, `transitorio === false`), token 400 o 401 con `{ error: 'invalid_client' }`, otro JSON o un cuerpo que no es JSON → `credencial_invalida`, token 200 con `scope` sin pubsub (solo `gmail.readonly`) → `scope_faltante` sin estado (`Pub/Sub: scope_faltante: volvé a correr …`), token 200 con `scope` que incluye pubsub → funciona, token 403 → `no_autorizado`, token 200 sin `access_token` → `no_autorizado`, token 429/503 → `cuota_o_servidor`. Los cuerpos de error traen una dirección, `Asunto: NDA con Acme Logística S.A.`, el access token, el refresh token y el client secret de prueba, el nombre del proyecto y un reason inventado (`motivoRaro`); ni `message` ni `stack` los contienen y no hay `cause`. **Señal:** con `AbortSignal.abort()` (motivo `AbortError`) pasado a `pull`, el `fetch` falso rechaza con el motivo de la señal: el error que sale es ese motivo (`name === 'AbortError'`), no un `ErrorPubSub`; con `AbortSignal.abort(new DOMException('tiempo', 'TimeoutError'))` sale ese `TimeoutError`; con la señal del proceso abortada sale su motivo; con un `fetch` que lanza `TypeError` sin señales abortadas sale `Pub/Sub: red`; con `tiempoMaximo` de 20 ms y un `fetch` que no responde hasta que se aborta su señal sale `Pub/Sub: red`, sin abortar la señal del proceso.
 - **CA-P19:** con `fetchDeBuzon` y un `BuzonFalso` (o un `fetch` falso propio): `cuenta()` → `'legales@empresa.test'`; `watch(TOPIC_PRUEBA)` → `{ expiracion: 1797156000000 }` y `buzon.watches` = `[TOPIC_PRUEBA]`; el `fetch` ve `POST …/users/me/watch` con `content-type: application/json` y cuerpo `{ topicName: TOPIC_PRUEBA, labelIds: ['INBOX'], labelFilterBehavior: 'INCLUDE' }`, `authorization: Bearer acceso-de-prueba-no-real`, y el token se reusa entre `cuenta()` y `watch()` (un solo pedido de token). Reintentos: 503 → 200 espera `[1000]` (con `azar: () => 0`); 403 con reason de tasa se reintenta; 403 `permiso` → `Gmail: permiso (HTTP 403)` sin reintento; 401 renueva el token una vez; 400 → `Gmail: http (HTTP 400)`; respuesta 200 sin `expiration` o con `expiration: 'x'` → `Gmail: http (HTTP 200)`; `cuenta()` con 200 sin `emailAddress` → `Gmail: http (HTTP 200)`. Los tests de #14 de los otros cuatro métodos siguen en verde.
-- **CA-P20:** (se arma como CA-G28) `recibir([ '--intervalo', '10' ], …)` con `env = { INTAKE_BASE, GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_PUBSUB_PROYECTO, GMAIL_PUBSUB_TOPIC, GMAIL_PUBSUB_SUSCRIPCION, GMAIL_PUBSUB_CREDENCIALES }` (archivo en `mkdtemp`, 0600). `crearCliente = (cred, señal) => crearClienteGmail(cred, { fetch: fetchDeBuzon(buzon, { snippet }), esperar: async () => {}, señal })`; `crearSuscriptor = (config, cuenta, señal) => crearSuscriptor(config, cuenta, { fetch: fetchDePubSub(sus, { fallas: […] }), ahora: reloj.ahora, señal })`. Guion: la sincronización inicial no tiene mails; `antesDePull(1)` agrega los 12 de `demo()` más uno ilegible, publica un aviso propio, uno de `sofia.paz@empresa.test` y uno `{ crudo: '!!!' }`, y agrega a `fallas.pull` (el objeto que se pasó a `fetchDePubSub`) una `Response` 500 con cuerpo `{"error":{"message":"<línea de m01> sofia.paz@empresa.test"}}`. El primer `:pull` entrega los 3 avisos, se sincroniza y se confirma. El segundo `:pull` recibe el 500 (no llega al suscriptor, no cuenta para `n`): el ciclo informa y espera 10 s. El tercer `:pull` es la llamada 2 de `SuscriptorFalso.pull`, donde `antesDePull(2)` aborta. Se juntan todas las líneas de `salida` y `error`. Listas: `cadenasSensibles(correos, resultado)` más las líneas del ilegible, el snippet, las tres direcciones, `ack-de-prueba-`, `id-mensaje-de-prueba`, `proyecto-de-prueba`, `topic-de-prueba`, `suscripcion-de-prueba`, los valores de prueba de Gmail y de Pub/Sub y las primeras 40 letras del cuerpo del PEM de la clave (ninguno debe aparecer). Líneas esperadas: ver CA-P20. Código 0.
-- **CA-P21:** (a) en `test/gmail-avisos.test.ts`, `pubsub-http.test.ts`, `recibir-avisos.test.ts`, `suscriptor-falso.ts` y `cuenta-de-servicio.ts` toda dirección que matchea `/[\w.+-]+@[\w-]+(\.[\w-]+)+/g` termina (en minúsculas) en `@empresa.test`; (b) ningún `.ts` de `src/` ni de `test/` contiene `PRIVATE KEY-----` (el test arma la cadena como `['PRIVATE', 'KEY-----'].join(' ')` para no encontrarse a sí mismo); (c) esos cinco archivos no importan `node:http`, `node:https`, `node:net` y no llaman a `fetch(` global (regex `(^|[^\w.])fetch\(`); (d) `recibir-avisos.test.ts` contiene `demo(` y `buzon-falso.ts`.
+- **CA-P20:** (se arma como CA-G28) `recibir([ '--intervalo', '10' ], …)` con `env = { INTAKE_BASE, GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_PUBSUB_PROYECTO, GMAIL_PUBSUB_TOPIC, GMAIL_PUBSUB_SUSCRIPCION }`. `crearCliente = (cred, señal) => crearClienteGmail(cred, { fetch: fetchDeBuzon(buzon, { snippet }), esperar: async () => {}, señal })`; `crearSuscriptor = (config, cred, señal) => crearSuscriptor(config, cred, { fetch: fetchDePubSub(sus, { fallas: […] }), ahora: reloj.ahora, señal })`. Guion: la sincronización inicial no tiene mails; `antesDePull(1)` agrega los 12 de `demo()` más uno ilegible, publica un aviso propio, uno de `sofia.paz@empresa.test` y uno `{ crudo: '!!!' }`, y agrega a `fallas.pull` (el objeto que se pasó a `fetchDePubSub`) una `Response` 500 con cuerpo `{"error":{"message":"<línea de m01> sofia.paz@empresa.test"}}`. El primer `:pull` entrega los 3 avisos, se sincroniza y se confirma. El segundo `:pull` recibe el 500 (no llega al suscriptor, no cuenta para `n`): el ciclo informa y espera 10 s. El tercer `:pull` es la llamada 2 de `SuscriptorFalso.pull`, donde `antesDePull(2)` aborta. Se juntan todas las líneas de `salida` y `error`. Listas: `cadenasSensibles(correos, resultado)` más las líneas del ilegible, el snippet, las dos direcciones, `ack-de-prueba-`, `id-mensaje-de-prueba`, `proyecto-de-prueba`, `topic-de-prueba`, `suscripcion-de-prueba`, los valores de prueba de Gmail y de Pub/Sub (ninguno debe aparecer). Líneas esperadas: ver CA-P20. Código 0.
+- **CA-P21:** (a) en `test/gmail-avisos.test.ts`, `pubsub-http.test.ts`, `recibir-avisos.test.ts` y `suscriptor-falso.ts` toda dirección que matchea `/[\w.+-]+@[\w-]+(\.[\w-]+)+/g` termina (en minúsculas) en `@empresa.test`; (b) ningún `.ts` de `src/` ni de `test/` contiene `PRIVATE KEY-----` (el test arma la cadena como `['PRIVATE', 'KEY-----'].join(' ')` para no encontrarse a sí mismo); (c) esos cuatro archivos no importan `node:http`, `node:https`, `node:net` y no llaman a `fetch(` global (regex `(^|[^\w.])fetch\(`); (d) `recibir-avisos.test.ts` contiene `demo(` y `buzon-falso.ts`.
 - **CA-P22:** igual que `CA-G33` sin editarlo: `Object.keys(dependencies)` es `['postal-mime']`; `scripts` tiene `recibir` y `autorizar-gmail` con los valores de #14; ningún `src/**/*.ts` matchea `/['"](googleapis|google-auth-library|@google-cloud\/[^'"]*)(\/[^'"]*)?['"]/`.
-- **CA-P23:** el README contiene `Avisos por Pub/Sub`, `GMAIL_PUBSUB_PROYECTO`, `GMAIL_PUBSUB_TOPIC`, `GMAIL_PUBSUB_SUSCRIPCION`, `GMAIL_PUBSUB_CREDENCIALES`, `gmail-api-push@system.gserviceaccount.com`, `roles/pubsub.publisher`, `roles/pubsub.subscriber`, `gcloud pubsub topics create`, `gcloud pubsub subscriptions create`, `--ack-deadline=60`, `--expiration-period=never`, `pubsub.googleapis.com`, `users.watch`, `sin endpoint público`, `respaldo`, `chmod 600`, `delegación de dominio`, `watch: vigente hasta`, `avisos:` y `Pub/Sub:`. La línea de `[#15]` en «Pendiente» dice `hecho`. «Estado persistente» ya no contiene `Pub/Sub (#15)`. No contiene `GOCSPX-`, `ya29.`, `googleusercontent` ni `PRIVATE KEY`. Los tests existentes `CA-S19` y `CA-G32` siguen pasando (no borrar `INTAKE_BASE`, `infraestructura aprobada`, `0600`, `delegación de dominio`, `Desktop app`, etc.).
+- **CA-P23:** el README contiene `Avisos por Pub/Sub`, `GMAIL_PUBSUB_PROYECTO`, `GMAIL_PUBSUB_TOPIC`, `GMAIL_PUBSUB_SUSCRIPCION`, `gmail-api-push@system.gserviceaccount.com`, `roles/pubsub.publisher`, `roles/pubsub.subscriber`, `add-iam-policy-binding`, `--con-avisos`, `https://www.googleapis.com/auth/pubsub`, `scope_faltante`, `sin_refresh_token`, `gcloud pubsub topics create`, `gcloud pubsub subscriptions create`, `--ack-deadline=60`, `--expiration-period=never`, `pubsub.googleapis.com`, `users.watch`, `sin endpoint público`, `respaldo`, `chmod 600`, `delegación de dominio`, `watch: vigente hasta`, `avisos:` y `Pub/Sub:`. La línea de `[#15]` en «Pendiente» dice `hecho`. «Estado persistente» ya no contiene `Pub/Sub (#15)`. No contiene `GOCSPX-`, `ya29.`, `googleusercontent`, `PRIVATE KEY`, `GMAIL_PUBSUB_CREDENCIALES` ni `gcloud iam service-accounts`. Los tests existentes `CA-S19` y `CA-G32` siguen pasando (no borrar `INTAKE_BASE`, `infraestructura aprobada`, `0600`, `delegación de dominio`, `Desktop app`, etc.).
 
-Verificación global: `cd intake && npm run typecheck && npm test` (260 + los nuevos) y `cd intake && npm start` igual que antes. Además:
-- `git diff --exit-code -- intake/src/cli.ts intake/src/intake.ts intake/src/reporte.ts intake/src/resumen.ts intake/src/tipos.ts intake/src/store.ts intake/src/rutas.ts intake/src/errores.ts intake/src/lectores intake/src/fuentes/gmail.ts intake/src/fuentes/oauth.ts intake/src/autorizar-gmail.ts intake/package.json intake/fixtures intake/test/ayudas.ts .github docs .gitignore`;
-- `git diff -- intake/test/credenciales.test.ts intake/test/gmail-http.test.ts intake/test/privacidad.test.ts intake/test/docs.test.ts intake/test/buzon-falso.ts | grep '^-[^-]'` vacío (solo agregados);
+Verificación global (delta): `cd intake && npm run typecheck && npm test` (303 − 1 + 4 = **306** tests) y `cd intake && npm start` igual que antes. Además:
+- `git diff --exit-code main -- intake/src/cli.ts intake/src/intake.ts intake/src/reporte.ts intake/src/resumen.ts intake/src/tipos.ts intake/src/store.ts intake/src/rutas.ts intake/src/errores.ts intake/src/lectores intake/src/fuentes/gmail.ts intake/src/fuentes/credenciales.ts intake/package.json intake/fixtures intake/test/ayudas.ts intake/test/credenciales.test.ts .github docs .gitignore` (`credenciales.ts` y `credenciales.test.ts` vuelven a ser idénticos a `main`);
+- `git diff main -- intake/test/credenciales.test.ts intake/test/gmail-http.test.ts intake/test/oauth.test.ts intake/test/autorizar-gmail.test.ts intake/test/privacidad.test.ts intake/test/docs.test.ts intake/test/buzon-falso.ts | grep '^-[^-]'` vacío (respecto de `main` solo hay agregados);
+- `git diff main -- intake/src/fuentes/oauth.ts intake/src/autorizar-gmail.ts` muestra solo el delta de §2.7 y §4.4;
 - `git status --porcelain` solo muestra los archivos de §8, y `git status --porcelain --ignored | grep -E '\.(sqlite|db)|gmail.*\.json|pubsub.*\.json'` sale vacío;
-- `grep -rn "console\." intake/src/fuentes` sin resultados; `grep -rln "console\." intake/src` da solo `cli.ts`, `recibir.ts` y `autorizar-gmail.ts`.
+- `grep -rn "console\." intake/src/fuentes` sin resultados; `grep -rln "console\." intake/src` da solo `cli.ts`, `recibir.ts` y `autorizar-gmail.ts`;
+- `grep -rnE "CuentaDeServicio|createSign|private_key|cuenta-de-servicio|cuentaDePrueba|escribirCuentaDeServicio|GMAIL_PUBSUB_CREDENCIALES" intake/src intake/test` solo puede dar las líneas del test de CA-P13 (variable retirada) y del de CA-P23 (README sin ella).

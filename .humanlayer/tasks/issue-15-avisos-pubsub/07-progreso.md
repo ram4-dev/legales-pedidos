@@ -9,3 +9,4 @@
 - Etapa 4 (re-review Opus del arreglo): 0 bloqueantes, 2 menores arreglados. Etapa 5: tester todo pasa (typecheck, 303/303, smoke de recibir sin credenciales/config incompleta, archivos prohibidos sin cambios). Etapa 7: PR.
 - Etapa 7: main sin cambios; PR #18 abierta, issue en agent:review. Merge lo hace el dueño.
 - Cambio pedido por el dueño tras abrir la PR #18: Pub/Sub se lee con OAuth (el refresh token de legales@ ya autorizado, scopes gmail.readonly + pubsub), no con cuenta de servicio. Se rehacen specs (03–06), implementación, review y tests.
+- Etapa 2 (rehecha): specs 03–06 actualizadas para OAuth. Delta: D1 (--con-avisos), D2→D3 (pubsub por refresh token, quitar cuenta de servicio), D4 README, D5 verificación. Esperado 306 tests.
