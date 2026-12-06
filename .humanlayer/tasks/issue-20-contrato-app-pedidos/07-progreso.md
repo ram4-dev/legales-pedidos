@@ -7,3 +7,5 @@
 - Próximo: implementación según 06.
 - Etapa 3 (implementación): A1–A6 (un dueño) y B1 (en paralelo) implementadas y commiteadas. app 84/84, intake 313/313.
 - Próximo: etapa 4, review Opus del diff completo contra main.
+- Etapa 4: review Opus: 0 bloqueantes, 4 menores (fila `null`, validación de pedidoId/candidato/en/solicitante en hechos, CA-C21 incompleto, simplificación de gestor.ts) arreglados. intake 314/314, app 84/84.
+- Próximo: etapa 5, tester con todo `verificar`; luego re-review del delta.
