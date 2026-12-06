@@ -12,4 +12,5 @@
 - Etapa 7: main sin cambios; PR #28 abierta, issue en agent:review. Merge lo hace el dueño.
 - Cambio pedido por el dueño después de la PR: Triage y Gestor como mocks sin estado (03 Q1, spec `08-mocks.md`).
 - 08 implementado: contrato igual a main, mocks sin estado, review Opus sin bloqueantes (3 menores arreglados). app 102/102, intake 315/315, npm start ok.
-- Próximo: push y actualizar la descripción de la PR #28.
+- Merge de main (#22, #23): conflictos solo en READMEs. intake 315, app 172, api-permisos 39, npm start ok.
+- Próximo: actualizar la descripción de la PR #28.
