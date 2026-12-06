@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+
+const aqui = (ruta: string): URL => new URL(`../${ruta}`, import.meta.url);
+const app = (ruta: string): URL => new URL(`../../app/${ruta}`, import.meta.url);
+const leerJson = (url: URL): Record<string, unknown> => JSON.parse(readFileSync(url, 'utf8')) as Record<string, unknown>;
+
+test('CA-P1: package.json es ESM, pide node >=26, no tiene dependencies, sus devDependencies son las de app y tiene start, test y typecheck', () => {
+  const p = leerJson(aqui('package.json'));
+  const a = leerJson(app('package.json'));
+  assert.equal(p['type'], 'module');
+  assert.deepEqual(p['engines'], { node: '>=26' });
+  assert.equal('dependencies' in p, false);
+  assert.deepEqual(p['devDependencies'], a['devDependencies']);
+  const scripts = p['scripts'] as Record<string, string>;
+  for (const s of ['start', 'test', 'typecheck']) assert.equal(typeof scripts[s], 'string', s);
+});
+
+test('CA-P1: existen package-lock.json y .gitignore con node_modules/, y tsconfig.json es igual al de app', () => {
+  assert.ok(existsSync(aqui('package-lock.json')));
+  assert.ok(readFileSync(aqui('.gitignore'), 'utf8').split('\n').includes('node_modules/'));
+  assert.equal(readFileSync(aqui('tsconfig.json'), 'utf8'), readFileSync(app('tsconfig.json'), 'utf8'));
+});
+
+const SRC = new URL('../src/', import.meta.url);
+const fuentes = (): { nombre: string; texto: string }[] =>
+  readdirSync(SRC).filter((n) => n.endsWith('.ts')).map((nombre) => ({ nombre, texto: readFileSync(new URL(nombre, SRC), 'utf8') }));
+
+test('CA-P9: src no usa RepositorioDocumentos', () => {
+  for (const { nombre, texto } of fuentes()) assert.ok(!/RepositorioDocumentos/.test(texto), nombre);
+});
+
+test('CA-P20: el único .listen( de src está en http.ts y usa 127.0.0.1', () => {
+  const con = fuentes().filter(({ texto }) => texto.includes('.listen('));
+  assert.deepEqual(con.map((f) => f.nombre), ['http.ts']);
+  assert.match(con[0]?.texto ?? '', /\.listen\([^)]*'127\.0\.0\.1'/);
+});
+
+test('CA-P21: src solo importa node:*, ./*.ts y el index del contrato', () => {
+  const fuentesSrc = fuentes();
+  assert.ok(fuentesSrc.length >= 5);
+  for (const { nombre, texto } of fuentesSrc) {
+    const especificadores = [...texto.matchAll(/from\s+'([^']+)'/g), ...texto.matchAll(/import\(\s*'([^']+)'/g)].map((m) => m[1] ?? '');
+    for (const e of especificadores) {
+      assert.ok(/^node:[a-z/]+$/.test(e) || /^\.\/[a-z-]+\.ts$/.test(e) || e === '../../app/src/contrato/index.ts', `${nombre}: ${e}`);
+    }
+  }
+});
+
+test('CA-P21: src no contiene any, TODO, enum ni namespace', () => {
+  for (const { nombre, texto } of fuentes()) {
+    for (const re of [/\bany\b/, /TODO/, /\benum\b/, /\bnamespace\b/]) assert.ok(!re.test(texto), `${nombre}: ${String(re)}`);
+  }
+});
