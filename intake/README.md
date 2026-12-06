@@ -108,6 +108,7 @@ store.cerrar();
 - `abrirStore(ruta)` rechaza con `RutaBaseInvalida` las rutas dentro del repo (enlaces simbólicos incluidos), los enlaces simbólicos colgantes y las carpetas que no existen. Un archivo que no es una base del Intake v2 (incluida una base v1, de antes de los índices) da `BaseIncompatible` y no se modifica.
 - `procesarNuevos({ mensajes, errores?, cursores? })` devuelve una entrada por mensaje, en orden de procesamiento, y después una por error de lectura: `{ clase: 'procesado', idOrigen, pedidoId }`, `{ clase: 'ya_procesado', idOrigen }` o `{ clase: 'error', archivo, motivo }`.
 - `leerResultado()` devuelve el mismo `ResultadoIntake` que `procesarBandeja`; `leerErroresLectura()` devuelve los errores guardados y `leerCursor(fuente)` el cursor o `null`. Un cursor se escribe con `procesarNuevos({ mensajes: [], cursores })`.
+- `leerDesde(cursor)` expone los eventos del Intake como hechos del contrato (`FuenteHechos<HechoIntake>`, en `app/src/contrato/`). Con `null` lee desde el principio; devuelve `{ clase: 'ok', hechos, cursor }`, y el `cursor` se guarda para la próxima vez (sin novedades vuelve el mismo). Un cursor mal formado, de otro origen o posterior al último evento da `{ clase: 'cursor_invalido' }`. Los hechos no llevan asunto, cuerpo, valores de campos, adjuntos ni `idOrigen`, y leer no escribe en la base.
 
 **Idempotencia.** Un mensaje cuyo `idOrigen` ya está guardado, o que ya apareció antes en la misma tanda, da `ya_procesado` y no cambia nada.
 

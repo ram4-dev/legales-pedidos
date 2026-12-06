@@ -3,7 +3,10 @@ import { closeSync, lstatSync, openSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { ErrorLectura, MensajeEntrante, MotivoErrorLectura, ResultadoIntake } from './tipos.ts';
 import { avanzar } from './intake.ts';
-import { BaseIncompatible, ESQUEMA, leerResultado, RepoSqlite, texto, VERSION } from './base.ts';
+import type { Cursor, FuenteHechos, HechoIntake, LecturaHechos } from '../../app/src/contrato/hechos.ts';
+import { numeroDeCursor } from '../../app/src/contrato/hechos.ts';
+import { aHecho } from './hechos.ts';
+import { BaseIncompatible, ESQUEMA, eventosDesde, leerResultado, RepoSqlite, texto, ultimoOrdenEventos, VERSION } from './base.ts';
 import { dentroDelRepo } from './rutas.ts';
 
 export { BaseIncompatible };
@@ -102,7 +105,7 @@ function abrirBase(abs: string, ruta: string): DatabaseSync {
   }
 }
 
-class Store {
+class Store implements FuenteHechos<HechoIntake> {
   #db: DatabaseSync;
   #ruta: string;
 
@@ -164,6 +167,14 @@ class Store {
       ...pasos,
       ...errores.map((x): ResultadoEntrada => ({ clase: 'error', archivo: x.archivo, motivo: x.motivo })),
     ];
+  }
+
+  // Solo lee. Como es async, un BaseIncompatible sale como promesa rechazada.
+  async leerDesde(desde: Cursor | null): Promise<LecturaHechos<HechoIntake>> {
+    const n = desde === null ? 0 : numeroDeCursor('intake', desde);
+    if (n === undefined || n > ultimoOrdenEventos(this.#db)) return { clase: 'cursor_invalido' };
+    const hechos = eventosDesde(this.#db, n, this.#ruta).map(({ orden, evento }) => aHecho(orden, evento, this.#ruta));
+    return { clase: 'ok', hechos, cursor: hechos.at(-1)?.id ?? desde };
   }
 
   cerrar(): void {
