@@ -330,6 +330,15 @@ test('CA-P13: con variables GMAIL_PUBSUB_* incompletas o inválidas sale con 1 a
     assert.deepEqual([invalido.aperturas, invalido.clientes], [0, 0]);
     assert.equal(existsSync(p.base), false);
 
+    // Orden: primero las credenciales de Gmail; las GMAIL_PUBSUB_* incompletas ni se mencionan.
+    const sinCredenciales = await p.correr([], { env: { INTAKE_BASE: p.base, GMAIL_PUBSUB_TOPIC: 'topic-de-prueba' } });
+    assert.equal(sinCredenciales.codigo, 1);
+    assert.equal(sinCredenciales.error.length, 1);
+    assert.match(sinCredenciales.error[0] ?? '', /^Faltan credenciales de Gmail \(GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN\)/);
+    assert.doesNotMatch(sinCredenciales.error[0] ?? '', /GMAIL_PUBSUB/);
+    assert.deepEqual([sinCredenciales.aperturas, sinCredenciales.clientes], [0, 0]);
+    assert.equal(existsSync(p.base), false);
+
     const sinBase = await p.correr([], { env: { ...ENV_GMAIL, GMAIL_PUBSUB_TOPIC: 'topic-de-prueba' } });
     assert.equal(sinBase.codigo, 1);
     assert.match(sinBase.error[0] ?? '', /INTAKE_BASE/);

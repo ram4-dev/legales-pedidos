@@ -151,6 +151,8 @@ export async function correrContinuo(c: Continuo): Promise<void> {
       } else if (transitorio(e)) {
         c.error(`${texto(e)}; se reintenta en ${PAUSA_FALLA_MS / 1000} s`);
         await pausar(PAUSA_FALLA_MS);
+        if (c.señal.aborted) return;
+        if (c.ahora() >= proximoRespaldo) await sync();                    // con Pub/Sub caído el respaldo corre igual; sin avisos, nada que confirmar
         continue;
       } else {
         throw e;

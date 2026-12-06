@@ -11,3 +11,4 @@
 - Cambio pedido por el dueño tras abrir la PR #18: Pub/Sub se lee con OAuth (el refresh token de legales@ ya autorizado, scopes gmail.readonly + pubsub), no con cuenta de servicio. Se rehacen specs (03–06), implementación, review y tests.
 - Etapa 2 (rehecha): specs 03–06 actualizadas para OAuth. Delta: D1 (--con-avisos), D2→D3 (pubsub por refresh token, quitar cuenta de servicio), D4 README, D5 verificación. Esperado 306 tests.
 - Etapa 3 (delta OAuth): D1–D4 implementadas y commiteadas. 306/306.
+- Etapa 4 (review Opus del delta OAuth): 1 bloqueante (respaldo no corría con Pub/Sub caído; arreglado + test), 2 menores (orden CA-P13 arreglado; 3 líneas modificadas en tests existentes aceptadas: las pide la spec). 307/307.

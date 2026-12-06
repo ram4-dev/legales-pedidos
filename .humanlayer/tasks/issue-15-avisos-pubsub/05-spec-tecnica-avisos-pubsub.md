@@ -281,7 +281,7 @@ for (;;) {
   } catch (e) {
     if (c.señal.aborted) return;
     if (tiempoAgotado(e)) mensajes = [];                                 // el tope del cliente venció: pull vacío
-    else if (transitorio(e)) { c.error(`${texto(e)}; se reintenta en ${PAUSA_FALLA_MS / 1000} s`); await pausar(PAUSA_FALLA_MS); continue; }
+    else if (transitorio(e)) { c.error(`${texto(e)}; se reintenta en ${PAUSA_FALLA_MS / 1000} s`); await pausar(PAUSA_FALLA_MS); if (c.señal.aborted) return; if (c.ahora() >= proximoRespaldo) await sync(); continue; }   // el respaldo corre aunque Pub/Sub esté caído
     else throw e;
   }
   let propios = 0; let maximo: bigint | null = null; const ignorados = { otra_cuenta: 0, ilegible: 0 };
@@ -570,6 +570,7 @@ Estos métodos no escriben en `llamadas` (así los tests de #14 que comparan esa
 | CA-P10 | unit | `test/gmail-avisos.test.ts` | `CA-P10: topeDePull acota el pull entre 1 s y 30 s y un pull vencido por tiempo cuenta como vacío` |
 | CA-P10 | E2E en proceso | `test/recibir-avisos.test.ts` | `CA-P10: el respaldo corre cada --intervalo (60 por defecto) sin avisos y --intervalo lo cambia` |
 | CA-P11 | unit | `test/gmail-avisos.test.ts` | `CA-P11: un error transitorio de pull o de ack se informa y sigue; uno no transitorio corta` |
+| CA-P11 | unit | `test/gmail-avisos.test.ts` | `CA-P11: con Pub/Sub caído de forma sostenida el respaldo corre en cada intervalo` |
 | CA-P11 | E2E en proceso | `test/recibir-avisos.test.ts` | `CA-P11: un error no transitorio de Pub/Sub sale con 1 con su mensaje cerrado` |
 | CA-P12 | unit | `test/gmail-avisos.test.ts` | `CA-P12: la señal corta el ciclo en el pull, durante la sincronización, en el watch y en las pausas sin confirmar` |
 | CA-P12 | E2E en proceso | `test/recibir-avisos.test.ts` | `CA-P12: una señal en modo continuo cierra la base, imprime CORTE y sale con 0` |
@@ -616,7 +617,7 @@ Detalle de lo que verifica cada test que no es obvio por su nombre (`reloj` = `r
 - **CA-P10 (intervalo):** `intervaloMs = 60_000`, sin avisos: `reloj.alEsperar` aborta tras 130 esperas. La primera sincronización (la inicial) va en `t0`; la siguiente cuando `reloj.ahora() - t0 >= 60_000`; cada `pull` vacío va seguido de una espera de `1000`. Con `sincronizar` que hace `reloj.avanzar(5000)` (la sync «tarda»), el plazo se cuenta desde su fin: la siguiente sync empieza `≥ 60_000` ms después del fin de la anterior, nunca antes.
 - **CA-P10 (tope):** `topeDePull(0) === 1000`, `topeDePull(5000) === 5000`, `topeDePull(60_000) === 30_000`, `topeDePull(-5) === 1000`. Un `sus.fallas.pull` con `new DOMException('tiempo', 'TimeoutError')` (la señal del proceso no abortada) no imprime nada en `error`, no corta y el ciclo espera 1 s y sigue.
 - **CA-P10 (E2E):** `correr(['--intervalo', '10'])` sin avisos: `reloj.esperas` son esperas de `1000` y las sincronizaciones ocurren cada ≥ 10 s de reloj; `correr([])` usa 60 s. Cada sincronización sin novedades no imprime nada.
-- **CA-P11 (unit):** `sus.fallas.pull = [new ErrorPubSub('red', null)]`: `error` = `['Pub/Sub: red; se reintenta en 10 s']`, espera de `10000`, el ciclo sigue. `sus.fallas.ack = [new ErrorPubSub('cuota_o_servidor', 503)]` tras una sync buena: `error` = `['Pub/Sub: cuota_o_servidor (HTTP 503); los avisos se reentregarán']`, sigue. `new ErrorPubSub('permiso', 403)` en `pull` o `ack`: `assert.rejects` con ese error.
+- **CA-P11 (unit):** `sus.fallas.pull = [new ErrorPubSub('red', null)]`: `error` = `['Pub/Sub: red; se reintenta en 10 s']`, espera de `10000`, el ciclo sigue. `sus.fallas.ack = [new ErrorPubSub('cuota_o_servidor', 503)]` tras una sync buena: `error` = `['Pub/Sub: cuota_o_servidor (HTTP 503); los avisos se reentregarán']`, sigue. `new ErrorPubSub('permiso', 403)` en `pull` o `ack`: `assert.rejects` con ese error. Con `antesDePull` lanzando `ErrorPubSub('red', null)` en cada pedido, `intervaloMs = 60_000` y corte a ~600 s de reloj: al menos 10 sincronizaciones (la inicial y una por intervalo) y ningún ack.
 - **CA-P11 (E2E):** `crearSuscriptor` real (`crearSuscriptor` de `pubsub-http.ts` con `fetchDePubSub` y `fallas: { pull: [new Response('', { status: 403 })] }`): código 1 y `error` = `['Pub/Sub: permiso (HTTP 403)']`, sin confirmar.
 - **CA-P12 (unit):** cuatro casos, cada uno con su señal: (1) `antesDePull(1)` aborta y `pull` lanza `señal.reason`: `correrContinuo` resuelve sin error ni `ack`; (2) `sincronizar` aborta y devuelve `false` con un aviso en la mano: resuelve sin `ack` ni pausa; (3) `falloWatch` hace abortar durante `watch()` al arrancar: resuelve sin sincronizar; (4) `reloj.alEsperar` aborta durante una pausa: `esperar` lanza `señal.reason` y `correrContinuo` resuelve.
 - **CA-P12 (E2E):** `ac.abort()` durante `esperar`: código 0, última línea de salida `CORTE`, `aperturas === 1` y `cierres === 1`.

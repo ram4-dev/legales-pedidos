@@ -106,7 +106,7 @@ Dado que mientras corre una sincronización se publican 2 avisos más, cuando es
 - Dado un `pull` que devuelve vacío (la suscripción sin mensajes), entonces espera 1 s antes del siguiente y no imprime nada. Dado un `pull` que no responde en el tope del cliente (el menor entre lo que falta para el respaldo y 30 s, con un mínimo de 1 s), entonces se trata como vacío y el ciclo sigue.
 
 **CA-P11 · Errores de Pub/Sub.**
-- Dado un error **transitorio** al pedir avisos (`Pub/Sub: red`, `cuota_o_servidor`), cuando ocurre, entonces stderr muestra `Pub/Sub: <código>[ (HTTP n)]; se reintenta en 10 s`, espera 10 s y sigue. El respaldo corre igual cuando le toca.
+- Dado un error **transitorio** al pedir avisos (`Pub/Sub: red`, `cuota_o_servidor`), cuando ocurre, entonces stderr muestra `Pub/Sub: <código>[ (HTTP n)]; se reintenta en 10 s`, espera 10 s y sigue. El respaldo corre igual cuando le toca, incluso si Pub/Sub sigue fallando (una sincronización por intervalo, sin confirmar nada).
 - Dado un error **transitorio** al confirmar, entonces stderr muestra `<mensaje>; los avisos se reentregarán` y sigue (la reentrega es inocua).
 - Dado un error **no transitorio** de Pub/Sub (`no_autorizado`, `credencial_invalida`, `scope_faltante`, `permiso`, `no_existe`, `http`) al pedir o al confirmar, entonces `recibir` sale con 1 con ese mensaje (`Pub/Sub: permiso (HTTP 403)`, por ejemplo), sin imprimir el cuerpo de la respuesta.
 
