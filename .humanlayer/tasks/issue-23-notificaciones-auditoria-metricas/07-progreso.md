@@ -8,3 +8,4 @@
 - Etapa 4: review: 1 bloqueante (notificación perdida si el alta del solicitante llega en una tanda posterior) + 2 menores, arreglados con tests. app 152/152, intake 315/315. Próximo: tester + re-review del delta.
 - Etapa 5: tester todo pasa (app 153, intake 315, npm start idéntico a main, e2e de los tres módulos agregado). Re-review del delta: 0 bloqueantes, 1 menor (rama del alta más temprana sin test) arreglado. app 154/154.
 - Próximo: etapa 7, PR (merge lo hace el dueño).
+- Etapa 7: PR #27 abierta, issue en agent:review. Merge lo hace el dueño.
