@@ -21,3 +21,4 @@
 - Cambio pedido por el dueño: sacar todo lo de la conexión (variables GMAIL_PUBSUB_*, leerConfigAvisos, crearAvisos, falla cerrada, cableado en recibir). Queda solo el ciclo (gmail-avisos.ts) con suscriptor/watch falsos, sin tocar recibir.
 - Etapa 2 (sin conexión): specs 03–06 reescritas. Delta: T1–T3 (e2e del ciclo, privacidad, recibir.ts a main, recorte de gmail-avisos.ts), T4 README, T5 verificación. Esperado 291 tests.
 - Etapa 3 (sin conexión): T1–T4 implementadas y commiteadas. 291/291; recibir.ts idéntico a main.
+- Etapa 4 (review Opus del recorte final): 0 bloqueantes, 2 menores de test arreglados. 291/291.
