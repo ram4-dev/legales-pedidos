@@ -42,8 +42,8 @@ docs/
     construir_visor.py            arma un visor HTML editable
 app/             aplicación de pedidos: un paquete, un módulo por carpeta
   src/contrato/      tipos, reglas y datos ficticios que importan todos los módulos (#20)
-  src/triage/        ruta de cada pedido derivado, reglas en una tabla (#21)
-  src/gestor/        estado, colas por ruta, responsable, qué falta y documento vigente (#21)
+  src/triage/        ruta de cada pedido derivado, reglas en una tabla, mock sin estado (#21)
+  src/gestor/        estado, colas, responsable, qué falta y documento vigente, mock sin estado (#21)
   src/notificaciones/, src/auditoria/, src/metricas/   (#23, pendiente)
 intake/          pieza a construir (2)
 api-permisos/    API de permisos obligatoria (3): paquete aparte que importa app/src/contrato (#22)

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ESTADO_DE, FICHAS, HECHOS_EJEMPLO } from '../../src/contrato/index.ts';
+import { ESTADO_DE, FICHAS, HECHOS_EJEMPLO, huellaDe } from '../../src/contrato/index.ts';
 import type { ComandoGestor, Ruta, TipoComando } from '../../src/contrato/index.ts';
 import { crearGestor } from '../../src/gestor/gestor.ts';
 import { crearRepositorioMock } from '../../src/gestor/documentos.ts';
@@ -27,7 +27,8 @@ test('ejecutar refleja el comando: estado, responsable, faltantes, hecho y huell
     if (d.clase !== 'aplicado') return;
     assert.equal(d.pedido.id, 'P-0042');
     assert.equal(d.pedido.estado, estado);
-    assert.equal(d.pedido.aplicados[0]?.requestId, 'r1');
+    assert.deepEqual(d.pedido.aplicados, [{ requestId: 'r1', huella: huellaDe(c) }]);
+    assert.equal(d.pedido.tipo, c.tipo === 'ingresar' ? 'proveedor' : 'nda');
     assert.equal(d.hecho.accion, accion);
     assert.equal(d.hecho.a, estado);
     assert.equal(d.hecho.de, null);
