@@ -9,3 +9,7 @@
 - Próximo: etapa 4, review Opus del diff completo contra main.
 - Etapa 4: review Opus: 0 bloqueantes, 4 menores (fila `null`, validación de pedidoId/candidato/en/solicitante en hechos, CA-C21 incompleto, simplificación de gestor.ts) arreglados. intake 314/314, app 84/84.
 - Próximo: etapa 5, tester con todo `verificar`; luego re-review del delta.
+- Etapa 5: tester todo pasa (npm ci + typecheck + tests en intake 314 y app 84, npm start idéntico a main, probar la PR, chequeos de V).
+- Re-review Opus del arreglo: 1 bloqueante (validación de email más estricta que el escritor frenaba leerDesde) y 1 menor (año extendido) arreglados con test; re-check sin bloqueantes. intake 315/315, app 84/84.
+- Queda afuera (en la PR): el remitente se valida con la regla del escritor (tiene «@»); endurecerlo cambiaría el Intake.
+- Próximo: etapa 7, PR.
