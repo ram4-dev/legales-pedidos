@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { crearClienteGmail, ErrorGmail } from '../src/fuentes/gmail-http.ts';
+import { crearClienteGmail, ErrorGmail, TIEMPO_MAXIMO_MS } from '../src/fuentes/gmail-http.ts';
 import type { CodigoErrorGmail, DependenciasHttp } from '../src/fuentes/gmail-http.ts';
 import { HistorialVencido } from '../src/fuentes/gmail.ts';
 
@@ -180,6 +180,10 @@ test('CA-G18: 429, 5xx, 403 por tasa y errores de red se reintentan con backoff 
   const h = armar([token(), json(500, {}), json(200, { historyId: '1005' })], { intentos: 1 });
   await falla(h.cliente.historyIdActual(), 'cuota_o_servidor');
   assert.deepEqual(h.ms(), []);
+});
+
+test('CA-G18: el tiempo máximo por pedido es de 30 s', () => {
+  assert.equal(TIEMPO_MAXIMO_MS, 30_000);
 });
 
 test('CA-G18: cada pedido lleva su propio tiempo máximo, que vence como error de red sin abortar la señal del proceso', async () => {
