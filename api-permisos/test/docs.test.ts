@@ -10,7 +10,7 @@ const fila = (md: string, clave: string): string => {
   return f;
 };
 
-test('CA-P2: el perfil conserva los bloques de intake y app y suma el de api-permisos', () => {
+test('CA-P2: el perfil suma api-permisos a preparar, verificar y probar la PR sin cambiar los comandos de intake y app', () => {
   const md = leer('../../docs/issue-workflow.md');
   const esperado: [string, string[]][] = [
     ['preparar', ['`cd intake && npm ci && cd ../app && npm ci`', '`cd api-permisos && npm ci`']],
@@ -36,19 +36,23 @@ test('CA-P2: el perfil conserva los bloques de intake y app y suma el de api-per
   }
 });
 
-test('CA-P3: el README de la API documenta comandos, pruebas, auditoría y seguridad', () => {
+test('CA-P3: el README de api-permisos documenta comandos, PUERTO, las pruebas A y B con P-0003 y P-9999, la auditoría y que escucha solo en 127.0.0.1', () => {
   const md = leer('../README.md');
   for (const s of [
-    'npm start', 'PUERTO', '8022', 'P-0003', 'P-9999', '`ana`', '`beto`', 'X-User',
+    '`npm ci`', '`npm run typecheck`', '`npm test`', '`npm start`', 'PUERTO', '8022', 'P-0003', 'P-9999', '`ana`', '`beto`', 'X-User',
     'FuenteHechos<HechoPermisos>', 'leerDesde', 'cursor_invalido', '127.0.0.1',
+    'Se niega por defecto', 'solo en memoria', 'No se sirven contenido ni adjuntos, ni siquiera al responsable',
   ]) {
     assert.ok(md.includes(s), `falta «${s}»`);
+  }
+  for (const [u, p, rol] of [['ana', 'P-0003', 'solicitante'], ['beto', 'P-0003', 'otro_empleado'], ['carla', 'P-0004', 'legales_responsable'], ['julia', 'P-0004', 'legales_otro']]) {
+    assert.ok(md.includes(`| \`${u}\` | \`${p}\` | ${rol} |`), `falta la fila de ${u} en la tabla de claves por rol`);
   }
   assert.ok(!/P-001\b/.test(md), 'no debe quedar P-001');
   assert.ok(!md.includes('## Pendiente'), 'no debe quedar la sección Pendiente');
 });
 
-test('CA-P3: la fila «API de permisos» del README raíz ya no dice pendiente y muestra npm start', () => {
+test('CA-P3: el README raíz marca la API de permisos como hecha con su comando', () => {
   const md = leer('../../README.md');
   const f = fila(md, 'API de permisos');
   assert.ok(f.includes('cd api-permisos && npm start'));
