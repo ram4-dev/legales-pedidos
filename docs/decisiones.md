@@ -64,10 +64,10 @@ Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de L
 | Autorización por pedido en la API | A construir |
 | 404 indistinguible para no autorizados | A construir |
 | Ver estado ≠ ver contenido | A construir |
-| Auditoría de solo agregar | Pendiente |
+| Auditoría de solo agregar | Hecho en la app (en memoria) |
 | Cifrado en el repositorio | Pendiente (lo da el sistema existente) |
 | Links internos que piden sesión | Pendiente |
-| Logs y notificaciones sin contenido | Pendiente |
+| Logs y notificaciones sin contenido | Hecho en la app (en memoria) |
 | Lectura acotada a `legales@` y al canal | Pendiente (con IT) |
 | Control de fuga hacia servicios externos | Pendiente |
 
