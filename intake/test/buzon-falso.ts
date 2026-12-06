@@ -4,16 +4,22 @@ import { fileURLToPath } from 'node:url';
 import { eml } from './ayudas.ts';
 import type { ClienteGmail, MensajeRaw, PaginaHistorial } from '../src/fuentes/gmail.ts';
 import { HistorialVencido } from '../src/fuentes/gmail.ts';
+import type { ClienteWatch } from '../src/fuentes/gmail-avisos.ts';
 import { SCOPE } from '../src/fuentes/oauth.ts';
 
 interface Guardado { id: string; labelIds: string[]; raw: string; borrado: boolean }
 
 // Buzón en memoria con la semántica de Gmail que usa sincronizar (05 §9.1).
-export class BuzonFalso implements ClienteGmail {
+export class BuzonFalso implements ClienteGmail, ClienteWatch {
   porPagina = 100;
   minimoValido = 0;                              // historial(desde) con Number(desde) < minimoValido lanza HistorialVencido
   fallarEn: string | null = null;                // mensajeRaw(fallarEn) lanza this.error()
   error: () => Error = () => new Error('fallo de prueba');
+  cuentaPropia = 'legales@empresa.test';
+  expiracion = Date.UTC(2026, 11, 13, 10, 0, 0);   // 1797156000000 -> 2026-12-13T10:00:00.000Z
+  watches: string[] = [];                        // topic de cada watch()
+  cuentas = 0;                                   // cantidad de llamadas a cuenta()
+  falloWatch: (() => Error) | null = null;       // si está, watch() lanza esto
   llamadas: string[] = [];                       // 'profile' | `history ${desde} ${pagina ?? '-'}` | `list ${cota}` | `get ${id}`
   #historyId = 1000;
   #registros: { hid: number; id: string }[] = [];
@@ -45,6 +51,18 @@ export class BuzonFalso implements ClienteGmail {
   #registrar(id: string): void {
     this.#historyId += 1;
     this.#registros.push({ hid: this.#historyId, id });
+  }
+
+  // cuenta() y watch() no escriben en `llamadas`: los tests de la sincronización comparan esa lista.
+  async cuenta(): Promise<string> {
+    this.cuentas += 1;
+    return this.cuentaPropia;
+  }
+
+  async watch(topic: string): Promise<{ expiracion: number }> {
+    this.watches.push(topic);
+    if (this.falloWatch !== null) throw this.falloWatch();
+    return { expiracion: this.expiracion };
   }
 
   async historyIdActual(): Promise<string> {
@@ -104,11 +122,17 @@ export function fetchDeBuzon(b: BuzonFalso, o: { snippet?: string; fallas?: Resp
       return json({ access_token: 'acceso-de-prueba-no-real', expires_in: 3599, token_type: 'Bearer' });
     }
     const ruta = url.href.startsWith(`${API}/`) ? url.pathname.slice(new URL(API).pathname.length) : null;
+    if (metodo === 'POST' && ruta === '/watch') {
+      b.watches.push((JSON.parse(String(init?.body)) as { topicName: string }).topicName);
+      const historyId = await b.historyIdActual();
+      b.llamadas.pop();   // el watch no es una llamada de sincronización
+      return json({ historyId, expiration: String(b.expiracion) });
+    }
     if (metodo !== 'GET' || ruta === null) throw new Error('URL no prevista');
     const falla = fallas.shift();
     if (falla !== undefined) return falla;
     const p = url.searchParams;
-    if (ruta === '/profile') return json({ emailAddress: 'legales@empresa.test', historyId: await b.historyIdActual() });
+    if (ruta === '/profile') return json({ emailAddress: b.cuentaPropia, historyId: await b.historyIdActual() });
     if (ruta === '/history') {
       let pagina: PaginaHistorial;
       try {

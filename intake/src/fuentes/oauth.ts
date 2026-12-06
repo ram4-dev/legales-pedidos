@@ -3,6 +3,8 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 export const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+export const SCOPE_PUBSUB = 'https://www.googleapis.com/auth/pubsub';
+export const SCOPES_AVISOS: readonly string[] = [SCOPE, SCOPE_PUBSUB];
 export const ESPERA_MS = 300_000;
 export type CodigoAutorizacion =
   | 'tiempo_agotado' | 'state_distinto' | 'consentimiento_rechazado' | 'error_de_google' | 'sin_codigo'
@@ -39,7 +41,9 @@ export async function autorizar(o: {
   mostrarUrl: (url: string) => void;
   fetch?: typeof fetch;
   espera?: number;
+  scopes?: readonly string[];
 }): Promise<string> {
+  const scopesPedidos = o.scopes ?? [SCOPE];
   const pedir = o.fetch ?? globalThis.fetch;
   const verifier = randomBytes(48).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -67,7 +71,7 @@ export async function autorizar(o: {
       });
     });
     o.mostrarUrl(`${AUTORIZAR}?${new URLSearchParams({
-      client_id: o.clientId, redirect_uri: redirect, response_type: 'code', scope: SCOPE,
+      client_id: o.clientId, redirect_uri: redirect, response_type: 'code', scope: scopesPedidos.join(' '),
       code_challenge: challenge, code_challenge_method: 'S256', state, login_hint: o.cuenta,
     })}`);
     const q = await vuelta;
@@ -93,8 +97,9 @@ export async function autorizar(o: {
     const token = await cuerpoJson(canje);
     const refresh = token.refresh_token;
     if (typeof refresh !== 'string' || refresh === '') throw new AutorizacionFallida('sin_refresh_token');
-    const scopes = typeof token.scope === 'string' ? token.scope.split(' ').filter(Boolean) : [];
-    if (scopes.length !== 1 || scopes[0] !== SCOPE) throw new AutorizacionFallida('scope_distinto');
+    const pedidos = new Set(scopesPedidos);
+    const otorgados = new Set(typeof token.scope === 'string' ? token.scope.split(' ').filter(Boolean) : []);
+    if (otorgados.size !== pedidos.size || [...pedidos].some((s) => !otorgados.has(s))) throw new AutorizacionFallida('scope_distinto');
     const acceso = token.access_token;
     if (typeof acceso !== 'string' || acceso === '') throw new AutorizacionFallida('perfil_fallido');
 

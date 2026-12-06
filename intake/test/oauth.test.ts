@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { connect } from 'node:net';
-import { autorizar, AutorizacionFallida, SCOPE } from '../src/fuentes/oauth.ts';
+import { autorizar, AutorizacionFallida, SCOPE, SCOPE_PUBSUB, SCOPES_AVISOS } from '../src/fuentes/oauth.ts';
 import type { CodigoAutorizacion } from '../src/fuentes/oauth.ts';
 import { fetchGoogle, navegador } from './buzon-falso.ts';
 import type { Pagina, RespuestaGoogle as Respuesta } from './buzon-falso.ts';
@@ -144,4 +144,51 @@ test('CA-G3: state distinto, rechazo, error de canje, sin refresh token, scope e
   );
   assert.ok(Date.now() - inicio < 1500);
   assert.equal(google.pedidos.length, 0);
+});
+
+const TOKEN_PRUEBA = { access_token: 'acceso-de-prueba-no-real', refresh_token: 'refresh-de-prueba-no-real', token_type: 'Bearer' };
+
+test('CA-P15: autorizar con los scopes de avisos pide gmail.readonly y pubsub en la URL y acepta exactamente ese conjunto, en cualquier orden', async () => {
+  assert.equal(SCOPE_PUBSUB, 'https://www.googleapis.com/auth/pubsub');
+  assert.deepEqual([...SCOPES_AVISOS], [SCOPE, SCOPE_PUBSUB]);
+  for (const otorgado of [`${SCOPE_PUBSUB} ${SCOPE}`, `${SCOPE} ${SCOPE_PUBSUB}`, `${SCOPE_PUBSUB} ${SCOPE} ${SCOPE_PUBSUB}`]) {
+    const google = fetchGoogle({ canje: { cuerpo: { ...TOKEN_PRUEBA, scope: otorgado } } });
+    let url = '';
+    const refresh = await autorizar({
+      ...CLIENTE, scopes: SCOPES_AVISOS, fetch: google, espera: 2000,
+      mostrarUrl: (u) => { url = u; void navegador(u); },
+    });
+    assert.equal(refresh, 'refresh-de-prueba-no-real', otorgado);
+    assert.equal(new URL(url).searchParams.get('scope'), `${SCOPE} ${SCOPE_PUBSUB}`, otorgado);
+  }
+});
+
+test('CA-P15: con los scopes de avisos, un acceso sin pubsub, con un scope de más, solo gmail o sin scope da scope_distinto; sin scopes sigue exigiendo solo gmail.readonly', async () => {
+  const otro = 'https://www.googleapis.com/auth/gmail.send';
+  const casos: { nombre: string; scopes?: readonly string[]; scope?: string }[] = [
+    { nombre: 'solo gmail', scopes: SCOPES_AVISOS, scope: SCOPE },
+    { nombre: 'solo pubsub', scopes: SCOPES_AVISOS, scope: SCOPE_PUBSUB },
+    { nombre: 'uno de más', scopes: SCOPES_AVISOS, scope: `${SCOPE} ${SCOPE_PUBSUB} ${otro}` },
+    { nombre: 'sin scope', scopes: SCOPES_AVISOS },
+    { nombre: 'por defecto con pubsub de más', scope: `${SCOPE} ${SCOPE_PUBSUB}` },
+  ];
+  for (const c of casos) {
+    const google = fetchGoogle({ canje: { cuerpo: { ...TOKEN_PRUEBA, ...(c.scope === undefined ? {} : { scope: c.scope }) } } });
+    let url = '';
+    await assert.rejects(
+      autorizar({
+        ...CLIENTE, ...(c.scopes === undefined ? {} : { scopes: c.scopes }), fetch: google, espera: 2000,
+        mostrarUrl: (u) => { url = u; void navegador(u); },
+      }),
+      (e: unknown) => {
+        assert.ok(e instanceof AutorizacionFallida, c.nombre);
+        assert.equal(e.codigo, 'scope_distinto', c.nombre);
+        assert.equal(e.message, 'Autorización fallida: scope_distinto', c.nombre);
+        return true;
+      },
+      c.nombre,
+    );
+    assert.deepEqual(google.pedidos.map((p) => p.metodo), ['POST'], `${c.nombre}: no se pide el perfil`);
+    assert.equal(new URL(url).searchParams.get('scope'), c.scopes === undefined ? SCOPE : `${SCOPE} ${SCOPE_PUBSUB}`, c.nombre);
+  }
 });
