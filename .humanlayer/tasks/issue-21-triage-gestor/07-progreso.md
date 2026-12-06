@@ -9,4 +9,4 @@
 - Etapa 5: tester todo pasa (npm ci + typecheck + tests: intake 315, app 135; npm start 11 pedidos; probar la PR ok).
 - Re-review Opus del arreglo: 0 bloqueantes; menores (reintento con sin_documento falso, pedido del ensayo devuelto, tests CA-T17/T18, specs) arreglados con test. Re-check final sin bloqueantes. app 138/138, intake 315/315.
 - Queda afuera (en la PR): contenido sin hecho que ya fue reemplazado por otra versión queda en el historial sin hecho (D8).
-- Próximo: etapa 7, PR.
+- Etapa 7: main sin cambios; PR #28 abierta, issue en agent:review. Merge lo hace el dueño.
