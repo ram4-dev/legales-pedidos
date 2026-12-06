@@ -1,0 +1,21 @@
+From: Diego Alvarez <diego.alvarez@empresa.test>
+To: legales@empresa.test
+Date: Mon, 16 Nov 2026 12:50:00 +0000
+Message-ID: <m03@empresa.test>
+Subject: Contrato Gamma
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="frontera"
+
+--frontera
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Revisar el contrato que nos mandó Gamma Software S.A. por licencias para renovar las licencias de la oficina
+--frontera
+Content-Type: application/pdf; name="contrato-gamma.pdf"
+Content-Disposition: attachment; filename="contrato-gamma.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKJSBDb250cmF0byBmaWN0aWNpbyBkZSBHYW1tYSBTb2Z0d2FyZSBTLkEuIChkYXRv
+cyBkZSBwcnVlYmEpCiUlRU9GCg==
+--frontera--
