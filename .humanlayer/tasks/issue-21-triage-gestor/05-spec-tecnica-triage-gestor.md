@@ -265,6 +265,7 @@ export function derivado(pedidoId: string, tipo: TipoConocido): DatosHecho;
 | CA-T18 | `app/test/gestor/gestor.test.ts` | `CA-T18: ejecutar subir_version sin documento coincidente da sin_documento, y a quien no es responsable no_es_responsable` |
 | CA-T18 | `app/test/gestor/gestor.test.ts` | `CA-T18: subirDocumento reintentado después de que otro requestId registró esa versión da repetido, no sin_documento` |
 | CA-T18 | `app/test/gestor/gestor.test.ts` | `CA-T18: el contenido guardado sin hecho se arregla reintentando subirDocumento con el mismo requestId` |
+| CA-T18 | `app/test/gestor/gestor.test.ts` | `CA-T18: el reintento de una versión ya registrada da repetido aunque después se haya subido otra` |
 | CA-T19 | `app/test/gestor/documentos.test.ts` | `CA-T19: el repositorio numera por pedido, calcula sha256 y bytes y fecha con el reloj` |
 | CA-T19 | `app/test/gestor/documentos.test.ts` | `CA-T19: el repositorio es idempotente por pedido y requestId y rechaza contenido vacío` |
 | CA-T19 | `app/test/gestor/documentos.test.ts` | `CA-T19: el repositorio copia los bytes al guardar y al devolver` |
