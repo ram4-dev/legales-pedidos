@@ -40,8 +40,7 @@ export type ErrorGestor =
   | { readonly error: 'ya_tomado'; readonly responsable: UsuarioId }
   | { readonly error: 'no_es_responsable' }
   | { readonly error: 'faltan_datos'; readonly falta: readonly Faltante[] }
-  | { readonly error: 'request_id_reusado' }
-  | { readonly error: 'sin_documento' };   // lo devuelve el Gestor (#21) cuando un subir_version no tiene documento
+  | { readonly error: 'request_id_reusado' };
 export type Decision =
   | { readonly clase: 'aplicado'; readonly pedido: PedidoGestor; readonly hecho: DatosHechoGestor }
   | { readonly clase: 'sin_cambio'; readonly motivo: 'repetido' | 'ya_estaba'; readonly pedido: PedidoGestor }
