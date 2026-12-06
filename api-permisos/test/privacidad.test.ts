@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { consultarEstado } from '../src/consulta.ts';
+import { TRAMPAS, depsFicticias, lecturaTrampa } from './ayudas.ts';
+
+const CONSULTAS = [['ana', 'P-0003'], ['beto', 'P-0003'], ['carla', 'P-0004'], ['julia', 'P-0004']] as const;
+const SALIDAS_PROHIBIDAS = [TRAMPAS.contenido, TRAMPAS.adjunto, TRAMPAS.cuerpo, '@'];
+
+test('CA-P9: una ficha con contenido, adjuntos y cuerpo trampa no los deja salir en la respuesta de ningún rol, ni solicitantes ni correos', async () => {
+  const { deps } = depsFicticias({ lectura: lecturaTrampa() });
+  for (const [u, id] of CONSULTAS) {
+    const r = await consultarEstado(id, u, deps);
+    const texto = JSON.stringify(r.clase === 'ok' ? r.cuerpo : {});
+    for (const prohibido of SALIDAS_PROHIBIDAS) assert.ok(!texto.includes(prohibido), `${u}: ${prohibido}`);
+    for (const clave of ['contenido', 'adjuntos', 'cuerpo', 'solicitantes']) assert.ok(!texto.includes(`"${clave}"`), `${u}: ${clave}`);
+  }
+});
+
+test('CA-P17: los hechos tienen exactamente id, origen, en, pedidoId, usuario y accion, sin cadenas trampa, correos ni el X-User desconocido', async () => {
+  const { deps, registro } = depsFicticias({ lectura: lecturaTrampa() });
+  for (const [u, id] of CONSULTAS) await consultarEstado(id, u, deps);
+  await consultarEstado('P-0003', TRAMPAS.usuario, deps);
+  await consultarEstado('P-0003', undefined, deps);
+  const l = await registro.leerDesde(null);
+  assert.ok(l.clase === 'ok');
+  assert.equal(l.hechos.length, 6);
+  for (const h of l.hechos) assert.deepEqual(Object.keys(h).sort(), ['accion', 'en', 'id', 'origen', 'pedidoId', 'usuario']);
+  const texto = JSON.stringify(l.hechos);
+  for (const prohibido of [...Object.values(TRAMPAS), '@']) assert.ok(!texto.includes(prohibido), prohibido);
+});
