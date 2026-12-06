@@ -33,7 +33,7 @@ test('CA-G27: cada correo de la demo servido como raw da el mismo MensajeEntrant
 
 test('CA-G27: los 12 correos en orden alfabético o inverso y en páginas de 1, 5 o 100 dan el mismo resultado que procesarBandeja y releer da 0 entradas', async () => {
   const referencia = procesarBandeja(await correosDeDisco());
-  assert.equal(referencia.pedidos.length, 10);
+  assert.equal(referencia.pedidos.length, 9);
   for (const orden of ['alfabetico', 'inverso'] as const) {
     for (const porPagina of [1, 5, 100]) {
       const caso = `${orden}, páginas de ${porPagina}`;
@@ -50,7 +50,7 @@ test('CA-G27: los 12 correos en orden alfabético o inverso y en páginas de 1, 
         assert.equal(inf.entradas.length, 12, caso);
         assert.ok(inf.entradas.every((e) => e.clase === 'procesado'), caso);
         const resultado = store.leerResultado();
-        assert.equal(resultado.pedidos.length, 10, caso);
+        assert.equal(resultado.pedidos.length, 9, caso);
         assert.equal(JSON.stringify(resultado), JSON.stringify(referencia), caso);
         const cursor = store.leerCursor(FUENTE);
         assert.equal(cursor, '1012', caso);

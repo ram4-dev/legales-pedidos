@@ -30,7 +30,7 @@ Node 26 o superior (ejecuta TypeScript directamente, sin compilar). Todo se corr
 
 Para otra bandeja: `node src/cli.ts <carpeta> [--salida <archivo>]`.
 
-El CLI de demo lee archivos locales, no usa la red y no guarda nada: el estado de la corrida vive en memoria.
+El CLI de demo lee archivos locales, no usa la red y no guarda nada: procesa con el mismo motor que la base del Intake, sobre una base SQLite en memoria que se descarta al terminar.
 
 ### Códigos de salida y errores
 
@@ -53,29 +53,29 @@ La bandeja simula el buzón y el canal con archivos. Los formatos exactos están
   esperado.json       # opcional: resultado esperado, para evaluar
 ```
 
-`fixtures/bandeja-demo` es la bandeja de demo: 12 correos y 8 chats ficticios (dominio `empresa.test`, empresas inventadas), con duplicados, respuestas en hilo, pedidos incompletos y un chat de un autor desconocido (`c08`). Su `esperado.json` describe los 12 pedidos que deberían salir. Los pedidos del esperado se identifican por su mensaje de origen, no por su ID.
+`fixtures/bandeja-demo` es la bandeja de demo: 12 correos y 8 chats ficticios (dominio `empresa.test`, empresas inventadas), con duplicados, respuestas en hilo, pedidos incompletos y un chat de un autor desconocido (`c08`). Su `esperado.json` describe los 11 pedidos que deberían salir (`m11`, el mismo pedido de `m02` diez días después, se fusiona con P-0002). Los pedidos del esperado se identifican por su mensaje de origen, no por su ID.
 
 ## Qué muestra el resumen
 
 El resumen es solo texto con cantidades, IDs, tipos, estados, motivos, nombres de campos y de archivos de la bandeja, y métricas. No imprime cuerpos, asuntos, valores de campos, adjuntos ni emails, salvo los solicitantes que aparezcan dentro de las diferencias de la evaluación. Con la demo (`npm start`):
 
 ```
-19 mensajes, 12 pedidos
+19 mensajes, 11 pedidos
 Errores de lectura: 1
   chat/c08.json: autor_desconocido
-Pedidos por estado: recibido 10, incompleto 2
-Pedidos por tipo: nda 5, proveedor 4, revision_documento 2, desconocido 1
-Fusiones: hilo 3, id_en_asunto 1, duplicado 3
+Pedidos por estado: recibido 9, incompleto 2
+Pedidos por tipo: nda 5, proveedor 3, revision_documento 2, desconocido 1
+Fusiones: hilo 3, id_en_asunto 1, duplicado 4
 Posibles duplicados: 1
   P-0007 con P-0001
-Avisos: 6 (P-0004, P-0005, P-0006, P-0009, P-0010, P-0012)
-Derivaciones a Triage: 10
-Incompletos al final: P-0009 [plazo], P-0012 [tipo]
+Avisos: 6 (P-0004, P-0005, P-0006, P-0009, P-0010, P-0011)
+Derivaciones a Triage: 9
+Incompletos al final: P-0009 [plazo], P-0011 [tipo]
 Evaluación
-  Duplicados: vp 3, fp 0, fn 0, precisión 1.00, recall 1.00
+  Duplicados: vp 4, fp 0, fn 0, precisión 1.00, recall 1.00
   Posibles duplicados: esperados 1, marcados 1, coinciden 1
   Faltantes al ingresar: vp 8, fp 0, fn 0, precisión 1.00, recall 1.00
-  Pedidos: esperados 12, obtenidos 12, diferencias 0
+  Pedidos: esperados 11, obtenidos 11, diferencias 0
   Errores de lectura: esperados 1, obtenidos 1, coinciden 1
 ```
 
@@ -105,13 +105,15 @@ store.cerrar();
 ```
 
 - `resolverRutaBase(arg)` devuelve `arg` o, si no hay, el valor de `INTAKE_BASE`. **No hay ruta por defecto**: sin ruta, con `''` o con `:memory:` lanza `RutaBaseInvalida`.
-- `abrirStore(ruta)` rechaza con `RutaBaseInvalida` las rutas dentro del repo (enlaces simbólicos incluidos), los enlaces simbólicos colgantes y las carpetas que no existen. Un archivo que no es una base del Intake v1 da `BaseIncompatible` y no se modifica.
+- `abrirStore(ruta)` rechaza con `RutaBaseInvalida` las rutas dentro del repo (enlaces simbólicos incluidos), los enlaces simbólicos colgantes y las carpetas que no existen. Un archivo que no es una base del Intake v2 (incluida una base v1, de antes de los índices) da `BaseIncompatible` y no se modifica.
 - `procesarNuevos({ mensajes, errores?, cursores? })` devuelve una entrada por mensaje, en orden de procesamiento, y después una por error de lectura: `{ clase: 'procesado', idOrigen, pedidoId }`, `{ clase: 'ya_procesado', idOrigen }` o `{ clase: 'error', archivo, motivo }`.
 - `leerResultado()` devuelve el mismo `ResultadoIntake` que `procesarBandeja`; `leerErroresLectura()` devuelve los errores guardados y `leerCursor(fuente)` el cursor o `null`. Un cursor se escribe con `procesarNuevos({ mensajes: [], cursores })`.
 
 **Idempotencia.** Un mensaje cuyo `idOrigen` ya está guardado, o que ya apareció antes en la misma tanda, da `ya_procesado` y no cambia nada.
 
 **Orden y mensajes fuera de orden.** Cada tanda se ordena por `(recibidoEn, idOrigen)` y se procesa después de todo lo guardado; lo guardado no se reprocesa ni se reordena. Un mensaje con fecha anterior al último procesado se asocia igual con los pedidos existentes (por hilo, por ID en el asunto o texto, o por duplicado), y sus eventos llevan su propio `recibidoEn`. **Límite:** la asociación no va hacia atrás. Un mensaje que cita un pedido que todavía no existe, o el original de un hilo que llega después de su respuesta, no se reasocia cuando aparece lo que faltaba.
+
+**Cómo procesa sin cargar la base.** Cada mensaje se resuelve con consultas por índice: si su `idOrigen` ya está guardado, a qué pedido pertenece algún mensaje de su hilo, el pedido del ID que cita y qué pedidos comparten alguna palabra o adjunto con él (las palabras de cada mensaje se guardan en `mensaje_palabras` y los sha256 de cada pedido en `pedido_adjuntos`). Solo se leen enteros los pedidos que pueden superar la revisión. `leerResultado()` sí lee todo, porque arma el reporte.
 
 **Atomicidad.** Cada tanda (mensajes, errores y cursores) queda guardada entera o no queda nada.
 
@@ -232,7 +234,7 @@ Estos valores son un punto de partida calibrado con la bandeja de demo; no se mi
 | Revisión de documento | `contraparte`, `proposito`, `documento_adjunto` (al menos un adjunto) |
 | Desconocido | `tipo` (no se puede completar sin saber qué se pide) |
 
-**Detección de duplicados** (`src/similitud.ts`). La confianza de que un mensaje sea un duplicado de un pedido es `min(1, 0,5·texto + 0,3·contraparte + 0,2·adjunto)`: `texto` es la similitud de palabras (Jaccard), `contraparte` vale 1 si las dos contrapartes coinciden y `adjunto` vale 1 si comparten un archivo (mismo SHA-256). Se descarta (0) si los mensajes están a más de 72 h, si los tipos son conocidos y distintos o si las contrapartes son distintas.
+**Detección de duplicados** (`src/similitud.ts`). La confianza de que un mensaje sea un duplicado de un pedido es `min(1, 0,5·texto + 0,3·contraparte + 0,2·adjunto)`: `texto` es la similitud de palabras (Jaccard), `contraparte` vale 1 si las dos contrapartes coinciden y `adjunto` vale 1 si comparten un archivo (mismo SHA-256). Se descarta (0) si los tipos son conocidos y distintos o si las contrapartes son distintas. **La fecha no cuenta:** el mismo pedido se fusiona aunque llegue meses después del original, también si ese pedido ya se derivó a Triage.
 
 | Constante | Valor | Uso |
 |---|---|---|
@@ -241,9 +243,8 @@ Estos valores son un punto de partida calibrado con la bandeja de demo; no se mi
 | `PESO_ADJUNTO` | 0,2 | peso del mismo adjunto |
 | `UMBRAL_FUSION` | 0,5 | desde acá se fusiona con el pedido existente |
 | `UMBRAL_REVISION` | 0,35 | desde acá y por debajo de la fusión: pedido nuevo con posible duplicado |
-| `VENTANA_HORAS` | 72 | los mensajes más separados que esto no se comparan |
 
-Con la demo, los tres duplicados dan confianzas de 0,633, 0,65 y 0,7 (se fusionan) y el posible duplicado de `m07` da 0,436. La demo no hizo falta recalibrar: los valores son los de la spec técnica (§5.6).
+Con la demo, los cuatro duplicados dan confianzas de 0,633, 0,65, 0,7 y 0,717 (`m11`, diez días después de `m02`; se fusionan) y el posible duplicado de `m07` da 0,436. La demo no hizo falta recalibrar: los valores son los de la spec técnica (§5.6).
 
 ## Pendiente
 

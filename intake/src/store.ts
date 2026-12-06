@@ -1,13 +1,14 @@
 import { DatabaseSync } from 'node:sqlite';
 import { closeSync, lstatSync, openSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import type { ErrorLectura, MensajeEntrante, MotivoErrorLectura, Pedido, ResultadoIntake } from './tipos.ts';
-import { avanzar, estadoInicial, formatearId, resultadoDe } from './intake.ts';
+import type { ErrorLectura, MensajeEntrante, MotivoErrorLectura, ResultadoIntake } from './tipos.ts';
+import { avanzar } from './intake.ts';
+import { BaseIncompatible, ESQUEMA, leerResultado, RepoSqlite, texto, VERSION } from './base.ts';
 import { dentroDelRepo } from './rutas.ts';
 
+export { BaseIncompatible };
 export const VARIABLE_BASE = 'INTAKE_BASE';
 export class RutaBaseInvalida extends Error { override name = 'RutaBaseInvalida'; }
-export class BaseIncompatible extends Error { override name = 'BaseIncompatible'; }
 
 export interface Tanda {
   mensajes: readonly MensajeEntrante[];
@@ -18,34 +19,6 @@ export type ResultadoEntrada =
   | { clase: 'procesado'; idOrigen: string; pedidoId: string }
   | { clase: 'ya_procesado'; idOrigen: string }
   | { clase: 'error'; archivo: string; motivo: MotivoErrorLectura };
-
-const VERSION = 1;
-
-// Tabla -> clave de ResultadoIntake. Los nombres de tabla salen de esta constante, nunca de la entrada.
-const LISTAS = [
-  ['fusiones', 'fusiones'],
-  ['posibles_duplicados', 'posiblesDuplicados'],
-  ['derivaciones', 'derivaciones'],
-  ['avisos', 'avisos'],
-  ['eventos', 'eventos'],
-] as const;
-
-const ESQUEMA = `
-  CREATE TABLE mensajes (orden INTEGER PRIMARY KEY, id_origen TEXT NOT NULL UNIQUE, json TEXT NOT NULL);
-  CREATE TABLE pedidos  (orden INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, json TEXT NOT NULL);
-  CREATE TABLE fusiones            (orden INTEGER PRIMARY KEY, json TEXT NOT NULL);
-  CREATE TABLE posibles_duplicados (orden INTEGER PRIMARY KEY, json TEXT NOT NULL);
-  CREATE TABLE derivaciones        (orden INTEGER PRIMARY KEY, json TEXT NOT NULL);
-  CREATE TABLE avisos              (orden INTEGER PRIMARY KEY, json TEXT NOT NULL);
-  CREATE TABLE eventos             (orden INTEGER PRIMARY KEY, json TEXT NOT NULL);
-  CREATE TABLE errores_lectura (orden INTEGER PRIMARY KEY, archivo TEXT NOT NULL, motivo TEXT NOT NULL, UNIQUE (archivo, motivo));
-  CREATE TABLE cursores (fuente TEXT PRIMARY KEY, valor TEXT NOT NULL);
-`;
-
-function texto(v: unknown, tabla: string): string {
-  if (typeof v !== 'string') throw new BaseIncompatible(`La tabla ${tabla} tiene una columna que no es texto.`);
-  return v;
-}
 
 function codigoDe(err: unknown): string {
   const c = (err as { code?: unknown } | null)?.code;
@@ -138,25 +111,8 @@ class Store {
     this.#ruta = ruta;
   }
 
-  #filas(tabla: string): unknown[] {
-    // `tabla` siempre viene de constantes de este archivo.
-    return this.#db.prepare(`SELECT json FROM ${tabla} ORDER BY orden`).all().map((f) => {
-      try {
-        return JSON.parse(texto(f['json'], tabla)) as unknown;
-      } catch (err) {
-        if (err instanceof BaseIncompatible) throw err;
-        throw new BaseIncompatible(`La base ${this.#ruta} tiene una fila ilegible en ${tabla}.`);
-      }
-    });
-  }
-
   leerResultado(): ResultadoIntake {
-    return this.#resultadoCon(this.#filas('pedidos') as Pedido[]);
-  }
-
-  #resultadoCon(pedidos: Pedido[]): ResultadoIntake {
-    const [fusiones, posiblesDuplicados, derivaciones, avisos, eventos] = LISTAS.map(([t]) => this.#filas(t));
-    return { pedidos, fusiones, posiblesDuplicados, derivaciones, avisos, eventos } as ResultadoIntake;
+    return leerResultado(this.#db, this.#ruta);
   }
 
   leerErroresLectura(): ErrorLectura[] {
@@ -183,63 +139,29 @@ class Store {
     }
   }
 
-  #aplicar(tanda: Tanda): ResultadoEntrada[] {
-    const db = this.#db;
-    const mensajes = this.#filas('mensajes') as MensajeEntrante[];
-    const filasPedidos = db.prepare('SELECT id, json FROM pedidos ORDER BY orden').all();
-    const jsonCrudo = new Map<string, string>();
-    const idsColumna: string[] = [];
-    const pedidos = filasPedidos.map((f) => {
-      const id = texto(f['id'], 'pedidos');
-      const json = texto(f['json'], 'pedidos');
-      idsColumna.push(id);
-      jsonCrudo.set(id, json);
-      try {
-        return JSON.parse(json) as Pedido;
-      } catch {
-        throw new BaseIncompatible(`La base ${this.#ruta} tiene una fila ilegible en pedidos.`);
-      }
-    });
-    const resultado = this.#resultadoCon(pedidos);
-    resultado.pedidos.forEach((p, i) => {
-      const esperado = formatearId(i + 1);
-      for (const id of [p.id, idsColumna[i]]) {
-        if (id !== esperado) {
-          throw new BaseIncompatible(`La base ${this.#ruta} tiene pedidos con IDs no contiguos (esperado ${esperado}, encontrado ${String(id)}).`);
-        }
-      }
-    });
-    const largos = LISTAS.map(([, clave]) => resultado[clave].length);
-
-    const e = estadoInicial({ resultado, mensajes });
-    const pasos = avanzar(e, tanda.mensajes);
-    const r = resultadoDe(e);
-
-    const insMensaje = db.prepare('INSERT INTO mensajes (id_origen, json) VALUES (?, ?)');
-    for (const p of pasos) if (p.clase === 'procesado') insMensaje.run(p.idOrigen, JSON.stringify(p.mensaje));
-
-    const upPedido = db.prepare('INSERT INTO pedidos (id, json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json');
-    for (const p of r.pedidos) {
-      const j = JSON.stringify(p);
-      if (j !== jsonCrudo.get(p.id)) upPedido.run(p.id, j);
+  // El siguiente ID sale del último orden: los IDs tienen que ser P-0001, P-0002, ... sin huecos.
+  #verificarIds(): void {
+    const f = this.#db.prepare("SELECT orden, id FROM pedidos WHERE id IS NOT printf('P-%04d', orden) ORDER BY orden LIMIT 1").get();
+    if (f !== undefined) {
+      const esperado = `P-${String(f['orden']).padStart(4, '0')}`;
+      throw new BaseIncompatible(`La base ${this.#ruta} tiene pedidos con IDs no contiguos (esperado ${esperado}, encontrado ${String(f['id'])}).`);
     }
+  }
 
-    LISTAS.forEach(([tabla, clave], i) => {
-      const ins = db.prepare(`INSERT INTO ${tabla} (json) VALUES (?)`);
-      for (const x of r[clave].slice(largos[i])) ins.run(JSON.stringify(x));
-    });
+  // Solo lee lo que cada mensaje necesita (por índice): no carga mensajes ni pedidos enteros.
+  #aplicar(tanda: Tanda): ResultadoEntrada[] {
+    this.#verificarIds();
+    const pasos = avanzar(new RepoSqlite(this.#db, this.#ruta), tanda.mensajes);
 
     const errores = tanda.errores ?? [];
-    const insError = db.prepare('INSERT OR IGNORE INTO errores_lectura (archivo, motivo) VALUES (?, ?)');
+    const insError = this.#db.prepare('INSERT OR IGNORE INTO errores_lectura (archivo, motivo) VALUES (?, ?)');
     for (const x of errores) insError.run(x.archivo, x.motivo);
 
-    const upCursor = db.prepare('INSERT INTO cursores (fuente, valor) VALUES (?, ?) ON CONFLICT(fuente) DO UPDATE SET valor = excluded.valor');
+    const upCursor = this.#db.prepare('INSERT INTO cursores (fuente, valor) VALUES (?, ?) ON CONFLICT(fuente) DO UPDATE SET valor = excluded.valor');
     for (const [fuente, valor] of Object.entries(tanda.cursores ?? {})) upCursor.run(fuente, valor);
 
     return [
-      ...pasos.map((p): ResultadoEntrada => (p.clase === 'procesado'
-        ? { clase: 'procesado', idOrigen: p.idOrigen, pedidoId: p.pedidoId }
-        : { clase: 'ya_procesado', idOrigen: p.idOrigen })),
+      ...pasos,
       ...errores.map((x): ResultadoEntrada => ({ clase: 'error', archivo: x.archivo, motivo: x.motivo })),
     ];
   }

@@ -39,50 +39,50 @@ test('CA-1…CA-5: lee 19 mensajes y 1 error (c08 autor_desconocido); m03 y c03 
   assert.ok(mensajes.every((m) => m.remitente.endsWith('@empresa.test')));
 });
 
-test('CA-7…CA-21: 12 pedidos P-0001..P-0012; fusiones 3 duplicado, 3 hilo, 1 id_en_asunto; 1 posible duplicado; 10 derivaciones; 6 con faltantes al ingresar; incompletos P-0009 y P-0012', async () => {
+test('CA-7…CA-21: 11 pedidos P-0001..P-0011; fusiones 4 duplicado (m11 incluido), 3 hilo, 1 id_en_asunto; 1 posible duplicado; 9 derivaciones; 6 con faltantes al ingresar; incompletos P-0009 y P-0011', async () => {
   const { resultado: r } = await correr();
-  assert.deepEqual(r.pedidos.map((p) => p.id), Array.from({ length: 12 }, (_, i) => `P-${String(i + 1).padStart(4, '0')}`));
+  assert.deepEqual(r.pedidos.map((p) => p.id), Array.from({ length: 11 }, (_, i) => `P-${String(i + 1).padStart(4, '0')}`));
   assert.deepEqual(r.pedidos.map((p) => p.mensajes[0]), [
     'm01@empresa.test', 'm02@empresa.test', 'm03@empresa.test', 'm04@empresa.test', 'chat:c04', 'chat:c05',
-    'm07@empresa.test', 'm08@empresa.test', 'chat:c07', 'm09@empresa.test', 'm11@empresa.test', 'm12@empresa.test',
+    'm07@empresa.test', 'm08@empresa.test', 'chat:c07', 'm09@empresa.test', 'm12@empresa.test',
   ]);
   const fusiones = (motivo: string) => r.fusiones.filter((f) => f.motivo === motivo).map((f) => [f.idOrigen, f.pedidoId]);
-  assert.deepEqual(fusiones('duplicado'), [['chat:c01', 'P-0001'], ['chat:c02', 'P-0002'], ['chat:c03', 'P-0003']]);
+  assert.deepEqual(fusiones('duplicado'), [['chat:c01', 'P-0001'], ['chat:c02', 'P-0002'], ['chat:c03', 'P-0003'], ['m11@empresa.test', 'P-0002']]);
   assert.deepEqual(fusiones('hilo'), [['m05@empresa.test', 'P-0004'], ['chat:c06', 'P-0006'], ['m10@empresa.test', 'P-0010']]);
   assert.deepEqual(fusiones('id_en_asunto'), [['m06@empresa.test', 'P-0005']]);
-  assert.equal(r.fusiones.length, 7);
+  assert.equal(r.fusiones.length, 8);
 
   assert.deepEqual(
     r.posiblesDuplicados.map((d) => [d.idOrigen, d.pedidoId, d.candidato]),
     [['m07@empresa.test', 'P-0007', 'P-0001']],
   );
-  for (const [id, mid] of [['P-0008', 'm08@empresa.test'], ['P-0009', 'chat:c07'], ['P-0011', 'm11@empresa.test'], ['P-0012', 'm12@empresa.test']] as const) {
+  for (const [id, mid] of [['P-0008', 'm08@empresa.test'], ['P-0009', 'chat:c07'], ['P-0011', 'm12@empresa.test']] as const) {
     assert.deepEqual(r.pedidos.find((p) => p.id === id)?.mensajes, [mid], id);
   }
 
   const conFaltantes: Record<string, NombreCampo[]> = {
     'P-0004': ['objeto_servicio', 'plazo'], 'P-0005': ['contraparte', 'proposito'], 'P-0006': ['tipo'],
-    'P-0009': ['plazo'], 'P-0010': ['documento_adjunto'], 'P-0012': ['tipo'],
+    'P-0009': ['plazo'], 'P-0010': ['documento_adjunto'], 'P-0011': ['tipo'],
   };
   const incompletos = r.eventos.filter((e) => e.accion === 'pedido_incompleto');
   assert.deepEqual(incompletos.map((e) => e.pedidoId), Object.keys(conFaltantes));
   for (const e of incompletos) assert.deepEqual(e.detalle.campos, conFaltantes[e.pedidoId], e.pedidoId);
   assert.equal(r.avisos.length, 6);
 
-  assert.equal(r.derivaciones.length, 10);
-  assert.equal(new Set(r.derivaciones.map((d) => d.pedidoId)).size, 10);
-  assert.deepEqual(r.pedidos.filter((p) => p.estado === 'incompleto').map((p) => p.id), ['P-0009', 'P-0012']);
+  assert.equal(r.derivaciones.length, 9);
+  assert.equal(new Set(r.derivaciones.map((d) => d.pedidoId)).size, 9);
+  assert.deepEqual(r.pedidos.filter((p) => p.estado === 'incompleto').map((p) => p.id), ['P-0009', 'P-0011']);
   assert.deepEqual(r.pedidos.find((p) => p.id === 'P-0002')?.solicitantes, ['martin.ruiz@empresa.test', 'sofia.paz@empresa.test']);
   assert.equal(r.pedidos.find((p) => p.id === 'P-0006')?.tipo, 'nda');
-  assert.equal(r.pedidos.find((p) => p.id === 'P-0012')?.tipo, 'desconocido');
+  assert.equal(r.pedidos.find((p) => p.id === 'P-0011')?.tipo, 'desconocido');
 });
 
 test('CA-23: evaluación con precisión y recall de duplicados y faltantes = 1, sin diferencias, errores coinciden; dos corridas dan el mismo JSON', async () => {
   const a = await correr();
   const ev = a.evaluacion;
   assert.deepEqual(ev.pedidos.diferencias, []);
-  assert.equal(ev.pedidos.esperados, 12);
-  assert.equal(ev.pedidos.obtenidos, 12);
+  assert.equal(ev.pedidos.esperados, 11);
+  assert.equal(ev.pedidos.obtenidos, 11);
   assert.equal(ev.duplicados.precision, 1);
   assert.equal(ev.duplicados.recall, 1);
   assert.equal(ev.faltantesAlIngresar.precision, 1);

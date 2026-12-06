@@ -4,6 +4,7 @@ import { mensaje } from './ayudas.ts';
 import type {
   Adjunto, DetalleEvento, Esperado, MensajeEntrante, NombreCampo, Pedido, ResultadoIntake,
 } from '../src/tipos.ts';
+import { UMBRAL_FUSION } from '../src/similitud.ts';
 import { procesarBandeja } from '../src/intake.ts';
 import { evaluar } from '../src/evaluar.ts';
 
@@ -83,7 +84,7 @@ const porId = (id: string) => ({ idOrigen: id, motivo: 'id_en_asunto' as const }
 const ESPERADO: Esperado = {
   pedidos: [
     { mensajes: [origen('m01@empresa.test'), dup('chat:c01')], tipo: 'nda', estado: 'recibido', solicitantes: [L], faltantesAlIngresar: [], faltantes: [] },
-    { mensajes: [origen('m02@empresa.test'), dup('chat:c02')], tipo: 'proveedor', estado: 'recibido', solicitantes: [MR, S], faltantesAlIngresar: [], faltantes: [] },
+    { mensajes: [origen('m02@empresa.test'), dup('chat:c02'), dup('m11@empresa.test')], tipo: 'proveedor', estado: 'recibido', solicitantes: [MR, S], faltantesAlIngresar: [], faltantes: [] },
     { mensajes: [origen('m03@empresa.test'), dup('chat:c03')], tipo: 'revision_documento', estado: 'recibido', solicitantes: [D], faltantesAlIngresar: [], faltantes: [] },
     { mensajes: [origen('m04@empresa.test'), hilo('m05@empresa.test')], tipo: 'proveedor', estado: 'recibido', solicitantes: [A], faltantesAlIngresar: ['objeto_servicio', 'plazo'], faltantes: [] },
     { mensajes: [origen('chat:c04'), porId('m06@empresa.test')], tipo: 'nda', estado: 'recibido', solicitantes: [MR], faltantesAlIngresar: ['contraparte', 'proposito'], faltantes: [] },
@@ -92,7 +93,6 @@ const ESPERADO: Esperado = {
     { mensajes: [origen('m08@empresa.test')], tipo: 'nda', estado: 'recibido', solicitantes: [S], faltantesAlIngresar: [], faltantes: [] },
     { mensajes: [origen('chat:c07')], tipo: 'proveedor', estado: 'incompleto', solicitantes: [MR], faltantesAlIngresar: ['plazo'], faltantes: ['plazo'] },
     { mensajes: [origen('m09@empresa.test'), hilo('m10@empresa.test')], tipo: 'revision_documento', estado: 'recibido', solicitantes: [L], faltantesAlIngresar: ['documento_adjunto'], faltantes: [] },
-    { mensajes: [origen('m11@empresa.test')], tipo: 'proveedor', estado: 'recibido', solicitantes: [MR], faltantesAlIngresar: [], faltantes: [] },
     { mensajes: [origen('m12@empresa.test')], tipo: 'desconocido', estado: 'incompleto', solicitantes: [A], faltantesAlIngresar: ['tipo'], faltantes: ['tipo'] },
   ],
   posiblesDuplicados: [{ idOrigen: 'm07@empresa.test', candidatoOrigen: 'm01@empresa.test' }],
@@ -109,12 +109,12 @@ const fusionesPor = (r: ResultadoIntake, motivo: string) =>
 const faltantesAlIngresar = (r: ResultadoIntake, id: string): NombreCampo[] | undefined =>
   r.eventos.find((e) => e.pedidoId === id && e.accion === 'pedido_incompleto')?.detalle.campos;
 
-test('CA-7: 12 pedidos P-0001..P-0012 en el orden de la tabla y dos corridas dan el mismo JSON', () => {
+test('CA-7: 11 pedidos P-0001..P-0011 en el orden de la tabla y dos corridas dan el mismo JSON', () => {
   const r = procesarBandeja(mezclada());
-  assert.deepEqual(r.pedidos.map((p) => p.id), Array.from({ length: 12 }, (_, i) => `P-${String(i + 1).padStart(4, '0')}`));
+  assert.deepEqual(r.pedidos.map((p) => p.id), Array.from({ length: 11 }, (_, i) => `P-${String(i + 1).padStart(4, '0')}`));
   assert.deepEqual(r.pedidos.map((p) => p.mensajes[0]), [
     'm01@empresa.test', 'm02@empresa.test', 'm03@empresa.test', 'm04@empresa.test', 'chat:c04', 'chat:c05',
-    'm07@empresa.test', 'm08@empresa.test', 'chat:c07', 'm09@empresa.test', 'm11@empresa.test', 'm12@empresa.test',
+    'm07@empresa.test', 'm08@empresa.test', 'chat:c07', 'm09@empresa.test', 'm12@empresa.test',
   ]);
   assert.equal(JSON.stringify(procesarBandeja(mezclada())), JSON.stringify(r));
   assert.equal(JSON.stringify(procesarBandeja(bandeja())), JSON.stringify(r));
@@ -124,7 +124,7 @@ test('CA-9, CA-11: 6 pedidos con faltantes al ingresar y un aviso por cada pedid
   const r = procesarBandeja(mezclada());
   const esperados: Record<string, NombreCampo[]> = {
     'P-0004': ['objeto_servicio', 'plazo'], 'P-0005': ['contraparte', 'proposito'], 'P-0006': ['tipo'],
-    'P-0009': ['plazo'], 'P-0010': ['documento_adjunto'], 'P-0012': ['tipo'],
+    'P-0009': ['plazo'], 'P-0010': ['documento_adjunto'], 'P-0011': ['tipo'],
   };
   const incompletos = r.eventos.filter((e) => e.accion === 'pedido_incompleto');
   assert.deepEqual(incompletos.map((e) => e.pedidoId), Object.keys(esperados));
@@ -152,7 +152,7 @@ test('CA-12, CA-13: fusiones por hilo (m05, c06, m10) y por ID en el asunto (m06
 test('CA-16, CA-17: fusiones por duplicado y solicitantes de P-0001, P-0002 y P-0003', () => {
   const r = procesarBandeja(mezclada());
   assert.deepEqual(fusionesPor(r, 'duplicado').sort(), [
-    ['chat:c01', 'P-0001'], ['chat:c02', 'P-0002'], ['chat:c03', 'P-0003'],
+    ['chat:c01', 'P-0001'], ['chat:c02', 'P-0002'], ['chat:c03', 'P-0003'], ['m11@empresa.test', 'P-0002'],
   ]);
   assert.deepEqual(pedido(r, 'P-0002').solicitantes, [MR, S]);
   assert.deepEqual(pedido(r, 'P-0001').solicitantes, [L]);
@@ -172,19 +172,28 @@ test('CA-18: m07 crea P-0007 con posible duplicado de P-0001', () => {
   assert.deepEqual(pedido(r, 'P-0001').mensajes, ['m01@empresa.test', 'chat:c01']);
 });
 
-test('CA-19: m08, c07 y m11 crean P-0008, P-0009 y P-0011 sin fusión ni posible duplicado', () => {
+test('m11, el mismo pedido de m02 catorce días después, se fusiona con P-0002: la fecha no cuenta', () => {
   const r = procesarBandeja(mezclada());
-  for (const [id, mid] of [['P-0008', 'm08@empresa.test'], ['P-0009', 'chat:c07'], ['P-0011', 'm11@empresa.test']] as const) {
+  assert.deepEqual(pedido(r, 'P-0002').mensajes, ['m02@empresa.test', 'chat:c02', 'm11@empresa.test']);
+  const f = r.fusiones.find((x) => x.idOrigen === 'm11@empresa.test');
+  assert.equal(f?.motivo, 'duplicado');
+  assert.ok((f?.confianza ?? 0) >= UMBRAL_FUSION);
+  assert.equal(r.derivaciones.filter((d) => d.pedidoId === 'P-0002').length, 1);
+});
+
+test('CA-19: m08 y c07 crean P-0008 y P-0009 sin fusión ni posible duplicado', () => {
+  const r = procesarBandeja(mezclada());
+  for (const [id, mid] of [['P-0008', 'm08@empresa.test'], ['P-0009', 'chat:c07']] as const) {
     assert.deepEqual(pedido(r, id).mensajes, [mid], id);
     assert.ok(!r.fusiones.some((f) => f.idOrigen === mid), mid);
     assert.ok(!r.posiblesDuplicados.some((d) => d.idOrigen === mid), mid);
   }
 });
 
-test('CA-14b: P-0012 es desconocido y P-0001 conserva solo a Laura', () => {
+test('CA-14b: P-0011 es desconocido y P-0001 conserva solo a Laura', () => {
   const r = procesarBandeja(mezclada());
-  assert.equal(pedido(r, 'P-0012').tipo, 'desconocido');
-  assert.deepEqual(pedido(r, 'P-0012').solicitantes, [A]);
+  assert.equal(pedido(r, 'P-0011').tipo, 'desconocido');
+  assert.deepEqual(pedido(r, 'P-0011').solicitantes, [A]);
   assert.deepEqual(pedido(r, 'P-0001').solicitantes, [L]);
   assert.ok(!r.fusiones.some((f) => f.idOrigen === 'm12@empresa.test'));
 });
@@ -197,14 +206,14 @@ test('CA-15: P-0006 termina nda y recibido, con la contraparte de c05', () => {
   assert.match(p.campos.contraparte ?? '', /Omega Datos/);
 });
 
-test('CA-20: 10 derivaciones con pedidoId distintos y dos incompletos finales', () => {
+test('CA-20: 9 derivaciones con pedidoId distintos y dos incompletos finales', () => {
   const r = procesarBandeja(mezclada());
-  assert.equal(r.derivaciones.length, 10);
-  assert.equal(new Set(r.derivaciones.map((d) => d.pedidoId)).size, 10);
-  assert.equal(r.eventos.filter((e) => e.accion === 'derivado_a_triage').length, 10);
-  assert.deepEqual(r.pedidos.filter((p) => p.estado === 'incompleto').map((p) => p.id), ['P-0009', 'P-0012']);
+  assert.equal(r.derivaciones.length, 9);
+  assert.equal(new Set(r.derivaciones.map((d) => d.pedidoId)).size, 9);
+  assert.equal(r.eventos.filter((e) => e.accion === 'derivado_a_triage').length, 9);
+  assert.deepEqual(r.pedidos.filter((p) => p.estado === 'incompleto').map((p) => p.id), ['P-0009', 'P-0011']);
   const sinDerivar = r.pedidos.map((p) => p.id).filter((id) => !r.derivaciones.some((d) => d.pedidoId === id));
-  assert.deepEqual(sinDerivar, ['P-0009', 'P-0012']);
+  assert.deepEqual(sinDerivar, ['P-0009', 'P-0011']);
 });
 
 test('CA-21: claves de detalle válidas, sin undefined y sin asuntos, cuerpos ni valores de campos', () => {
@@ -236,11 +245,11 @@ test('CA-21: claves de detalle válidas, sin undefined y sin asuntos, cuerpos ni
 test('evaluar: duplicados y faltantes al ingresar con precisión y recall 1, sin diferencias de pedidos', () => {
   const ev = evaluar(procesarBandeja(mezclada()), [], ESPERADO);
   assert.deepEqual(ev.pedidos.diferencias, []);
-  assert.equal(ev.pedidos.esperados, 12);
-  assert.equal(ev.pedidos.obtenidos, 12);
+  assert.equal(ev.pedidos.esperados, 11);
+  assert.equal(ev.pedidos.obtenidos, 11);
   assert.equal(ev.duplicados.precision, 1);
   assert.equal(ev.duplicados.recall, 1);
-  assert.equal(ev.duplicados.vp, 3);
+  assert.equal(ev.duplicados.vp, 4);
   assert.equal(ev.faltantesAlIngresar.precision, 1);
   assert.equal(ev.faltantesAlIngresar.recall, 1);
   assert.equal(ev.faltantesAlIngresar.vp, 8);
