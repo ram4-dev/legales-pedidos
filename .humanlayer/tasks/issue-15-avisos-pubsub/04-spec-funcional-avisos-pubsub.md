@@ -1,19 +1,31 @@
 ---
 task: issue-15-avisos-pubsub
 type: spec-funcional
+revision: 3
 repo: legales-pedidos
-fuentes: ticket.md, 02-research-avisos-pubsub.md, 03-design-discussion-avisos-pubsub.md (decisiones 1–26, revisión 2, sin preguntas abiertas)
+fuentes: ticket.md, 02-research-avisos-pubsub.md, 03-design-discussion-avisos-pubsub.md (decisiones 1–32, revisión 3, sin preguntas abiertas para esta PR)
 ---
 
 # Spec funcional: avisos de Gmail por Pub/Sub pull y renovación del watch (#15)
 
 Comportamiento observable del modo continuo de `npm run recibir` en `intake/`. Es de consola y no tiene UI, así que no aplican anchos de pantalla.
 
-**Revisión 2.** El dueño decidió que Pub/Sub se lea con OAuth, reutilizando el refresh token ya autorizado de `legales@` (scopes `gmail.readonly` + `pubsub`), y no con una cuenta de servicio (diseño, decisiones 2 y 21 a 26). Cambian CA-P13, CA-P15, CA-P17, CA-P18, CA-P20, CA-P21, CA-P23 y CA-P24; el resto sigue igual. El código commiteado implementa la versión anterior: el delta está en [05-spec-tecnica](05-spec-tecnica-avisos-pubsub.md) §8 y en [06-tareas](06-tareas.md).
+**Revisión 3 (recorte de alcance).** El dueño decidió dejar solo lo simulado. Esta PR entrega el **ciclo** de avisos, probado con un suscriptor y un cliente de watch **falsos**: no habla con Google. **El issue #15 no se cierra con esta PR** (`Refs #15`). Qué queda y qué no está en «Alcance de esta PR» más abajo; el código retirado (cliente REST de Pub/Sub, `users.watch` real, OAuth con `--con-avisos`) sigue en el historial (árbol del commit `87e9194`) y en la spec de la revisión 2 de ese commit.
 
-**Numeración.** Los CA de este issue usan el prefijo `CA-P`. Siguen vigentes `CA-1…CA-24` (#6), `CA-S1…CA-S19` (#13) y `CA-G1…CA-G34` (#14), que nombran tests existentes. Si algo no coincide, la precedencia es: [03-design-discussion](03-design-discussion-avisos-pubsub.md) > [02-research](02-research-avisos-pubsub.md) > [ticket](ticket.md).
+**Numeración.** Los CA de este issue usan el prefijo `CA-P`. Se conserva la numeración de la revisión 2; los CA que no se implementan quedan marcados **FUERA DE ESTA PR** y no se renumeran. Siguen vigentes `CA-1…CA-24` (#6), `CA-S1…CA-S19` (#13) y `CA-G1…CA-G34` (#14). Si algo no coincide, la precedencia es: [03-design-discussion](03-design-discussion-avisos-pubsub.md) > [02-research](02-research-avisos-pubsub.md) > [ticket](ticket.md).
 
-**Datos.** Todos ficticios, con dominio `@empresa.test`: buzón `legales@empresa.test` y otra cuenta `sofia.paz@empresa.test`. Recursos de prueba: proyecto `proyecto-de-prueba`, topic `topic-de-prueba`, suscripción `suscripcion-de-prueba`. Credenciales de Gmail de #14 (`id-cliente-de-prueba`, `secreto-de-prueba-no-real`, `refresh-de-prueba-no-real`, `acceso-de-prueba-no-real`), que son también las que usa el cliente de Pub/Sub para pedir su token; para Pub/Sub, access token `acceso-pubsub-de-prueba-no-real`, `ackId` `ack-de-prueba-<n>` y `messageId` `id-mensaje-de-prueba`. No hay claves ni cuentas de servicio. Los mails que devuelve el Gmail falso son los 12 `.eml` de `fixtures/bandeja-demo/correo/` (`demo()`). Bases y archivos viven en carpetas `mkdtemp` del sistema. Ningún test usa la red, credenciales reales ni mails reales.
+**Datos.** Todos ficticios, con dominio `@empresa.test`: buzón `legales@empresa.test` y otra cuenta `sofia.paz@empresa.test`. Recursos de prueba: proyecto `proyecto-de-prueba`, topic `topic-de-prueba`, suscripción `suscripcion-de-prueba`, `ackId` `ack-de-prueba-<n>`. Credenciales de Gmail de #14 (`id-cliente-de-prueba`, `secreto-de-prueba-no-real`, `refresh-de-prueba-no-real`, `acceso-de-prueba-no-real`). Los mails que devuelve el Gmail falso son los 12 `.eml` de `fixtures/bandeja-demo/correo/` (`demo()`). Bases y archivos viven en carpetas `mkdtemp` del sistema. Ningún test usa la red, credenciales reales ni mails reales.
+
+## Alcance de esta PR
+
+| En esta PR (simulado) | Fuera de esta PR (pendiente) |
+|---|---|
+| Ciclo: aviso, sincronización, ack; ráfagas en una sola sincronización; una sincronización a la vez; respaldo periódico aunque falle Pub/Sub; renovación del watch cada 24 h | Llamar a `users.watch` y `users.getProfile` contra Gmail (watch real) |
+| Interfaces `Suscriptor` y `ClienteWatch` y sus dobles (`SuscriptorFalso`, `BuzonFalso`) | Suscripción real a Pub/Sub (`pull`/`acknowledge` por REST) |
+| Configuración por variables `GMAIL_PUBSUB_PROYECTO`, `_TOPIC`, `_SUSCRIPCION` (todas o ninguna) | Credenciales reales de Pub/Sub: OAuth con scope `pubsub` y `--con-avisos`, o cuenta de servicio (decisión sin tomar) |
+| Privacidad de la salida del ciclo (`test/privacidad.test.ts`) | Errores del cliente real: mapeo de HTTP a códigos, `scope_faltante`, `credencial_invalida` |
+| Falla cerrada de `recibir` con las tres variables y sin conexión real (CA-P25) | Validar contra un proyecto real de Google Cloud (riesgos de despliegue, diseño decisión 20) |
+| README con el estado real y la preparación de Google Cloud | README: despliegue real, reautorización y puesta en marcha de punta a punta |
 
 ## Vocabulario
 
@@ -22,8 +34,11 @@ Comportamiento observable del modo continuo de `npm run recibir` en `intake/`. E
 - **En la mano:** los avisos que devolvió un `pull` antes de empezar la sincronización siguiente.
 - **Confirmar (`ack`):** decirle a Pub/Sub que el aviso ya se atendió. Sin confirmar, Pub/Sub lo entrega de nuevo.
 - **Respaldo:** sincronización que se hace aunque no haya avisos, cuando pasaron `--intervalo` segundos desde el fin de la última sincronización (cualquiera sea su origen).
-- **Watch:** el pedido `users.watch` que le dice a Gmail que publique avisos de Recibidos en el topic. Vence a los 7 días; se renueva cada 24 h.
-- **Modo continuo con avisos:** `recibir` sin `--una-vez` y con las tres variables `GMAIL_PUBSUB_*`.
+- **Watch:** el pedido `users.watch` que le dice a Gmail que publique avisos de Recibidos en el topic. Vence a los 7 días; el ciclo lo renueva cada 24 h.
+- **Conexión de avisos:** el par `{ suscriptor, watch }` que `recibir` obtiene de su dependencia `crearAvisos`. En esta PR solo existe la de los tests; el valor por defecto no la tiene (CA-P25).
+- **Modo continuo con avisos:** `recibir` sin `--una-vez`, con las tres variables `GMAIL_PUBSUB_*` y con una conexión de avisos disponible.
+
+En los CA siguientes, «llama a `users.watch`», «pide avisos» y «confirma» significan: el ciclo invoca `ClienteWatch.watch`, `Suscriptor.pull` y `Suscriptor.ack`. En esta PR esas llamadas van a los dobles; su efecto contra Google es pendiente.
 
 ## Reglas
 
@@ -32,21 +47,24 @@ Comportamiento observable del modo continuo de `npm run recibir` en `intake/`. E
 3. **Los avisos que llegan durante una sincronización no se confirman con ella:** se atienden en la vuelta siguiente.
 4. **Sin contenido en la salida.** El modo continuo imprime solo `historyId`, cantidades, la fecha de vencimiento del watch y códigos de error. Nunca direcciones, ids de mensaje, `ackId`, tokens, claves ni nombres de proyecto, topic o suscripción.
 5. **`recibir` sin variables `GMAIL_PUBSUB_*`, o con `--una-vez`, se comporta exactamente como en #14.**
+6. **Con las tres variables y sin conexión de avisos, `recibir` falla de forma cerrada** (CA-P25): no las ignora en silencio.
 
 ## Cobertura del ticket
 
-| Criterio del ticket | CA |
-|---|---|
-| `users.watch` al arrancar, renovación diaria, expiración informada sin contenido | CA-P1, CA-P2, CA-P3, CA-P19 |
-| Suscripción pull, aviso → sincronización → ack después de guardar, repetidos y desordenados no duplican | CA-P4, CA-P5, CA-P6, CA-P9, CA-P11, CA-P17, CA-P18 |
-| Ráfagas en una sola sincronización, una a la vez | CA-P7, CA-P8 |
-| Respaldo periódico con intervalo configurable | CA-P10 |
-| Variables de entorno fuera del repo, sin endpoint público | CA-P13, CA-P14, CA-P15, CA-P16 |
-| Credenciales de la cuenta que lee Pub/Sub (OAuth con el refresh token de `legales@`) | CA-P15, CA-P17, CA-P18 |
-| Logs sin contenido, cubiertos por `test/privacidad.test.ts` | CA-P20 |
-| Tests sin red con suscriptor falso y mails de `fixtures/bandeja-demo/correo/` | CA-P4 a CA-P8, CA-P21 |
-| README | CA-P23 |
-| Cierre limpio, paquete y compatibilidad (del diseño) | CA-P12, CA-P22, CA-P24 |
+| Criterio del ticket | CA | Estado en esta PR |
+|---|---|---|
+| `users.watch` al arrancar, renovación diaria, expiración informada sin contenido | CA-P1, CA-P2, CA-P3 | **Parcial**: el ciclo (cuándo llamar, qué informar, qué hacer si falla) está hecho y probado con un cliente de watch falso. **Pendiente**: la llamada real a Gmail (CA-P19) |
+| Suscripción pull, aviso → sincronización → ack después de guardar, repetidos y desordenados no duplican | CA-P4, CA-P5, CA-P6, CA-P9, CA-P11 | **Parcial**: el ciclo está hecho y probado con un suscriptor falso. **Pendiente**: la suscripción real (CA-P17, CA-P18) |
+| Ráfagas en una sola sincronización, una a la vez | CA-P7, CA-P8 | **Hecho** (es lógica del ciclo) |
+| Respaldo periódico con intervalo configurable | CA-P10 | **Hecho** |
+| Variables de entorno fuera del repo, sin endpoint público | CA-P13, CA-P14, CA-P16 | **Hecho** para proyecto, topic y suscripción y para «sin endpoint». |
+| Credenciales de la cuenta que lee Pub/Sub | CA-P15 | **FUERA DE ESTA PR / pendiente** |
+| Logs sin contenido, cubiertos por `test/privacidad.test.ts` | CA-P20 | **Hecho** sobre el ciclo simulado |
+| Tests sin red con suscriptor falso y mails de `fixtures/bandeja-demo/correo/` | CA-P4 a CA-P8, CA-P21 | **Hecho** |
+| README: topic, suscripción, permiso de publicación, variables y cómo correrlo | CA-P23 | **Parcial**: topic, suscripción, permisos, variables y comportamiento del ciclo. **Pendiente**: la parte de despliegue real (correrlo contra Google, reautorizar) |
+| (Del diseño) cierre limpio, paquete, compatibilidad, falla cerrada sin conexión | CA-P12, CA-P22, CA-P24, CA-P25 | **Hecho** |
+
+**Pendiente, no cubierto por esta PR:** CA-P15 (credenciales de Pub/Sub), CA-P17 (cliente REST), CA-P18 (errores del cliente real; solo queda el contrato de `ErrorPubSub`) y CA-P19 (`users.getProfile`/`users.watch` reales). **El issue #15 sigue abierto.**
 
 ## Criterios de aceptación
 
@@ -54,18 +72,18 @@ Comportamiento observable del modo continuo de `npm run recibir` en `intake/`. E
 
 **CA-P1 · Al arrancar: watch, vencimiento informado y sincronización inicial.**
 Dado `recibir --intervalo 60` en modo continuo con avisos, con el topic `topic-de-prueba` del proyecto `proyecto-de-prueba`, cuando arranca, entonces, en este orden:
-- lee la dirección del buzón (`users.getProfile`) y llama a `users.watch` con `projects/proyecto-de-prueba/topics/topic-de-prueba`, solo para Recibidos (`INBOX`);
-- imprime `watch: vigente hasta <fecha ISO UTC>` con la expiración que devolvió Gmail (por ejemplo `watch: vigente hasta 2026-12-13T10:00:00.000Z`); la expiración queda solo en memoria y en esa línea, no se guarda en la base;
+- lee la dirección del buzón (`ClienteWatch.cuenta`) y llama a `ClienteWatch.watch` con `projects/proyecto-de-prueba/topics/topic-de-prueba`;
+- imprime `watch: vigente hasta <fecha ISO UTC>` con la expiración que devolvió el cliente (por ejemplo `watch: vigente hasta 2026-12-13T10:00:00.000Z`); la expiración queda solo en memoria y en esa línea, no se guarda en la base;
 - hace una sincronización inicial (recupera lo que llegó mientras el proceso estaba caído) con la misma salida de #14 (línea de informe y resumen, con la regla de #14 de cuándo se imprimen);
 - recién entonces empieza a pedir avisos.
 
 **CA-P2 · Renovación cada 24 horas.**
-Dado un proceso en modo continuo cuyo último `watch` exitoso fue hace menos de 24 h, cuando pasa el tiempo, entonces no llama a `users.watch` de nuevo. Dado que pasaron 24 h o más desde el último `watch` exitoso, entonces antes del próximo pedido de avisos llama a `users.watch` con el mismo topic e imprime una nueva línea `watch: vigente hasta …`. El intervalo de 24 h es constante: no se configura.
+Dado un proceso en modo continuo cuyo último `watch` exitoso fue hace menos de 24 h, cuando pasa el tiempo, entonces no llama a `watch` de nuevo. Dado que pasaron 24 h o más desde el último `watch` exitoso, entonces antes del próximo pedido de avisos llama a `watch` con el mismo topic e imprime una nueva línea `watch: vigente hasta …`. El intervalo de 24 h es constante: no se configura.
 
 **CA-P3 · Fallos del watch.**
-- Dado un error **no transitorio** de `users.watch` o de la lectura de la dirección **al arrancar** (topic inexistente, sin permiso de publicación, credenciales inválidas), cuando arranca, entonces stderr muestra el mensaje cerrado del error (por ejemplo `Gmail: permiso (HTTP 403)`), sale con 1, no hace ninguna sincronización ni pide avisos, y cierra la base.
+- Dado un error **no transitorio** de `watch` o de la lectura de la dirección **al arrancar** (por ejemplo `Gmail: permiso (HTTP 403)`), cuando arranca, entonces stderr muestra el mensaje cerrado del error, sale con 1, no hace ninguna sincronización ni pide avisos, y cierra la base.
 - Dado un error **transitorio** (`Gmail: red`, `cuota_o_servidor`, `cuota_diaria`) al arrancar, entonces stderr muestra `<mensaje>; se reintenta en <intervalo> s`, **no corta**, hace la sincronización inicial, sigue con el ciclo y reintenta el watch pasados `--intervalo` segundos.
-- Dado un error de cualquier tipo en una **renovación posterior**, entonces se informa igual (`<mensaje>; se reintenta en <intervalo> s`), no corta y se reintenta cada `--intervalo` segundos: el respaldo sigue vigente.
+- Dado un error de cualquier tipo en una **renovación posterior**, entonces se informa igual (`<mensaje>; se reintenta en <intervalo> s`), no corta y se reintenta cada `--intervalo` segundos: el respaldo sigue vigente. Un error que no es de los propios (sin `transitorio`) muestra solo su nombre y código, nunca su mensaje.
 
 ### Avisos y sincronización
 
@@ -77,7 +95,7 @@ Dado un buzón sin cursor atrasado, un aviso propio publicado y 12 mails nuevos 
 - vuelve a pedir avisos.
 
 **CA-P5 · Si no se guardó la tanda, no se confirma.**
-- Dado un aviso propio y una sincronización que falla de forma **transitoria** (`Gmail: red`), entonces stderr muestra `<mensaje>; se reintenta en <intervalo> s`, el aviso no se confirma, espera 10 s y sigue; cuando Pub/Sub reentrega el aviso, la sincronización guarda y recién ahí se confirma.
+- Dado un aviso propio y una sincronización que falla de forma **transitoria** (`Gmail: red`), entonces stderr muestra `<mensaje>; se reintenta en <intervalo> s`, el aviso no se confirma, espera 10 s y sigue; cuando se reentrega el aviso, la sincronización guarda y recién ahí se confirma.
 - Dado un fallo **no transitorio** al guardar (por ejemplo la base rechaza la tanda), entonces `recibir` sale con 1 con `Error inesperado: <name>[ (<code>)]`, sin confirmar, y la base queda como estaba (el cursor no se movió). Al volver a arrancar, el aviso se reentrega y se guarda.
 - Dado un corte por señal durante la sincronización, entonces no se confirma nada (si la tanda llegó a guardarse, la reentrega es inocua).
 
@@ -103,12 +121,12 @@ Dado que mientras corre una sincronización se publican 2 avisos más, cuando es
 - Dado un modo continuo sin ningún aviso, cuando pasan `--intervalo` segundos desde el fin de la última sincronización, entonces hace una sincronización de respaldo con la misma salida que en #14 (nada si no hubo mails nuevos) y reinicia ese plazo.
 - Dada una sincronización disparada por avisos, entonces el plazo del respaldo también se cuenta desde su fin.
 - `--intervalo` conserva el rango de #14 (10 a 3600 s, 60 por defecto); en modo continuo con avisos es el intervalo del respaldo y del reintento de watch. Sigue sin poder combinarse con `--una-vez`.
-- Dado un `pull` que devuelve vacío (la suscripción sin mensajes), entonces espera 1 s antes del siguiente y no imprime nada. Dado un `pull` que no responde en el tope del cliente (el menor entre lo que falta para el respaldo y 30 s, con un mínimo de 1 s), entonces se trata como vacío y el ciclo sigue.
+- Dado un pedido de avisos que devuelve vacío, entonces espera 1 s antes del siguiente y no imprime nada. Dado un pedido que no responde en el tope del ciclo (el menor entre lo que falta para el respaldo y 30 s, con un mínimo de 1 s), entonces se trata como vacío y el ciclo sigue.
 
 **CA-P11 · Errores de Pub/Sub.**
 - Dado un error **transitorio** al pedir avisos (`Pub/Sub: red`, `cuota_o_servidor`), cuando ocurre, entonces stderr muestra `Pub/Sub: <código>[ (HTTP n)]; se reintenta en 10 s`, espera 10 s y sigue. El respaldo corre igual cuando le toca, incluso si Pub/Sub sigue fallando (una sincronización por intervalo, sin confirmar nada).
 - Dado un error **transitorio** al confirmar, entonces stderr muestra `<mensaje>; los avisos se reentregarán` y sigue (la reentrega es inocua).
-- Dado un error **no transitorio** de Pub/Sub (`no_autorizado`, `credencial_invalida`, `scope_faltante`, `permiso`, `no_existe`, `http`) al pedir o al confirmar, entonces `recibir` sale con 1 con ese mensaje (`Pub/Sub: permiso (HTTP 403)`, por ejemplo), sin imprimir el cuerpo de la respuesta.
+- Dado un error **no transitorio** de Pub/Sub (`no_autorizado`, `permiso`, `no_existe`, `http`) al pedir o al confirmar, entonces `recibir` sale con 1 con ese mensaje (`Pub/Sub: permiso (HTTP 403)`, por ejemplo) y cierra la base.
 
 **CA-P12 · Corte limpio.**
 Dado el modo continuo con avisos, cuando llega SIGINT o SIGTERM durante el pedido de avisos, durante una sincronización, durante el watch o durante una pausa, entonces no se confirma nada nuevo, se cierra la base, stdout termina con `Corte: se guardó hasta la última tanda completa` y sale con 0. Una segunda señal termina el proceso con el comportamiento por defecto de Node (como en #14).
@@ -116,89 +134,70 @@ Dado el modo continuo con avisos, cuando llega SIGINT o SIGTERM durante el pedid
 ### Configuración y compatibilidad
 
 **CA-P13 · Variables de entorno: todas o ninguna.**
-Las variables son `GMAIL_PUBSUB_PROYECTO` (id del proyecto), `GMAIL_PUBSUB_TOPIC` y `GMAIL_PUBSUB_SUSCRIPCION` (nombres cortos, no `projects/…`). Una variable vacía cuenta como no definida. Las credenciales no tienen variable propia: son las de Gmail (CA-P15).
-- Dado ninguna definida, cuando se leen, entonces no hay avisos (CA-P14). La variable retirada `GMAIL_PUBSUB_CREDENCIALES` no se lee: sola no activa los avisos.
-- Dado alguna definida y otras no, cuando corre `recibir` sin `--una-vez`, entonces sale con 1, stderr nombra **las variables que faltan** (nunca valores) y, por orden de chequeo, no abrió la base ni pidió nada a Gmail ni a Pub/Sub. Por ejemplo: `Faltan variables de los avisos de Gmail (GMAIL_PUBSUB_TOPIC, GMAIL_PUBSUB_SUSCRIPCION): definí las tres o ninguna.`
+Las variables son `GMAIL_PUBSUB_PROYECTO` (id del proyecto), `GMAIL_PUBSUB_TOPIC` y `GMAIL_PUBSUB_SUSCRIPCION` (nombres cortos, no `projects/…`). Una variable vacía cuenta como no definida. Las credenciales con las que se hablará con Pub/Sub no tienen variable propia (pendiente, CA-P15). La variable retirada `GMAIL_PUBSUB_CREDENCIALES` no se lee: sola no activa los avisos.
+- Dado ninguna definida, cuando se leen, entonces no hay avisos (CA-P14).
+- Dado alguna definida y otras no, cuando corre `recibir` sin `--una-vez`, entonces sale con 1, stderr nombra **las variables que faltan** (nunca valores) y, por orden de chequeo, no abrió la base ni pidió nada a Gmail ni a la conexión de avisos. Por ejemplo: `Faltan variables de los avisos de Gmail (GMAIL_PUBSUB_TOPIC, GMAIL_PUBSUB_SUSCRIPCION): definí las tres o ninguna.`
 - Dado un proyecto, topic o suscripción que no cumple `[A-Za-z0-9._~+%-]{1,255}`, entonces sale con 1 y stderr nombra la variable inválida, sin mostrar su valor.
 - Dado `--una-vez`, entonces las variables `GMAIL_PUBSUB_*` no se leen ni se validan (aunque estén incompletas).
 - Dado que las credenciales de Gmail o la base fallan, entonces esos errores salen antes que los de los avisos, con los mensajes de #14.
 
 **CA-P14 · Sin avisos o con `--una-vez`, nada cambia.**
-Dado `recibir` sin ninguna variable `GMAIL_PUBSUB_*` (en bucle), cuando corre, entonces se comporta exactamente como en #14: sincroniza, espera `--intervalo`, repite; no crea el suscriptor de Pub/Sub, no llama a `users.getProfile` ni a `users.watch` y no imprime ninguna línea `watch:` ni `avisos:`. Lo mismo vale para `--una-vez` aunque las tres variables estén definidas. Los tests `CA-G21` a `CA-G26` de #14 pasan sin cambios.
+Dado `recibir` sin ninguna variable `GMAIL_PUBSUB_*` (en bucle), cuando corre, entonces se comporta exactamente como en #14: sincroniza, espera `--intervalo`, repite; no pide la conexión de avisos, no llama a `cuenta` ni a `watch` y no imprime ninguna línea `watch:` ni `avisos:`. Lo mismo vale para `--una-vez` aunque las tres variables estén definidas. Los tests `CA-G21` a `CA-G26` de #14 pasan sin cambios.
 
-**CA-P15 · Credenciales de Pub/Sub: el refresh token de `legales@` con el scope `pubsub`.**
-- **Reautorizar.** Dado `npm run autorizar-gmail -- --cuenta <email> [--credenciales <ruta>]` sin más opciones, cuando autoriza, entonces se comporta como en #14: pide solo `gmail.readonly` y cualquier otro conjunto otorgado falla con `Autorización fallida: scope_distinto`, sin guardar nada. Dada la opción `--con-avisos`, entonces la URL de consentimiento pide `gmail.readonly` y `https://www.googleapis.com/auth/pubsub`, y la verificación acepta **exactamente** ese conjunto, en cualquier orden. Si Google otorga solo uno de los dos (por ejemplo, la persona desmarcó Pub/Sub), uno de más o ninguno, entonces falla con `Autorización fallida: scope_distinto`, no guarda nada y el archivo de credenciales anterior queda igual. Con éxito guarda los mismos tres campos de #14 (`clientId`, `clientSecret`, `refreshToken`) con permisos `0600` y con el mismo mensaje final. Ni el refresh token ni el código se imprimen. `--con-avisos` no lleva valor y `USO` la lista: `Uso: npm run autorizar-gmail -- --cuenta <email> [--credenciales <ruta>] [--con-avisos]`.
-- **Leer las credenciales.** Dado `recibir` en modo continuo con avisos, cuando el cliente de Pub/Sub necesita credenciales, entonces usa las de Gmail que `recibir` ya leyó (variables `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, o el archivo de `--credenciales`/`GMAIL_CREDENCIALES`, con las reglas de #14: fuera del repo, `0600`). No hay variable ni archivo propios de Pub/Sub. El access token de Pub/Sub es propio, acotado a Pub/Sub y distinto del de Gmail (CA-P17).
-- **Sin el scope.** Dado un refresh token sin el scope `pubsub` (Google responde `invalid_scope` o `invalid_grant` al pedirlo), cuando el ciclo pide el primer aviso, entonces `recibir` ya hizo el watch y la sincronización inicial, no confirma nada, sale con 1 y stderr muestra solo `Pub/Sub: scope_faltante (HTTP 400): volvé a correr npm run autorizar-gmail con --con-avisos`, sin cuerpo de respuesta, tokens ni nombres de recursos.
-- No hay cuenta de servicio, clave JSON ni delegación de dominio.
+**CA-P15 · Credenciales de Pub/Sub (OAuth con scope `pubsub`, `--con-avisos`, cuenta de servicio).** **FUERA DE ESTA PR / PENDIENTE.** No se implementa ni se prueba nada de esto: `autorizar-gmail` sigue pidiendo solo `gmail.readonly` (CA-G1 a CA-G4 intactos), no existe `--con-avisos` y no hay token de Pub/Sub. La decisión entre OAuth con el refresh token de `legales@` y una cuenta de servicio vuelve a estar abierta (diseño, decisiones 2 y 21 a 23).
 
 **CA-P16 · Sin endpoint HTTP público.**
-Dado el código nuevo, cuando se revisa, entonces `gmail-avisos.ts`, `pubsub-http.ts` y `recibir.ts` no importan módulos de servidor o sockets (`node:http`, `node:https`, `node:http2`, `node:net`, `node:tls`, `node:dgram`), no llaman a `.listen(` y no importan `oauth.ts` (el servidor de loopback es solo de `autorizar-gmail`). Toda la comunicación es saliente: `gmail.googleapis.com`, `oauth2.googleapis.com` y `pubsub.googleapis.com`. A Pub/Sub no se le envía contenido de mails.
+Dado el código nuevo, cuando se revisa, entonces `gmail-avisos.ts` y `recibir.ts` no importan módulos de servidor o sockets (`node:http`, `node:https`, `node:http2`, `node:net`, `node:tls`, `node:dgram`), no llaman a `.listen(` y no importan `oauth.ts` (el servidor de loopback es solo de `autorizar-gmail`). El código de esta PR no hace ninguna comunicación de red nueva.
 
-### Cliente de Pub/Sub y de Gmail
+**CA-P17 · Cliente REST de Pub/Sub (`pull` y `acknowledge`, token propio).** **FUERA DE ESTA PR / PENDIENTE.** No existe `src/fuentes/pubsub-http.ts` ni su test. La interfaz `Suscriptor` es el contrato que ese cliente tendrá que cumplir.
 
-**CA-P17 · Pull y ack por REST con un token propio sacado del refresh token.**
-Dado el cliente de Pub/Sub sobre un `fetch` falso y las credenciales de Gmail de prueba, cuando pide avisos, entonces:
-- hace `POST https://pubsub.googleapis.com/v1/projects/<proyecto>/subscriptions/<suscripción>:pull` con `{"maxMessages": <max>}` y `authorization: Bearer <access token>`; los nombres van con `encodeURIComponent`;
-- el access token sale de `POST https://oauth2.googleapis.com/token` con un formulario `client_id`, `client_secret`, `refresh_token` (los de Gmail), `grant_type=refresh_token` y `scope=https://www.googleapis.com/auth/pubsub`, de modo que el token queda acotado a Pub/Sub; es **distinto del de Gmail**, que se sigue pidiendo sin `scope`; queda solo en memoria y se reusa hasta 60 s antes de vencer; ante un 401 de la API se pide otro una vez; no hay JWT ni clave privada;
-- `pull` devuelve `[]` si la respuesta es `{}`, y por cada mensaje solo `ackId` y `data`;
-- `ack` hace `POST …:acknowledge` con `{"ackIds": [...]}`; con una lista vacía no hace ningún pedido;
-- no reintenta por dentro: el ciclo es el reintento.
+**CA-P18 · Errores de Pub/Sub con códigos cerrados.** **PARCIAL.**
+- **En esta PR** (el contrato del error, no su origen): `ErrorPubSub` es `Pub/Sub: <código>` más ` (HTTP <estado>)` si hay estado, con códigos de la lista cerrada `red`, `cuota_o_servidor` (transitorios), `no_autorizado`, `permiso`, `no_existe` y `http` (no transitorios). El mensaje nunca lleva otra cosa. El ciclo decide transitorio o no por esa propiedad (CA-P11) y `recibir` muestra el mensaje tal cual.
+- **Fuera de esta PR:** cómo se traducen las respuestas HTTP y del endpoint de token a esos códigos, `credencial_invalida`, `scope_faltante` y que el cuerpo de un error de Google no se copie.
 
-**CA-P18 · Errores de Pub/Sub con códigos cerrados.**
-Dado cualquier falla del cliente de Pub/Sub (de la API o del endpoint de token), entonces el error es `Pub/Sub: <código>` más ` (HTTP <estado>)` si hubo respuesta, con códigos de esta lista cerrada y nunca con cuerpo, URL, token, secreto ni nombres de recursos:
-
-| Situación | Código | Transitorio |
-|---|---|---|
-| el `fetch` falla o vence el tiempo máximo del pedido | `red` | sí |
-| 429, 500, 502, 503, 504 (de la API o del endpoint de token) | `cuota_o_servidor` | sí |
-| 401 de la API (segunda vez en el mismo pedido) o token sin `access_token` | `no_autorizado` | no |
-| el endpoint de token responde 400 o 401 con `error` `invalid_scope` o `invalid_grant`, o un token cuyo `scope` no incluye el de Pub/Sub | `scope_faltante` | no |
-| el endpoint de token responde 400 o 401 con otro `error` (por ejemplo `invalid_client`) o sin uno legible | `credencial_invalida` | no |
-| el endpoint de token responde otro no-2xx | `no_autorizado` | no |
-| 403 | `permiso` | no |
-| 404 | `no_existe` | no |
-| cualquier otro no-2xx, o 2xx que no es JSON | `http` | no |
-
-`scope_faltante` agrega al mensaje `: volvé a correr npm run autorizar-gmail con --con-avisos` (con un token 2xx sin el scope no hay estado: `Pub/Sub: scope_faltante: volvé a correr …`). Del cuerpo de un error del endpoint de token solo se lee el campo `error` para decidir; nunca se copia. Una señal abortada no es un error de red: el cliente relanza el motivo de la señal.
-
-**CA-P19 · El cliente de Gmail suma `cuenta()` y `watch()`.**
-Dado el cliente HTTP de Gmail de #14, cuando se llama a `cuenta()`, entonces hace `GET …/users/me/profile` y devuelve `emailAddress`. Cuando se llama a `watch(topic)`, entonces hace `POST …/users/me/watch` con `{"topicName": <topic>, "labelIds": ["INBOX"], "labelFilterBehavior": "INCLUDE"}` y devuelve `{ expiracion }` con el `expiration` de la respuesta como número (epoch ms). Reusa el access token, los reintentos y los timeouts de #14, y los errores son los `ErrorGmail` de #14 (`Gmail: permiso (HTTP 403)`, por ejemplo). Una respuesta 2xx sin `emailAddress` o sin una `expiration` numérica da `Gmail: http (HTTP <estado>)`. El resto del cliente no cambia.
+**CA-P19 · El cliente de Gmail suma `cuenta()` y `watch()` reales.** **FUERA DE ESTA PR / PENDIENTE.** `src/fuentes/gmail-http.ts` y `test/gmail-http.test.ts` quedan idénticos a `main`. `ClienteWatch` es una interfaz que hoy solo implementa `BuzonFalso`.
 
 ### Privacidad, paquete y repo
 
 **CA-P20 · La salida del modo continuo no tiene contenido ni secretos.**
-Dado `recibir` en modo continuo de punta a punta (comando, cliente de Gmail y cliente de Pub/Sub reales sobre `fetch` falsos, base temporal), con los 12 correos de la demo, un mail ilegible, un aviso propio, uno de otra cuenta y uno ilegible, y un error 500 de Pub/Sub cuyo cuerpo tiene texto de la demo y una dirección, cuando se juntan stdout y stderr, entonces no contienen: ninguna cadena sensible de `test/privacidad.test.ts` (asuntos, líneas de cuerpo de más de 12 caracteres, nombres de adjuntos, base64, valores de campos), ninguna dirección (`legales@empresa.test`, `sofia.paz@empresa.test`), ningún `ackId` ni `messageId`, ningún nombre de proyecto, topic o suscripción, ni el client secret, el refresh token, los access tokens de Gmail y de Pub/Sub. Sí contienen las líneas `watch: vigente hasta …`, `avisos: 1 recibidos (historyId máx …)`, `avisos: 1 ignorados (otra_cuenta)`, `avisos: 1 ignorados (ilegible)` y el error `Pub/Sub: cuota_o_servidor (HTTP 500); se reintenta en 10 s`.
+Dado `recibir` en modo continuo de punta a punta (comando real, cliente de Gmail de #14 sobre `fetch` falso para sincronizar, `BuzonFalso` como cliente de watch, `SuscriptorFalso`, base temporal), con los 12 correos de la demo, un mail ilegible, un aviso propio, uno de otra cuenta y uno ilegible, y un `ErrorPubSub('cuota_o_servidor', 500)` en un pedido de avisos, cuando se juntan stdout y stderr, entonces no contienen: ninguna cadena sensible de `test/privacidad.test.ts` (asuntos, líneas de cuerpo de más de 12 caracteres, nombres de adjuntos, base64, valores de campos), ninguna dirección (`legales@empresa.test`, `sofia.paz@empresa.test`), ningún `ackId`, ningún nombre de proyecto, topic o suscripción, ni el client secret, el refresh token o el access token de Gmail. Sí contienen las líneas `watch: vigente hasta …`, `avisos: 1 recibidos (historyId máx …)`, `avisos: 1 ignorados (otra_cuenta)`, `avisos: 1 ignorados (ilegible)` y el error `Pub/Sub: cuota_o_servidor (HTTP 500); se reintenta en 10 s`.
 
 **CA-P21 · Los tests nuevos no usan red ni datos reales.**
-- Los archivos de test nuevos y `suscriptor-falso.ts` solo tienen direcciones `@empresa.test` (sin distinguir mayúsculas).
-- Ningún archivo de `src/` ni de `test/` escribe una clave privada PEM (`BEGIN PRIVATE KEY`, `BEGIN RSA PRIVATE KEY`) y `src/` y `test/` siguen sin prefijos de secretos reales de Google (CA-G30). Ya no hay claves ni cuentas de servicio en el flujo.
+- Los archivos de test nuevos (`gmail-avisos.test.ts`, `recibir-avisos.test.ts`) y `suscriptor-falso.ts` solo tienen direcciones `@empresa.test` (sin distinguir mayúsculas).
+- Ningún archivo de `src/` ni de `test/` escribe una clave privada PEM (`BEGIN PRIVATE KEY`, `BEGIN RSA PRIVATE KEY`) y `src/` y `test/` siguen sin prefijos de secretos reales de Google (CA-G30).
 - Los mails que devuelve el Gmail falso salen de `fixtures/bandeja-demo/correo/` (`demo()`) o de `correo()` de `test/buzon-falso.ts`.
-- Todos inyectan `fetch`, el cliente, el suscriptor, el reloj y `esperar`: ningún test hace un pedido real ni duerme.
+- Todos inyectan el cliente, el suscriptor, el reloj y `esperar`: ningún test hace un pedido real ni duerme.
 - Los escenarios del ticket quedan cubiertos: aviso → sincronización → ack (CA-P4), ráfaga → una sincronización (CA-P7), fallo al guardar → sin ack (CA-P5), renovación del watch (CA-P2).
 
 **CA-P22 · Sin dependencias nuevas.**
 Dado `intake/package.json`, cuando se lee, entonces `dependencies` sigue siendo solo `postal-mime`, `devDependencies`, `engines` y `scripts` no cambian, y ningún archivo de `src/` importa `googleapis`, `google-auth-library` ni `@google-cloud/*`.
 
-**CA-P23 · El README explica la puesta en marcha en Google Cloud.**
-Dado `intake/README.md`, cuando se lee, entonces dentro de «Recepción desde Gmail (`legales@`)» hay una subsección «Avisos por Pub/Sub (modo continuo)» que explica:
-- que el modo continuo con avisos es por pull (conexión saliente, **sin endpoint público**), que hace `users.watch` al arrancar y cada 24 h, que mantiene el respaldo periódico y que sin las variables o con `--una-vez` el comportamiento no cambia;
-- qué pedirle a IT, en el proyecto de Google Cloud del cliente OAuth: habilitar la API de Pub/Sub, crear el topic y la suscripción pull (con `gcloud pubsub topics create`, `gcloud pubsub subscriptions create … --topic=… --ack-deadline=60 --expiration-period=never`), darle permiso de publicación a `gmail-api-push@system.gserviceaccount.com` sobre el topic (`roles/pubsub.publisher`) y darle a `legales@` `roles/pubsub.subscriber` **solo sobre la suscripción**, sin roles de proyecto (`gcloud pubsub subscriptions add-iam-policy-binding … --member=user:legales@<dominio>`);
-- cómo reautorizar a `legales@` con el scope nuevo: `npm run autorizar-gmail -- --cuenta legales@<dominio> --credenciales <ruta> --con-avisos` (la misma sintaxis de «Autorizar»), que sin la opción se sigue pidiendo solo `gmail.readonly`, y qué hacer si sale `sin_refresh_token` (revocar el acceso de la app en la cuenta de `legales@` y repetir);
-- las tres variables `GMAIL_PUBSUB_*`, que se definen todas o ninguna, y que las credenciales son las de Gmail (el archivo sigue siendo un secreto fuera del repo con `chmod 600`);
-- cómo correrlo (`npm run recibir -- --intervalo 60`), qué significa `--intervalo` en este modo, un ejemplo de la salida y los códigos de error nuevos (`Pub/Sub: …`, incluido `scope_faltante` → reautorizar con `--con-avisos`, y `permiso` → falta `roles/pubsub.subscriber` en la suscripción o la API de Pub/Sub no está habilitada en el proyecto del cliente OAuth);
-- que el programa ahora también habla con `pubsub.googleapis.com` (sin enviar contenido de mails), que no hace `users.stop` al cortar (el watch vence solo y los avisos quedan retenidos en la suscripción), que sigue habiendo un solo proceso `recibir` por base y que, si la organización aplica el control de sesión de Google Cloud, el refresh token puede caducar y habrá que reautorizar.
-
-Otras correcciones del README: la línea que dice que solo habla con `gmail.googleapis.com` y `oauth2.googleapis.com` se corrige; la frase «nada de delegación de dominio …» de «Qué pedirle a IT» se aclara (no hay cuenta de servicio; sigue sin haber delegación de dominio, cadena que fija CA-G32); la fila de `autorizar-gmail` de la tabla de comandos y los pasos de «Autorizar» mencionan `--con-avisos` y el conjunto de scopes; «Estado persistente» deja de decir que Pub/Sub queda afuera; «Pendiente» marca #15 como hecho.
+**CA-P23 · El README dice la verdad sobre el estado y prepara la conexión.**
+Dado `intake/README.md`, cuando se lee, entonces dentro de «Recepción desde Gmail (`legales@`)» hay una subsección «Avisos por Pub/Sub (modo continuo)» que:
+- **abre con el estado**: el ciclo de avisos (pull, watch, ráfagas, respaldo) está implementado y probado con simulación; la conexión real con Google (watch real, suscripción real, credenciales de Pub/Sub) está **pendiente** y el issue #15 sigue abierto; y con las tres variables `recibir` hoy sale con 1 y el mensaje de CA-P25 («los avisos de Pub/Sub todavía no están conectados a Google»);
+- describe lo que hace el ciclo (pull por conexión saliente, **sin endpoint público**, `users.watch` al arrancar y cada 24 h, una sincronización por ráfaga, `ack` después de guardar, respaldo cada `--intervalo`) como comportamiento probado con simulación, y que sin variables o con `--una-vez` no cambia nada;
+- bajo «Cuando se conecte», solo lo que sigue siendo cierto sin código real: habilitar la API de Pub/Sub, crear el topic y la suscripción pull (`gcloud pubsub topics create`, `gcloud pubsub subscriptions create … --topic=… --ack-deadline=60 --expiration-period=never`), darle permiso de publicación a `gmail-api-push@system.gserviceaccount.com` sobre el topic (`roles/pubsub.publisher`) y un `roles/pubsub.subscriber` **solo sobre la suscripción** a la identidad que la lea (cuál es, pendiente: depende de la decisión de credenciales), con `add-iam-policy-binding`;
+- explica las tres variables `GMAIL_PUBSUB_*` (todas o ninguna) y los dos mensajes de configuración, y que las credenciales con las que se hablará con Pub/Sub no están definidas todavía;
+- muestra la salida del ciclo (`watch: vigente hasta …`, `avisos: …`), qué significa `--intervalo` en este modo y la tabla de errores del ciclo (`Pub/Sub: <código>` transitorios y no transitorios, reintento de 10 s, reentrega);
+- lista los límites (un solo proceso por base, sin `users.stop`, `--ack-deadline`, avisos que pueden demorarse o perderse).
+No menciona `--con-avisos`, el scope `pubsub`, `scope_faltante`, `sin_refresh_token` ni `GMAIL_PUBSUB_CREDENCIALES`, ni dice que `recibir` ya habla con `pubsub.googleapis.com`. La línea de `[#15]` en «Pendiente» dice que es **parcial** y que la conexión real está **pendiente**, y no dice «hecho». Se conservan las cadenas que fijan CA-G32 y CA-S19 (`INTAKE_BASE`, `infraestructura aprobada`, `0600`, `delegación de dominio`, `revocar`, `chmod 600`, `Desktop app`, `Internal`, `refresh_invalido`, etc.). La fila de `autorizar-gmail` de la tabla de comandos, el paso 3 de «Autorizar», la línea de «Qué hace» (solo Google: `gmail.googleapis.com` y `oauth2.googleapis.com`), la viñeta de «Qué pedirle a IT» y «Estado persistente» quedan como en `main`.
 
 **CA-P24 · Lo existente no cambia.**
-- Los 260 tests anteriores a #15 pasan sin modificarse. Los únicos archivos de test existentes que se tocan (`buzon-falso.ts`, `gmail-http.test.ts`, `privacidad.test.ts`, `docs.test.ts`, `oauth.test.ts`, `autorizar-gmail.test.ts`) solo reciben código o tests agregados. `credenciales.test.ts` y `src/fuentes/credenciales.ts` quedan idénticos a `main`.
+- Los 260 tests anteriores a #15 pasan sin modificarse. Los únicos archivos de test existentes que se tocan (`buzon-falso.ts`, `privacidad.test.ts`, `docs.test.ts`) solo reciben código o tests agregados (respecto de `main`, ninguna línea eliminada). `gmail-http.test.ts`, `oauth.test.ts`, `autorizar-gmail.test.ts` y `credenciales.test.ts` quedan idénticos a `main`.
 - `npm start` imprime lo mismo que antes.
-- No cambian `src/cli.ts`, `src/intake.ts`, `src/reporte.ts`, `src/resumen.ts`, `src/tipos.ts`, `src/lectores/`, `src/store.ts`, `src/fuentes/gmail.ts`, `src/fuentes/credenciales.ts`, `fixtures/`, `.github/workflows/`, `docs/`. Cambian solo de forma acotada `src/fuentes/oauth.ts` (parámetro `scopes` y comparación por conjunto) y `src/autorizar-gmail.ts` (opción `--con-avisos`). No hay tablas ni migraciones nuevas.
+- No cambian `src/cli.ts`, `src/intake.ts`, `src/reporte.ts`, `src/resumen.ts`, `src/tipos.ts`, `src/lectores/`, `src/store.ts`, `src/fuentes/gmail.ts`, `src/fuentes/gmail-http.ts`, `src/fuentes/credenciales.ts`, `src/fuentes/oauth.ts`, `src/autorizar-gmail.ts`, `package.json`, `fixtures/`, `.github/workflows/`, `docs/`. No existe `src/fuentes/pubsub-http.ts`. Cambian solo `src/recibir.ts` (modo continuo, dependencia `crearAvisos`) y el archivo nuevo `src/fuentes/gmail-avisos.ts`. No hay tablas ni migraciones nuevas.
 - `npm run typecheck` pasa (sintaxis borrable: sin `enum` ni parameter properties).
+
+**CA-P25 · Con las tres variables y sin conexión de avisos, `recibir` no las ignora.**
+Dado `recibir` sin `--una-vez`, con las tres variables `GMAIL_PUBSUB_*` bien definidas, credenciales de Gmail válidas y **sin** una conexión de avisos inyectada (el caso real en esta PR), cuando corre, entonces:
+- stderr muestra exactamente `Los avisos de Pub/Sub todavía no están conectados a Google: quitá las variables GMAIL_PUBSUB_* o usá --una-vez.` (sin valores de las variables);
+- sale con 1, stdout queda vacío, **no abre ni crea la base** y no crea el cliente de Gmail;
+- el orden de los errores es: base (`INTAKE_BASE`), credenciales de Gmail, configuración de avisos (CA-P13) y, por último, este;
+- dado `--una-vez`, o ninguna variable, entonces corre como en #14 (CA-P14).
 
 ## Qué queda afuera
 
+- Todo lo marcado **FUERA DE ESTA PR** (CA-P15, CA-P17, CA-P19 y el mapeo de errores de CA-P18) y los pendientes de «Alcance de esta PR».
 - Endpoint HTTP público, webhook push o cualquier listener.
 - StreamingPull (gRPC) y dependencias nuevas.
 - `users.stop` al cortar el proceso.
@@ -207,7 +206,6 @@ Otras correcciones del README: la línea que dice que solo habla con `gmail.goog
 - Usar el `historyId` o la dirección del aviso para decidir qué leer.
 - `modifyAckDeadline`: si la sincronización tarda más que el plazo de la suscripción, el aviso se reentrega y causa una sincronización extra inocua (el README recomienda `--ack-deadline=60`).
 - Crear el topic, la suscripción o los permisos IAM desde el programa: lo hace IT con el README.
-- Cuenta de servicio, claves JSON, JWT y delegación de dominio.
-- Cambiar lo que pide `autorizar-gmail` por defecto (sigue siendo solo `gmail.readonly`), acotar el access token de Gmail o guardar en el archivo de credenciales qué scopes tiene el token.
+- Cambiar lo que pide `autorizar-gmail` (sigue siendo solo `gmail.readonly`).
 - Cambiar el contrato de `--intervalo` (rango y valor por defecto).
-- Validar contra un proyecto real de Google Cloud: el rol exacto de Gmail sobre el topic, la espera real de un `pull`, la cobertura de `labelIds: INBOX`, que Google respete `scope` en un refresh (si lo ignora, el cliente lo tolera), que la reautorización devuelva refresh token, que el scope `pubsub` esté permitido para la app interna, que el control de sesión de Google Cloud no caduque el refresh token y que topic, suscripción y API habilitada estén en el proyecto del cliente OAuth son riesgos de despliegue (diseño, decisión 20).
+- Validar contra un proyecto real de Google Cloud (diseño, decisión 20, diferida).
