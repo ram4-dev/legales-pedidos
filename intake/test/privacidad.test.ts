@@ -394,12 +394,18 @@ test('CA-P21: los tests de avisos usan solo direcciones @empresa.test, no escrib
 
 test('CA-P22: package.json no suma dependencias y src/ no importa SDK de Google ni @google-cloud', () => {
   const intake = fileURLToPath(new URL('..', import.meta.url));
-  const pkg = JSON.parse(readFileSync(join(intake, 'package.json'), 'utf8')) as {
-    scripts: Record<string, string>; dependencies: Record<string, string>;
-  };
-  assert.deepEqual(Object.keys(pkg.dependencies), ['postal-mime']);
-  assert.equal(pkg.scripts['recibir'], 'node src/recibir.ts');
-  assert.equal(pkg.scripts['autorizar-gmail'], 'node src/autorizar-gmail.ts');
+  const pkg = JSON.parse(readFileSync(join(intake, 'package.json'), 'utf8')) as Record<string, unknown>;
+  // Valores fijos, idénticos a los de main: el issue no toca package.json.
+  assert.deepEqual(pkg['dependencies'], { 'postal-mime': '4.2.1' });
+  assert.deepEqual(pkg['devDependencies'], { typescript: '7.0.2', '@types/node': '26.6.11' });
+  assert.deepEqual(pkg['engines'], { node: '>=26' });
+  assert.deepEqual(pkg['scripts'], {
+    test: "node --test 'test/**/*.test.ts'",
+    start: 'node src/cli.ts fixtures/bandeja-demo',
+    recibir: 'node src/recibir.ts',
+    'autorizar-gmail': 'node src/autorizar-gmail.ts',
+    typecheck: 'tsc --noEmit',
+  });
   const sdk = /['"](googleapis|google-auth-library|@google-cloud\/[^'"]*)(\/[^'"]*)?['"]/;
   let revisados = 0;
   for (const rel of readdirSync(join(intake, 'src'), { recursive: true, encoding: 'utf8' })) {

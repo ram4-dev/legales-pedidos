@@ -404,12 +404,14 @@ test('CA-P11: un error transitorio de pull o de ack se informa y sigue; uno no t
   const fatalPull = armar();
   const permiso = new ErrorPubSub('permiso', 403);
   fatalPull.sus.fallas.pull.push(permiso);
+  fatalPull.sus.antesDePull = (n) => { if (n === 2) fatalPull.ac.abort(); };   // corte que el ciclo no puede tragarse: si no corta en el 1.º pull, termina sin error
   await assert.rejects(fatalPull.correr(), (e: unknown) => e === permiso);
 
   const fatalAck = armar();
   const noExiste = new ErrorPubSub('no_existe', 404);
   fatalAck.sus.fallas.ack.push(noExiste);
   fatalAck.sus.publicar({ historyId: '1013' });
+  fatalAck.sus.antesDePull = (n) => { if (n === 2) fatalAck.ac.abort(); };
   await assert.rejects(fatalAck.correr(), (e: unknown) => e === noExiste);
 });
 
