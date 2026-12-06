@@ -337,3 +337,19 @@ test('CA-N9: la bandeja es [] antes de sincronizar y sus notificaciones tienen e
     assert.deepEqual(Object.keys(x).sort(), esperadas);
   }
 });
+
+test('CA-N7: si el mismo solicitante vuelve con un alta de `en` menor, vale la más temprana', async () => {
+  const altaTardia: HechoIntake = { ...altaSofia, id: 'intake:2', en: '2026-12-01T09:10:00.000Z' };
+  const altaTemprana: HechoIntake = { ...altaSofia, id: 'intake:3', en: '2026-12-01T09:03:00.000Z' };
+  const tomado: HechoGestor = tomadoDe('gestor:1', 'P-0500', 'tomar-0500', '2026-12-01T09:05:00.000Z');
+  const unaSola = await bandejaDeTanda([altaLaura, altaTardia, altaTemprana, tomado]);
+  assert.deepEqual(paresDe(unaSola), ['gestor:1>' + LAURA, 'gestor:1>' + SOFIA]);
+  // el alta temprana llega en una tanda posterior a la tardía y al hecho del Gestor
+  const f = fuentesFicticias([altaLaura, altaTardia, tomado]);
+  const n = nueva(f);
+  await n.sincronizar();
+  assert.deepEqual(paresDe(n.bandeja()), ['gestor:1>' + LAURA]);
+  agregarHecho(f, altaTemprana);
+  await n.sincronizar();
+  assert.deepEqual(n.bandeja(), unaSola);
+});
