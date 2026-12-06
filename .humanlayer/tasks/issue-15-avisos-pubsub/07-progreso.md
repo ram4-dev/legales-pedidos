@@ -15,3 +15,4 @@
 - Etapa 4 (re-review Opus del arreglo del respaldo): 0 bloqueantes; 2 menores de test arreglados. Etapa 5: tester todo pasa (typecheck, 307/307, npm start, smoke). Etapa 7: main sin cambios; PR #18 actualizada a OAuth.
 - Cambio pedido por el dueño: dejar solo lo simulado. Se saca de la PR el cliente real de Pub/Sub, el watch real y --con-avisos (OAuth); queda el ciclo de avisos con suscriptor falso. La PR deja de cerrar #15 (Refs #15).
 - Etapa 2 (recorte a simulado): specs 03–06 reescritas. Delta: S1 (crearAvisos, ErrorPubSub, falla cerrada), S2 (retirar cliente real, OAuth, watch real), S3 README, S4 verificación. Esperado 295 tests.
+- Etapa 3 (recorte): S1–S3 implementadas y commiteadas. 295/295.
