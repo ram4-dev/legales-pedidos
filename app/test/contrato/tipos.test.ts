@@ -212,3 +212,12 @@ test('CA-C31: Gestor extiende FuenteHechos<HechoGestor> y devuelve Promise (type
   assert.ok(gestor.ejecutar({ tipo: 'completar', requestId: 'r', pedidoId: 'P-1', por: 'carla' }) instanceof Promise);
   assert.deepEqual(await gestor.cola('plantilla'), []);
 });
+
+test('CA-T28: ErrorGestor acepta sin_documento y sigue cerrado (typecheck)', () => {
+  const error: ErrorGestor = { error: 'sin_documento' };
+  const decision: Decision = { clase: 'error', ...error };
+  // @ts-expect-error el error de ErrorGestor sigue cerrado
+  const otro: ErrorGestor = { error: 'sin_archivo' };
+  assert.ok(otro);
+  assert.deepEqual(decision, { clase: 'error', error: 'sin_documento' });
+});
