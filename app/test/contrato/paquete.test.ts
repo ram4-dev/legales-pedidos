@@ -22,3 +22,14 @@ test('CA-C1: existen package-lock.json y .gitignore con node_modules/, y tsconfi
   assert.ok(lineas.includes('node_modules/'));
   assert.equal(leer(aqui, 'tsconfig.json'), leer(intake, 'tsconfig.json'));
 });
+
+test('CA-C3: app/README.md explica qué exporta el contrato y cómo importarlo desde un paquete hermano', () => {
+  const readme = leer(aqui, 'README.md');
+  for (const s of [
+    'leerDesde', 'cursor', 'numeroDeCursor', 'decidir', 'huellaDe', 'camposVisibles', 'QUE_VE', 'RepositorioDocumentos', 'empresa.test',
+    '../../app/src/contrato/index.ts', '"type": "module"', 'npm ci', 'npm run typecheck', 'npm test',
+    'no importa nada fuera de su carpeta', 'nunca llevan contenido', '404', 'responsable actual',
+  ]) {
+    assert.ok(readme.includes(s), `falta «${s}»`);
+  }
+});
