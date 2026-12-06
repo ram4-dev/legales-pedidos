@@ -51,3 +51,15 @@ test('CA-P23: el README marca #15 como hecho solo como ciclo simulado, y no prom
   ];
   for (const prohibida of prohibidas) assert.ok(!readme.includes(prohibida), `el README no debe contener «${prohibida}»`);
 });
+
+test('CA-C3: el README del Intake documenta leerDesde, cursor_invalido y que los hechos no llevan contenido', () => {
+  const readme = leer('../README.md');
+  const inicio = readme.indexOf('## Estado persistente (para conectores)');
+  assert.ok(inicio >= 0, 'falta la sección «Estado persistente (para conectores)»');
+  const resto = readme.slice(inicio + 1);
+  const fin = resto.search(/\n## /);
+  const seccion = fin < 0 ? resto : resto.slice(0, fin);
+  for (const s of ['leerDesde(cursor)', 'cursor_invalido', 'FuenteHechos<HechoIntake>', 'asunto', 'cuerpo', 'valores de campos', 'adjuntos', 'idOrigen']) {
+    assert.ok(seccion.includes(s), `falta «${s}» en «Estado persistente (para conectores)»`);
+  }
+});

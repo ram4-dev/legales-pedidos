@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { StatementSync } from 'node:sqlite';
-import type { MensajeEntrante, Parecido, Pedido, ResultadoIntake } from './tipos.ts';
+import type { EventoAuditoria, MensajeEntrante, Parecido, Pedido, ResultadoIntake } from './tipos.ts';
 import type { Listas, Repo } from './intake.ts';   // solo tipos: intake.ts importa este archivo
 import { palabras, textoDe } from './normalizar.ts';
 
@@ -73,6 +73,17 @@ export function leerResultado(db: DatabaseSync, ruta: string): ResultadoIntake {
   const pedidos = filas(db, 'pedidos', ruta);
   const [fusiones, posiblesDuplicados, derivaciones, avisos, eventos] = LISTAS.map(([t]) => filas(db, t, ruta));
   return { pedidos, fusiones, posiblesDuplicados, derivaciones, avisos, eventos } as ResultadoIntake;
+}
+
+// Para el canal de hechos (solo lectura). 0 si no hay eventos.
+export function ultimoOrdenEventos(db: DatabaseSync): number {
+  return Number(db.prepare('SELECT coalesce(max(orden), 0) AS n FROM eventos').get()?.['n'] ?? 0);
+}
+
+// Eventos con orden > desde, en orden. Un JSON ilegible es BaseIncompatible.
+export function eventosDesde(db: DatabaseSync, desde: number, ruta: string): { orden: number; evento: EventoAuditoria }[] {
+  return db.prepare('SELECT orden, json FROM eventos WHERE orden > ? ORDER BY orden').all(desde)
+    .map((f) => ({ orden: Number(f['orden']), evento: parsear(f['json'], 'eventos', ruta) as EventoAuditoria }));
 }
 
 export class RepoSqlite implements Repo {

@@ -40,8 +40,14 @@ docs/
     legales-circuito.png          imagen para leer en GitHub
     generar_diagrama.py           genera el .excalidraw desde código
     construir_visor.py            arma un visor HTML editable
+app/             aplicación de pedidos: un paquete, un módulo por carpeta
+  src/contrato/      tipos, reglas y datos ficticios que importan todos los módulos (#20)
+  src/triage/        (#21, pendiente)
+  src/gestor/        (#21, pendiente)
+  src/notificaciones/, src/auditoria/, src/metricas/   (#23, pendiente)
 intake/          pieza a construir (2)
-api-permisos/    API de permisos obligatoria (3)
+api-permisos/    API de permisos obligatoria (3): paquete aparte que importa app/src/contrato (#22)
+front/           front de pedidos: paquete aparte (#24, pendiente)
 metricas/        cómo sabemos si funciona (4)
 ```
 

@@ -79,3 +79,26 @@ test('estados y motivos son uniones cerradas (verificado por typecheck)', () => 
   const ok: ErrorLectura = { archivo: 'correo/m01.eml', motivo: 'eml_invalido' };
   assert.ok(e && l && ok);
 });
+
+// --- CA-C8: el vocabulario tiene un solo dueño ---
+import type { AccionAuditoria, Canal, MotivoFusion, NombreCampo, TipoConocido, TipoPedido } from '../src/tipos.ts';
+import type * as Vocabulario from '../../app/src/contrato/vocabulario.ts';
+
+test('CA-C8: tipos.ts re-exporta el vocabulario del contrato y no lo redefine (typecheck y fuente)', () => {
+  // @ts-expect-error el contrato no acepta este canal
+  const canal: Canal = 'fax';
+  // @ts-expect-error el contrato no acepta esta acción
+  const accion: AccionAuditoria = 'otra';
+  const iguales: [Canal, TipoPedido, TipoConocido, MotivoFusion, NombreCampo, AccionAuditoria] =
+    ['chat', 'nda', 'proveedor', 'hilo', 'plazo', 'pedido_creado'];
+  const delContrato: [Vocabulario.Canal, Vocabulario.TipoPedido, Vocabulario.TipoConocido, Vocabulario.MotivoFusion, Vocabulario.NombreCampo, Vocabulario.AccionIntake] = iguales;
+  assert.ok(canal && accion && delContrato);
+
+  const src = readFileSync(new URL('src/tipos.ts', aqui), 'utf8');
+  assert.match(src, /export type \{[^}]*\} from '\.\.\/\.\.\/app\/src\/contrato\/vocabulario\.ts'/);
+  for (const nombre of ['Canal', 'TipoPedido', 'TipoConocido', 'EstadoIntake', 'MotivoFusion', 'NombreCampo']) {
+    assert.doesNotMatch(src, new RegExp(`export type ${nombre}\\s*=`));
+  }
+  assert.match(src, /export type AccionAuditoria = AccionIntake;/);
+  assert.doesNotMatch(src, /export type AccionAuditoria =\s*\|/);
+});

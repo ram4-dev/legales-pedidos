@@ -1,0 +1,16 @@
+# Progreso issue 20
+- Tamaño: completo (complexity:high → Opus high). Perfil en `docs/issue-workflow.md` (sin `modelos por etapa`: modelo por defecto de cada agente; review con Opus).
+- Etapa 0: autor `ram4-dev`, sin bloqueos, `npm ci`, typecheck ok, 297/297. Node local v24.23.0.
+- Etapa 1: research hecho (01, 02; 3 investigadores: Intake, dominio, tooling). CodeGraph no disponible.
+- Etapa 2: 03 con Q1 resuelta por el dueño (A · solo el responsable actual).
+- Etapa 3: specs 04 (CA-C1…CA-C32), 05 (firmas, perfil, tabla CA → test) y 06 (grupo A acoplado A1–A6, grupo B independiente B1, verificación V).
+- Próximo: implementación según 06.
+- Etapa 3 (implementación): A1–A6 (un dueño) y B1 (en paralelo) implementadas y commiteadas. app 84/84, intake 313/313.
+- Próximo: etapa 4, review Opus del diff completo contra main.
+- Etapa 4: review Opus: 0 bloqueantes, 4 menores (fila `null`, validación de pedidoId/candidato/en/solicitante en hechos, CA-C21 incompleto, simplificación de gestor.ts) arreglados. intake 314/314, app 84/84.
+- Próximo: etapa 5, tester con todo `verificar`; luego re-review del delta.
+- Etapa 5: tester todo pasa (npm ci + typecheck + tests en intake 314 y app 84, npm start idéntico a main, probar la PR, chequeos de V).
+- Re-review Opus del arreglo: 1 bloqueante (validación de email más estricta que el escritor frenaba leerDesde) y 1 menor (año extendido) arreglados con test; re-check sin bloqueantes. intake 315/315, app 84/84.
+- Queda afuera (en la PR): el remitente se valida con la regla del escritor (tiene «@»); endurecerlo cambiaría el Intake.
+- Próximo: etapa 7, PR.
+- Etapa 7: main sin cambios; PR #25 abierta, issue en agent:review. Merge lo hace el dueño.
