@@ -10,4 +10,4 @@
 - Etapa 4: review Opus: 0 bloqueantes, 2 menores en `test/docs.test.ts` (nombres literales de §8 y chequeos faltantes de CA-P3) arreglados (138492c). api-permisos 39/39.
 - Próximo: etapa 5, tester con todo `verificar`.
 - Etapa 5: tester todo pasa (npm ci + typecheck + tests: intake 315, app 84, api-permisos 39; `npm start` del Intake idéntico a main; probar la PR; curl A/B/P-9999; greps de límites).
-- Etapa 7: main sin cambios. Próximo: push y PR.
+- Etapa 7: main sin cambios; PR #26 abierta, issue en agent:review. Merge lo hace el dueño.
