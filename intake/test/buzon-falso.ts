@@ -4,13 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { eml } from './ayudas.ts';
 import type { ClienteGmail, MensajeRaw, PaginaHistorial } from '../src/fuentes/gmail.ts';
 import { HistorialVencido } from '../src/fuentes/gmail.ts';
-import type { ClienteWatch } from '../src/fuentes/gmail-avisos.ts';
 import { SCOPE } from '../src/fuentes/oauth.ts';
 
 interface Guardado { id: string; labelIds: string[]; raw: string; borrado: boolean }
 
 // Buzón en memoria con la semántica de Gmail que usa sincronizar (05 §9.1).
-export class BuzonFalso implements ClienteGmail, ClienteWatch {
+export class BuzonFalso implements ClienteGmail {
   porPagina = 100;
   minimoValido = 0;                              // historial(desde) con Number(desde) < minimoValido lanza HistorialVencido
   fallarEn: string | null = null;                // mensajeRaw(fallarEn) lanza this.error()

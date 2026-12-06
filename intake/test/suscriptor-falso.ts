@@ -11,6 +11,7 @@ export type AvisoPrueba = { historyId: string | number; emailAddress?: string } 
 export class SuscriptorFalso implements Suscriptor {
   antesDePull: ((n: number) => void) | null = null;   // n = número de llamada a pull (desde 1)
   maximos: number[] = [];                             // el `max` de cada pull
+  señales: AbortSignal[] = [];                        // la señal que recibió cada pull
   acks: string[][] = [];                              // ids de cada ack exitoso
   fallas: { pull: Error[]; ack: Error[] } = { pull: [], ack: [] };   // la próxima llamada saca el primero y lo lanza
   #bitacora: string[];
@@ -49,6 +50,7 @@ export class SuscriptorFalso implements Suscriptor {
     if (this.#pulls > 2000) throw new Error('bucle sin fin');
     this.#bitacora.push('pull');
     this.maximos.push(max);
+    this.señales.push(señal);
     this.antesDePull?.(this.#pulls);
     señal.throwIfAborted();
     const falla = this.fallas.pull.shift();

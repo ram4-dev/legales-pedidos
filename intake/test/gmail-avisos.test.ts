@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ConfigAvisosInvalida, correrContinuo, decodificarAviso, ErrorPubSub, leerConfigAvisos, PAUSA_FALLA_MS, PAUSA_VACIO_MS, RENOVACION_MS, topeDePull, topicCompleto,
@@ -379,6 +379,55 @@ test('CA-P10: topeDePull acota el pull entre 1 s y 30 s y un pull vencido por ti
   assert.deepEqual(t.reloj.esperas, [PAUSA_VACIO_MS]);
   assert.equal(t.e.syncs, 1);
   assert.deepEqual(t.sinSalida().slice(-2), ['pull', 'pull']);
+});
+
+test('CA-P10: cada pull recibe una señal propia con tope de tiempo que aborta con TimeoutError sin cortar el ciclo', async () => {
+  // AbortSignal.timeout usa un temporizador interno que mock.timers no controla: se reemplaza por un control a mano
+  // que registra el tope pedido, para no dormir de verdad.
+  const topes: number[] = [];
+  const vencimientos: AbortController[] = [];
+  mock.method(AbortSignal, 'timeout', (ms: number) => {
+    topes.push(ms);
+    const control = new AbortController();
+    vencimientos.push(control);
+    return control.signal;
+  });
+  try {
+    const t = armar(60_000);
+    t.sus.antesDePull = (n) => {
+      if (n === 1) {
+        assert.deepEqual(topes, [30_000]);                  // min(resto del respaldo, 30 s)
+      } else {
+        const señal = t.sus.señales[0];
+        assert.ok(señal !== undefined);
+        assert.notEqual(señal, t.c.señal);                  // no es la señal del ciclo
+        assert.equal(señal.aborted, false);
+        vencimientos[0]?.abort(new DOMException('tiempo', 'TimeoutError'));
+        assert.equal(señal.aborted, true);                  // vence el tope: el pull se aborta...
+        assert.equal((señal.reason as DOMException).name, 'TimeoutError');
+        assert.equal(t.c.señal.aborted, false);             // ...pero el ciclo sigue
+        t.ac.abort();
+      }
+    };
+    await t.correr();
+    assert.equal(t.sus.señales.length, 2);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test('CA-P3: si cuenta() falló al arrancar, todo aviso legible cuenta como propio: sincroniza y confirma después', async () => {
+  const t = armar();
+  t.c.watch.cuenta = async () => { t.bitacora.push('cuenta'); throw new ErrorGmail('red', null); };
+  t.sus.antesDePull = (n) => {
+    if (n === 1) t.sus.publicar({ historyId: '1013', emailAddress: 'sofia.paz@empresa.test' });
+    if (n === 2) t.ac.abort();
+  };
+  await t.correr();
+  assert.deepEqual(t.error, ['Gmail: red; se reintenta en 60 s']);
+  assert.equal(t.e.syncs, 2);                                 // la inicial y la del aviso
+  assert.deepEqual(t.sinSalida(), ['cuenta', 'sync', 'pull', 'sync', 'ack ack-de-prueba-1', 'pull']);
+  assert.deepEqual(t.salida.filter((l) => l.startsWith('avisos:')), ['avisos: 1 recibidos (historyId máx 1013)']);
 });
 
 test('CA-P11: un error transitorio de pull o de ack se informa y sigue; uno no transitorio corta', async () => {
