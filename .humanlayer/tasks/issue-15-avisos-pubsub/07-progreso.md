@@ -17,3 +17,4 @@
 - Etapa 2 (recorte a simulado): specs 03–06 reescritas. Delta: S1 (crearAvisos, ErrorPubSub, falla cerrada), S2 (retirar cliente real, OAuth, watch real), S3 README, S4 verificación. Esperado 295 tests.
 - Etapa 3 (recorte): S1–S3 implementadas y commiteadas. 295/295.
 - Etapa 4 (review Opus del recorte): bloqueante = descripción de la PR (Closes #15) corregida; 3 menores de test arreglados. 297/297.
+- Etapa 5: tester todo pasa (typecheck, 297/297, npm start, smoke, archivos de #14 idénticos a main). Etapa 7: main sin cambios; PR #18 con descripción Refs #15; issue en agent:review y comentado con lo pendiente.

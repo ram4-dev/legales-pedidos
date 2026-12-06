@@ -475,3 +475,4 @@ Para la PR que conecte con Google: el código y la spec de la revisión 2 están
 - `git show 87e9194:intake/src/fuentes/oauth.ts` y `…:intake/src/autorizar-gmail.ts` (`scopes`, comparación por conjunto, `--con-avisos`);
 - `git show 87e9194:.humanlayer/tasks/issue-15-avisos-pubsub/05-spec-tecnica-avisos-pubsub.md` (§2.2, §2.3, §2.7, §4.3 a §4.5, CA-P15, CA-P17 a CA-P19).
 Pasos previstos: (1) decidir credenciales (OAuth con el refresh token de `legales@` o cuenta de servicio; decisiones 2, 21 a 23 y 26); (2) reponer esos archivos y tests; (3) cambiar el default de `crearAvisos` por la conexión real (`{ suscriptor: crearSuscriptor(config, cred, { señal }), watch: crearClienteGmail(cred, { señal }) }`) y sumar un test que lo compruebe; (4) retirar CA-P25 o reducirlo a «sin credenciales de Pub/Sub»; (5) validar contra un proyecto real (decisión 20).
+- Revisión posterior: 2 tests más (tope del pull y cuenta desconocida) → total final **297**.
