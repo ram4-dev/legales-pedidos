@@ -175,10 +175,11 @@ test('CA-N13: colaPorRuta mide hasta el primer tomado, cuenta las dos colas de u
     revision_especializada: { n: 2, medianaMs: 50 * 60_000, p90Ms: 60 * 60_000 },
   });
   assert.deepEqual(Object.keys(colaPorRuta), [...RUTAS]);
-  // P-0103 (segundo tomado) y P-0109 (cola abierta) no suman: sin ellos el resultado es el mismo
-  const sin = escenaMetricas.filter((h) => h.pedidoId !== 'P-0103' && h.pedidoId !== 'P-0109');
-  assert.equal((await calculadas(numerar(sin))).calcular().colaPorRuta.plantilla.n, 4);
-  assert.equal((await calculadas(numerar(sin))).calcular().colaPorRuta.redaccion.n, 2);
+  // el segundo tomado de P-0103 y el pedido abierto P-0109 no suman: sin ellos el resultado es el mismo
+  const sin = escenaMetricas.filter((h) => !(h.origen === 'gestor' && h.pedidoId === 'P-0103' && h.requestId === 'P-0103-tomado-2') && h.pedidoId !== 'P-0109');
+  assert.equal(sin.length, escenaMetricas.length - 1 - escenaMetricas.filter((h) => h.pedidoId === 'P-0109').length, 'quitó el segundo tomado y P-0109');
+  const sinCola = (await calculadas(numerar(sin))).calcular().colaPorRuta;
+  assert.deepEqual(sinCola, colaPorRuta);
 });
 
 test('CA-N13: un completado sin ingresado o sin ruta no entra en el ciclo', async () => {

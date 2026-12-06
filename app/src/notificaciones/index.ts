@@ -14,7 +14,12 @@ export interface Notificaciones {
   bandeja(): readonly Notificacion[];
 }
 
-interface Alta { readonly para: string; readonly ms: number }
+interface Alta { readonly para: string; ms: number }
+
+// Lo mínimo de un `tomado`/`completado` ya visto: sirve para notificar después a un solicitante cuya alta llega más tarde.
+type CambioVisto = Readonly<{ hechoId: Cursor; pedidoId: string; en: string; ms: number }> & (
+  | { readonly motivo: 'tomado'; readonly estado: EstadoGestor }
+  | { readonly motivo: 'completado'; readonly estado: 'completado' });
 
 function porPara(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -24,12 +29,31 @@ export function crearNotificaciones(fuentes: Fuentes<'intake' | 'gestor'>): Noti
   let cursores: Cursores<'intake' | 'gestor'> = { intake: null, gestor: null };
   const vistas = new Set<string>();
   const altas = new Map<string, Alta[]>();
+  const cambios = new Map<string, CambioVisto[]>();
+  const emitidas = new Set<string>();   // `${hechoId}>${para}` de los tomado/completado ya notificados
   const notificaciones: Notificacion[] = [];
 
+  function notificarCambio(c: CambioVisto, para: string): boolean {
+    const clave = `${c.hechoId}>${para}`;
+    if (emitidas.has(clave)) return false;
+    emitidas.add(clave);
+    const base = { hechoId: c.hechoId, pedidoId: c.pedidoId, para, en: c.en } as const;
+    notificaciones.push(Object.freeze(
+      c.motivo === 'tomado' ? { ...base, motivo: 'tomado', estado: c.estado } as const : { ...base, motivo: 'completado', estado: 'completado' } as const,
+    ));
+    return true;
+  }
+
   function agregarAlta(pedidoId: string, para: string, en: string): void {
+    const ms = Date.parse(en);
     const lista = altas.get(pedidoId) ?? [];
-    if (!lista.some((a) => a.para === para)) lista.push({ para, ms: Date.parse(en) });
+    const previa = lista.find((a) => a.para === para);
+    if (previa === undefined) lista.push({ para, ms });
+    else if (ms < previa.ms) previa.ms = ms;
+    else return;
     altas.set(pedidoId, lista);
+    // los cambios del Gestor ya vistos con `en` posterior o igual al alta le llegan ahora (los que ya recibió no se repiten)
+    for (const c of cambios.get(pedidoId) ?? []) if (c.ms >= ms) notificarCambio(c, para);
   }
 
   const sincronizar = unaALaVez(async (): Promise<ResultadoNotificaciones> => {
@@ -63,17 +87,14 @@ export function crearNotificaciones(fuentes: Fuentes<'intake' | 'gestor'>): Noti
       vistas.add(clave);
       nuevos += 1;
       if (h.accion !== 'tomado' && h.accion !== 'completado') continue;
-      const ms = Date.parse(h.en);
-      const destinatarios = (altas.get(h.pedidoId) ?? []).filter((a) => a.ms <= ms);
+      const base = { hechoId: h.id, pedidoId: h.pedidoId, en: h.en, ms: Date.parse(h.en) } as const;
+      const c: CambioVisto = h.accion === 'tomado' ? { ...base, motivo: 'tomado', estado: h.a } : { ...base, motivo: 'completado', estado: 'completado' };
+      const lista = cambios.get(h.pedidoId) ?? [];
+      lista.push(c);
+      cambios.set(h.pedidoId, lista);
+      const destinatarios = (altas.get(h.pedidoId) ?? []).filter((a) => a.ms <= c.ms);
       if (destinatarios.length === 0) sinDestinatario += 1;
-      for (const a of destinatarios) {
-        const base = { hechoId: h.id, pedidoId: h.pedidoId, para: a.para, en: h.en } as const;
-        notificaciones.push(Object.freeze(
-          h.accion === 'tomado'
-            ? { ...base, motivo: 'tomado', estado: h.a } as const
-            : { ...base, motivo: 'completado', estado: 'completado' } as const,
-        ));
-      }
+      for (const a of destinatarios) notificarCambio(c, a.para);
     }
 
     cursores = l.cursores;

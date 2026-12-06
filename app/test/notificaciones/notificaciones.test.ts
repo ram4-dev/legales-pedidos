@@ -210,6 +210,79 @@ test('CA-N7: tomado y completado notifican a los solicitantes con alta hasta el 
   assert.deepEqual(n.bandeja().filter((x) => x.pedidoId === 'P-0300'), []);
 });
 
+// P-0500: laura (alta 09:00) y sofia (alta 09:02) en el Intake; un tomado (09:07) y un completado (09:09) en el Gestor.
+const ZOE = 'zoe.vega@empresa.test';
+const altaLaura: HechoIntake = { id: 'intake:1', origen: 'intake', en: '2026-12-01T09:00:00.000Z', pedidoId: 'P-0500', accion: 'pedido_creado', canal: 'correo', tipo: 'nda', solicitante: LAURA };
+const altaSofia: HechoIntake = { id: 'intake:2', origen: 'intake', en: '2026-12-01T09:02:00.000Z', pedidoId: 'P-0500', accion: 'solicitante_agregado', solicitante: SOFIA, motivo: 'hilo', confianza: 1 };
+const altaZoe: HechoIntake = { id: 'intake:3', origen: 'intake', en: '2026-12-01T09:08:00.000Z', pedidoId: 'P-0500', accion: 'solicitante_agregado', solicitante: ZOE, motivo: 'hilo', confianza: 1 };
+const tomado0500: HechoGestor = tomadoDe('gestor:1', 'P-0500', 'tomar-0500', '2026-12-01T09:07:00.000Z');
+const completado0500: HechoGestor = {
+  ...gestorBase, id: 'gestor:2', en: '2026-12-01T09:09:00.000Z', pedidoId: 'P-0500', requestId: 'completar-0500',
+  de: 'listo_para_entrega', a: 'completado', accion: 'completado',
+};
+const paresDe = (b: readonly Notificacion[]) => b.map((x) => `${x.hechoId}>${x.para}`);
+
+test('CA-N7: un tomado o completado del Gestor notifica al solicitante cuyo alta (anterior) llega en una tanda posterior', async () => {
+  const todo = [altaLaura, altaSofia, altaZoe, tomado0500, completado0500];
+  const unaSola = await bandejaDeTanda(todo);
+  assert.deepEqual(paresDe(unaSola), ['gestor:1>' + LAURA, 'gestor:1>' + SOFIA, 'gestor:2>' + LAURA, 'gestor:2>' + SOFIA, 'gestor:2>' + ZOE]);
+  // el alta de sofia llega en la tanda 2, con `en` anterior al tomado
+  for (const orden of ['intake_primero', 'gestor_primero'] as const) {
+    const f = fuentesFicticias();
+    const n = nueva(f);
+    const tanda1 = orden === 'intake_primero' ? [altaLaura, tomado0500, completado0500] : [tomado0500, completado0500];
+    for (const h of tanda1) agregarHecho(f, h);
+    await n.sincronizar();
+    for (const h of orden === 'intake_primero' ? [altaSofia, altaZoe] : [altaLaura, altaSofia, altaZoe]) agregarHecho(f, h);
+    assert.deepEqual(await n.sincronizar(), { clase: 'ok', nuevos: orden === 'intake_primero' ? 2 : 3 }, orden);
+    assert.deepEqual(n.bandeja(), unaSola, orden);
+    assert.deepEqual(await n.sincronizar(), { clase: 'ok', nuevos: 0 });
+    assert.deepEqual(n.bandeja(), unaSola, orden);
+  }
+});
+
+test('CA-N2: notificaciones: la bandeja no depende de cómo se partan las lecturas ni del orden de llegada entre orígenes', async () => {
+  const hechos = [altaLaura, altaSofia, altaZoe, tomado0500, completado0500];
+  const unaSola = await bandejaDeTanda(hechos);
+  // el orden de cada origen se respeta (cursor), pero entre orígenes llegan intercalados o al revés
+  const orden: readonly (readonly Hecho[])[] = [
+    [tomado0500, completado0500, altaLaura, altaSofia, altaZoe],
+    [tomado0500, altaLaura, completado0500, altaSofia, altaZoe],
+    [altaLaura, altaSofia, tomado0500, altaZoe, completado0500],
+  ];
+  for (const secuencia of orden) {
+    const f = fuentesFicticias();
+    const n = nueva(f);
+    for (const h of secuencia) {
+      agregarHecho(f, h);
+      await n.sincronizar();
+    }
+    assert.deepEqual(n.bandeja(), unaSola);
+  }
+  // un alta con `en` posterior al hecho del Gestor que llega después sigue sin recibirlo
+  const f = fuentesFicticias([altaLaura, tomado0500]);
+  const n = nueva(f);
+  await n.sincronizar();
+  f.intake.agregar({ ...altaZoe, id: 'intake:2' });
+  await n.sincronizar();
+  assert.deepEqual(paresDe(n.bandeja()), ['gestor:1>' + LAURA]);
+});
+
+test('CA-N8: sinDestinatario cuenta el hecho en la pasada en que no tiene a nadie y no vuelve a contarlo cuando una alta posterior lo resuelve', async () => {
+  const f = fuentesFicticias([tomado0500]);
+  const n = nueva(f);
+  assert.deepEqual(await n.sincronizar(), { clase: 'ok', nuevos: 1, sinDestinatario: 1 });
+  assert.deepEqual(n.bandeja(), []);
+  agregarHecho(f, altaLaura);
+  const r = await n.sincronizar();
+  assert.deepEqual(r, { clase: 'ok', nuevos: 1 });
+  assert.equal('sinDestinatario' in r, false);
+  assert.deepEqual(paresDe(n.bandeja()), ['gestor:1>' + LAURA]);
+  // en la misma pasada, el alta del Intake se aplica antes que el hecho del Gestor: no cuenta como sin destinatario
+  const g = fuentesFicticias([altaLaura, tomado0500]);
+  assert.deepEqual(await nueva(g).sincronizar(), { clase: 'ok', nuevos: 2 });
+});
+
 test('CA-N8: un hecho del Gestor sin solicitante conocido no notifica y se cuenta una sola vez en sinDestinatario', async () => {
   const f = fuentesFicticias(escenaMixta);
   const n = nueva(f);

@@ -154,7 +154,7 @@ export interface Notificaciones {
 export function crearNotificaciones(fuentes: Fuentes<'intake' | 'gestor'>): Notificaciones;
 ```
 
-Estado (todo en la clausura): `cursores: Cursores<'intake' | 'gestor'>` (inicial `{ intake: null, gestor: null }`), `vistas: Set<string>` (claves de los hechos ya aplicados), `altas: Map<string, { para: string; ms: number }[]>` (por `pedidoId`; sin emails repetidos), `notificaciones: Notificacion[]`. El objeto devuelto está congelado y tiene solo `sincronizar` y `bandeja`.
+Estado (todo en la clausura): `cursores: Cursores<'intake' | 'gestor'>` (inicial `{ intake: null, gestor: null }`), `vistas: Set<string>` (claves de los hechos ya aplicados), `altas: Map<string, { para: string; ms: number }[]>` (por `pedidoId`; sin emails repetidos; si el mismo email vuelve con un `en` menor, se queda con el menor), `cambios: Map<string, CambioVisto[]>` (por `pedidoId`, los `tomado`/`completado` ya vistos: solo `hechoId`, `pedidoId`, `en`, `ms`, `motivo` y `estado`, sin contenido), `emitidas: Set<string>` (`hechoId>para` de los `tomado`/`completado` ya notificados) y `notificaciones: Notificacion[]`. El objeto devuelto está congelado y tiene solo `sincronizar` y `bandeja`.
 
 `sincronizar = unaALaVez(...)`:
 
@@ -164,11 +164,13 @@ Estado (todo en la clausura): `cursores: Cursores<'intake' | 'gestor'>` (inicial
 
 | Hecho | Efecto |
 |---|---|
-| Intake `pedido_creado`, `solicitante_agregado` | Agrega `{ para: h.solicitante, ms: Date.parse(h.en) }` a `altas[h.pedidoId]` si ese `para` no estaba |
+| Intake `pedido_creado`, `solicitante_agregado` | Agrega `{ para: h.solicitante, ms: Date.parse(h.en) }` a `altas[h.pedidoId]` si ese `para` no estaba (o baja su `ms` si el nuevo es menor). Después emite una `tomado`/`completado` para ese `para` por cada cambio de `cambios[h.pedidoId]` con `ms >= alta.ms` cuyo par `hechoId>para` no esté en `emitidas`: así una alta que llega en una tanda posterior (con `en` anterior al hecho del Gestor) recibe lo que le corresponde |
 | Intake `pedido_incompleto` | Una `faltan_datos` (`estado: 'incompleto'`, `faltan` = copia congelada de `h.faltan`) por cada alta que hay **en ese momento** en `altas[h.pedidoId]` (son las anteriores en el cursor). Sin ningún alta: `sinDestinatario += 1` |
-| Gestor `tomado` | Una `tomado` (`estado: h.a`) por cada alta de `altas[h.pedidoId]` con `ms <= Date.parse(h.en)`. Sin ninguna: `sinDestinatario += 1` |
+| Gestor `tomado` | Guarda el cambio en `cambios[h.pedidoId]` y emite una `tomado` (`estado: h.a`) por cada alta de `altas[h.pedidoId]` con `ms <= Date.parse(h.en)` (sin repetir el par `hechoId>para`). Sin ninguna: `sinDestinatario += 1` |
 | Gestor `completado` | Igual, con `completado` y `estado: 'completado'` |
 | Cualquier otro | Nada (solo entra en `vistas` y cuenta en `nuevos`) |
+
+`sinDestinatario` cuenta un hecho en la pasada en que se lo ve y, al terminar de aplicar todos los hechos del Intake y del Gestor de esa pasada, no tiene a nadie (el Intake se aplica antes, así que un alta de la misma pasada lo resuelve y no cuenta). Si una alta de una pasada posterior lo resuelve, se notifica en esa pasada y el conteo anterior no se retira ni se repite. La bandeja queda igual (mismo contenido y orden) sin importar cómo se partan las lecturas ni el orden de llegada entre orígenes; el orden es `(compararHechos, para)` y no el de aparición.
 
 Cada notificación se arma campo por campo y se congela: `hechoId: h.id`, `pedidoId: h.pedidoId`, `para`, `en: h.en`, `motivo`, `estado` (y `faltan`). `bandeja()` devuelve `Object.freeze([...notificaciones])` (las notificaciones ya están congeladas).
 
@@ -502,7 +504,10 @@ Todos los tests usan `node:test` y `node:assert/strict`. El nombre empieza con e
 | CA-N5 | `app/test/metricas/metricas.test.ts` | `CA-N5: métricas: dos sincronizar a la vez comparten la lectura y una fuente que falla deja el estado intacto` |
 | CA-N6 | `app/test/notificaciones/notificaciones.test.ts` | `CA-N6: pedido_incompleto notifica faltan_datos a los solicitantes acumulados, con el mismo pedidoId` (`intake:2` → 1; `intake:6` → 2; un solicitante agregado después no recibe la anterior) |
 | CA-N7 | idem | `CA-N7: tomado y completado notifican a los solicitantes con alta hasta el hecho y el resto de los hechos no notifica` (bandeja completa de §6.2; segundo `tomado` con otra persona) |
+| CA-N7 | idem | `CA-N7: un tomado o completado del Gestor notifica al solicitante cuyo alta (anterior) llega en una tanda posterior` |
+| CA-N2 | idem | `CA-N2: notificaciones: la bandeja no depende de cómo se partan las lecturas ni del orden de llegada entre orígenes` |
 | CA-N8 | idem | `CA-N8: un hecho del Gestor sin solicitante conocido no notifica y se cuenta una sola vez en sinDestinatario` |
+| CA-N8 | idem | `CA-N8: sinDestinatario cuenta el hecho en la pasada en que no tiene a nadie y no vuelve a contarlo cuando una alta posterior lo resuelve` |
 | CA-N9 | idem | `CA-N9: la bandeja es una copia congelada y ordenada, y el módulo expone solo sincronizar y bandeja` |
 | CA-N9 | idem | `CA-N9: la bandeja es [] antes de sincronizar y sus notificaciones tienen exactamente las claves del tipo` |
 | CA-N10 | `app/test/auditoria/auditoria.test.ts` | `CA-N10: una entrada por hecho con id, origen, en, pedidoId, quien y accion, y de y a en el Gestor` |

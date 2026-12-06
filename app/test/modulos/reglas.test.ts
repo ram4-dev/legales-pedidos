@@ -12,7 +12,9 @@ test('CA-N26: los archivos de los módulos nuevos solo importan lo permitido', (
     const permitido = c === 'lectura' ? /^(\.\/[a-z]+\.ts|\.\.\/contrato\/index\.ts)$/ : /^(\.\/[a-z]+\.ts|\.\.\/contrato\/index\.ts|\.\.\/lectura\/index\.ts)$/;
     for (const f of archivos(c)) {
       const src = leer(c, f);
-      const especificadores = [...src.matchAll(/from\s+'([^']+)'/g), ...src.matchAll(/import\(\s*'([^']+)'/g)].map((m) => m[1] ?? '');
+      const especificadores = [
+        ...src.matchAll(/\bfrom\s+(['"])([^'"]+)\1/g), ...src.matchAll(/\bimport\s*\(\s*(['"])([^'"]+)\1/g), ...src.matchAll(/\bimport\s+(['"])([^'"]+)\1/g),
+      ].map((m) => m[2] ?? '');
       assert.ok(especificadores.length > 0 || f !== 'index.ts', `${c}/${f} no importa nada`);
       for (const e of especificadores) assert.match(e, permitido, `${c}/${f} importa «${e}»`);
       assert.doesNotMatch(src, /import\s*\(/, `${c}/${f} usa import()`);
