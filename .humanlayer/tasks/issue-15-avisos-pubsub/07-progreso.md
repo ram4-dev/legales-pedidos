@@ -13,3 +13,4 @@
 - Etapa 3 (delta OAuth): D1–D4 implementadas y commiteadas. 306/306.
 - Etapa 4 (review Opus del delta OAuth): 1 bloqueante (respaldo no corría con Pub/Sub caído; arreglado + test), 2 menores (orden CA-P13 arreglado; 3 líneas modificadas en tests existentes aceptadas: las pide la spec). 307/307.
 - Etapa 4 (re-review Opus del arreglo del respaldo): 0 bloqueantes; 2 menores de test arreglados. Etapa 5: tester todo pasa (typecheck, 307/307, npm start, smoke). Etapa 7: main sin cambios; PR #18 actualizada a OAuth.
+- Cambio pedido por el dueño: dejar solo lo simulado. Se saca de la PR el cliente real de Pub/Sub, el watch real y --con-avisos (OAuth); queda el ciclo de avisos con suscriptor falso. La PR deja de cerrar #15 (Refs #15).
