@@ -35,3 +35,24 @@ test('CA-G32: el README explica la app interna, qué pedirle a IT, cómo autoriz
   assert.ok(linea14 !== undefined, 'falta la línea de [#14] en «Pendiente»');
   assert.ok(linea14.includes('hecho'), 'la línea de [#14] en «Pendiente» no dice «hecho»');
 });
+
+test('CA-P23: el README explica topic, suscripción, permisos, variables y el modo continuo con avisos', () => {
+  const readme = leer('../README.md');
+  const cadenas = [
+    'Avisos por Pub/Sub', 'GMAIL_PUBSUB_PROYECTO', 'GMAIL_PUBSUB_TOPIC', 'GMAIL_PUBSUB_SUSCRIPCION', 'GMAIL_PUBSUB_CREDENCIALES',
+    'gmail-api-push@system.gserviceaccount.com', 'roles/pubsub.publisher', 'roles/pubsub.subscriber',
+    'gcloud pubsub topics create', 'gcloud pubsub subscriptions create', '--ack-deadline=60', '--expiration-period=never',
+    'pubsub.googleapis.com', 'users.watch', 'sin endpoint público', 'respaldo', 'chmod 600', 'delegación de dominio',
+    'watch: vigente hasta', 'avisos:', 'Pub/Sub:',
+  ];
+  for (const s of cadenas) assert.ok(readme.includes(s), `falta «${s}»`);
+  const pendiente = readme.slice(readme.indexOf('## Pendiente'));
+  const linea15 = pendiente.split(/\r?\n/).find((l) => l.includes('[#15]'));
+  assert.ok(linea15 !== undefined, 'falta la línea de [#15] en «Pendiente»');
+  assert.ok(linea15.includes('hecho'), 'la línea de [#15] en «Pendiente» no dice «hecho»');
+  const persistente = readme.slice(readme.indexOf('## Estado persistente'), readme.indexOf('## Recepción desde Gmail'));
+  assert.ok(persistente.length > 0 && !persistente.includes('Pub/Sub (#15)'), '«Estado persistente» sigue diciendo «Pub/Sub (#15)»');
+  for (const prohibida of ['GOCSPX' + '-', 'ya29' + '.', 'google' + 'usercontent', 'PRIVATE' + ' KEY']) {
+    assert.ok(!readme.includes(prohibida), `el README no debe contener «${prohibida}»`);
+  }
+});
