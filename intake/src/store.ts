@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { closeSync, existsSync, openSync, realpathSync } from 'node:fs';
+import { closeSync, lstatSync, openSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ErrorLectura, MensajeEntrante, MotivoErrorLectura, Pedido, ResultadoIntake } from './tipos.ts';
@@ -61,6 +61,15 @@ export function resolverRutaBase(argumento: string | undefined, env: NodeJS.Proc
   return r;
 }
 
+function lstatSyncSiExiste(ruta: string): ReturnType<typeof lstatSync> | undefined {
+  try {
+    return lstatSync(ruta);
+  } catch (err) {
+    if (codigoDe(err) === 'ENOENT') return undefined;
+    throw err;
+  }
+}
+
 export function abrirStore(ruta: string): Store {
   if (ruta === ':memory:') return new Store(abrirBase(':memory:', ruta), ruta);
   const abs = resolve(ruta);
@@ -73,7 +82,9 @@ export function abrirStore(ruta: string): Store {
   const raiz = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
   let destino: string;
   try {
-    destino = existsSync(abs) ? realpathSync(abs) : join(realDir, basename(abs));
+    const st = lstatSyncSiExiste(abs);
+    // Un enlace simbólico se resuelve; si está colgante, realpathSync falla y se rechaza sin crear nada.
+    destino = st === undefined ? join(realDir, basename(abs)) : realpathSync(abs);
   } catch (err) {
     throw new RutaBaseInvalida(`No se pudo abrir la base ${ruta}: ${codigoDe(err)}`);
   }
@@ -173,14 +184,21 @@ class Store {
   #aplicar(tanda: Tanda): ResultadoEntrada[] {
     const db = this.#db;
     const mensajes = this.#filas('mensajes') as MensajeEntrante[];
-    const resultado = this.leerResultado();
+    const filasPedidos = db.prepare('SELECT id, json FROM pedidos ORDER BY orden').all();
     const jsonCrudo = new Map<string, string>();
     const idsColumna: string[] = [];
-    for (const f of db.prepare('SELECT id, json FROM pedidos ORDER BY orden').all()) {
+    const pedidos = filasPedidos.map((f) => {
       const id = texto(f['id'], 'pedidos');
+      const json = texto(f['json'], 'pedidos');
       idsColumna.push(id);
-      jsonCrudo.set(id, texto(f['json'], 'pedidos'));
-    }
+      jsonCrudo.set(id, json);
+      try {
+        return JSON.parse(json) as Pedido;
+      } catch {
+        throw new BaseIncompatible(`La base ${this.#ruta} tiene una fila ilegible en pedidos.`);
+      }
+    });
+    const resultado: ResultadoIntake = { ...this.leerResultado(), pedidos };
     resultado.pedidos.forEach((p, i) => {
       const esperado = formatearId(i + 1);
       for (const id of [p.id, idsColumna[i]]) {

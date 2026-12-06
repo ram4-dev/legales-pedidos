@@ -279,6 +279,7 @@ test('CA-S8: estadoInicial con un resultado previo continúa la numeración y no
   const primero = m01();
   const resultado = procesarBandeja([primero]);
   assert.equal(resultado.derivaciones.length, 1);
+  const previoJson = JSON.stringify(resultado);
   const e = estadoInicial({ resultado, mensajes: [primero] });
   const otro = mensaje({ idOrigen: 'b@empresa.test', recibidoEn: en(20), cuerpo: T_M02 });
   const resp = mensaje({ idOrigen: 'r@empresa.test', remitente: MR, recibidoEn: en(30), hiloOrigen: ['m01@empresa.test'], cuerpo: 'Gracias' });
@@ -288,6 +289,7 @@ test('CA-S8: estadoInicial con un resultado previo continúa la numeración y no
   const r = resultadoDe(e);
   assert.deepEqual(r.derivaciones.map((d) => d.pedidoId).sort(), ['P-0001', 'P-0002']);
   assert.equal(r.derivaciones.filter((d) => d.pedidoId === 'P-0001').length, 1);
+  assert.equal(JSON.stringify(resultado), previoJson);
 });
 
 test('CA-S16: procesarBandeja equivale a estadoInicial + avanzar + resultadoDe y no modifica la entrada', () => {

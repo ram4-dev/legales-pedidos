@@ -64,6 +64,19 @@ test('CA-S2: abrirStore rechaza rutas dentro del repo (también por enlace) o co
   }
 });
 
+test('CA-S2: un enlace simbólico colgante hacia el repo se rechaza sin crear el archivo de destino', () => {
+  const destino = fileURLToPath(new URL(`../colgante-${process.pid}.sqlite`, import.meta.url));
+  const dir = mkdtempSync(join(raizTmp, 'colgante-'));
+  const enlace = join(dir, 'base.sqlite');
+  symlinkSync(destino, enlace);
+  try {
+    assert.throws(() => abrirStore(enlace), RutaBaseInvalida);
+    assert.equal(existsSync(destino), false);
+  } finally {
+    rmSync(destino, { force: true });
+  }
+});
+
 test('CA-S2: una ruta relativa se resuelve contra el cwd', () => {
   const tmp = mkdtempSync(join(raizTmp, 'cwd-'));
   const antes = process.cwd();
@@ -174,11 +187,12 @@ test('CA-S8: después de reabrir, el próximo pedido es P-0003 y un pedido deriv
     const antes = s.leerResultado();
     assert.equal(antes.derivaciones.length, 2);
     const resp = mensaje({ remitente: L, recibidoEn: en(16), hiloOrigen: ['nda-acme@empresa.test'], cuerpo: 'Gracias' });
-    const nuevo = mensaje({ remitente: MR, recibidoEn: en(17), cuerpo: 'Contrato con proveedor Epsilon Catering S.R.L. para ofrecer catering en eventos internos' });
+    const nuevo = mensaje({ remitente: MR, recibidoEn: en(17), cuerpo: 'NDA con Beta Transportes S.A. para evaluar una alianza de transporte' });
     const r = s.procesarNuevos({ mensajes: [resp, nuevo] });
     assert.deepEqual(r.map((x) => x.clase === 'procesado' && x.pedidoId), ['P-0001', 'P-0003']);
     const despues = s.leerResultado();
     assert.equal(despues.derivaciones.filter((d) => d.pedidoId === 'P-0001').length, 1);
+    assert.equal(despues.eventos.filter((ev) => ev.pedidoId === 'P-0001' && ev.accion === 'derivado_a_triage').length, 1);
     assert.deepEqual(despues.derivaciones.slice(0, 2), antes.derivaciones);
   } finally {
     s.cerrar();
@@ -250,6 +264,10 @@ test('CA-S12: los errores de lectura se registran una vez, salen como error desp
     assert.deepEqual(r2, [{ clase: 'error', ...e }]);
     assert.deepEqual(s.leerErroresLectura(), [e]);
     assert.equal(s.leerCursor('demo'), 'x');
+    const z = { archivo: 'chat/z.json', motivo: 'autor_desconocido' } as const;
+    const b = { archivo: 'chat/a.json', motivo: 'autor_desconocido' } as const;
+    s.procesarNuevos({ mensajes: [], errores: [z, b] });
+    assert.deepEqual(s.leerErroresLectura(), [e, z, b]);
   } finally {
     s.cerrar();
   }

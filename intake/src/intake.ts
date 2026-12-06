@@ -169,7 +169,7 @@ export function estadoInicial(previo?: { resultado: ResultadoIntake; mensajes: r
   }
   const r = previo.resultado;
   return {
-    pedidos: [...r.pedidos],
+    pedidos: structuredClone(r.pedidos),
     mensajesPorId: new Map(previo.mensajes.map((m) => [m.idOrigen, m])),
     siguiente: r.pedidos.length + 1,
     derivados: new Set(r.derivaciones.map((d) => d.pedidoId)),

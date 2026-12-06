@@ -49,6 +49,12 @@ test('CA-S6: la demo en una tanda da el mismo ResultadoIntake que procesarBandej
     const procesados = r.filter((x) => x.clase === 'procesado');
     assert.equal(procesados.length, 19);
     assert.deepEqual(procesados.map((x) => x.idOrigen), ordenados.map((m) => m.idOrigen));
+    const pedidosDe = procesarBandeja(mensajes).pedidos;
+    for (const x of procesados) {
+      const dueno = pedidosDe.find((p) => p.mensajes.includes(x.idOrigen));
+      assert.equal(x.pedidoId, dueno?.id, x.idOrigen);
+    }
+    assert.deepEqual(s.leerErroresLectura(), [{ archivo: 'chat/c08.json', motivo: 'autor_desconocido' }]);
     assert.equal(r.length, 20);
     assert.deepEqual(r.at(-1), { clase: 'error', archivo: 'chat/c08.json', motivo: 'autor_desconocido' });
   });
