@@ -1,4 +1,5 @@
-import { randomBytes } from 'node:crypto';
+import { createPrivateKey, randomBytes } from 'node:crypto';
+import type { KeyObject } from 'node:crypto';
 import {
   closeSync, fsyncSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
@@ -20,18 +21,25 @@ function codigoDe(err: unknown): string {
   return typeof c === 'string' ? c : 'desconocido';
 }
 
-const dentro = (ruta: string) => `El archivo de credenciales ${ruta} queda dentro del repo; usá una ruta fuera de él.`;
-const noRegular = (ruta: string) => `El archivo de credenciales ${ruta} no es un archivo regular.`;
+const dentro = (rotulo: string, ruta: string) => `El archivo de ${rotulo} ${ruta} queda dentro del repo; usá una ruta fuera de él.`;
+const noRegular = (rotulo: string, ruta: string) => `El archivo de ${rotulo} ${ruta} no es un archivo regular.`;
 
 export function rutaCredenciales(argumento: string | undefined, env: NodeJS.ProcessEnv = process.env): string | undefined {
   const r = argumento ?? env[VARIABLES.archivo];
   return r === undefined || r === '' ? undefined : r;
 }
 
+interface OpcionesJson {
+  opcional: boolean;                                        // un archivo que no existe da null en vez de error
+  rotulo: string;                                           // cómo se nombra el archivo en los mensajes
+  forma: string;                                            // qué debe tener el JSON, para el mensaje de «no es válido»
+  valido: (obj: Record<string, unknown>) => boolean;
+}
+
 // Nunca incluye en un mensaje nada leído del archivo: solo la ruta, el modo octal y códigos de fs.
-function leerArchivo(ruta: string, opcional: boolean): Record<string, unknown> | null {
+function leerJson(ruta: string, { opcional, rotulo, forma, valido }: OpcionesJson): Record<string, unknown> | null {
   const abs = resolve(ruta);
-  const noSePudo = (err: unknown) => new CredencialesInvalidas(`No se pudo leer el archivo de credenciales ${ruta}: ${codigoDe(err)}`);
+  const noSePudo = (err: unknown) => new CredencialesInvalidas(`No se pudo leer el archivo de ${rotulo} ${ruta}: ${codigoDe(err)}`);
   let realDir: string;
   try {
     realDir = realpathSync(dirname(abs));
@@ -39,7 +47,7 @@ function leerArchivo(ruta: string, opcional: boolean): Record<string, unknown> |
     if (opcional && codigoDe(err) === 'ENOENT') return null;
     throw noSePudo(err);
   }
-  if (dentroDelRepo(join(realDir, basename(abs)))) throw new CredencialesInvalidas(dentro(ruta));
+  if (dentroDelRepo(join(realDir, basename(abs)))) throw new CredencialesInvalidas(dentro(rotulo, ruta));
   let real: string;
   try {
     real = realpathSync(abs);
@@ -47,24 +55,23 @@ function leerArchivo(ruta: string, opcional: boolean): Record<string, unknown> |
     if (opcional && codigoDe(err) === 'ENOENT') return null;
     throw noSePudo(err);
   }
-  if (dentroDelRepo(real)) throw new CredencialesInvalidas(dentro(ruta));
+  if (dentroDelRepo(real)) throw new CredencialesInvalidas(dentro(rotulo, ruta));
   let mode: number;
   let texto: string;
   try {
     const st = statSync(real);
-    if (!st.isFile()) throw new CredencialesInvalidas(noRegular(ruta));
+    if (!st.isFile()) throw new CredencialesInvalidas(noRegular(rotulo, ruta));
     mode = st.mode;
     if ((mode & 0o077) !== 0) {
       throw new CredencialesInvalidas(
-        `El archivo de credenciales ${ruta} tiene permisos demasiado abiertos (${(mode & 0o777).toString(8).padStart(4, '0')}); usá chmod 600.`);
+        `El archivo de ${rotulo} ${ruta} tiene permisos demasiado abiertos (${(mode & 0o777).toString(8).padStart(4, '0')}); usá chmod 600.`);
     }
     texto = readFileSync(real, 'utf8');
   } catch (err) {
     if (err instanceof CredencialesInvalidas) throw err;
     throw noSePudo(err);
   }
-  const invalido = new CredencialesInvalidas(
-    `El archivo de credenciales ${ruta} no es un JSON válido con clientId, clientSecret y refreshToken.`);
+  const invalido = new CredencialesInvalidas(`El archivo de ${rotulo} ${ruta} no es un JSON válido con ${forma}.`);
   let datos: unknown;
   try {
     datos = JSON.parse(texto);
@@ -74,10 +81,37 @@ function leerArchivo(ruta: string, opcional: boolean): Record<string, unknown> |
   }
   if (typeof datos !== 'object' || datos === null || Array.isArray(datos)) throw invalido;
   const obj = datos as Record<string, unknown>;
-  for (const clave of CLAVES) {
-    if (obj[clave] !== undefined && typeof obj[clave] !== 'string') throw invalido;
-  }
+  if (!valido(obj)) throw invalido;
   return obj;
+}
+
+function leerArchivo(ruta: string, opcional: boolean): Record<string, unknown> | null {
+  return leerJson(ruta, {
+    opcional, rotulo: 'credenciales', forma: 'clientId, clientSecret y refreshToken',
+    valido: (o) => CLAVES.every((k) => o[k] === undefined || typeof o[k] === 'string'),
+  });
+}
+
+export interface CuentaDeServicio { email: string; clave: KeyObject }   // clave RSA privada ya parseada
+
+// Archivo JSON de clave de una cuenta de servicio de Google Cloud: solo se usan client_email y private_key.
+export function leerCuentaDeServicio(ruta: string): CuentaDeServicio {
+  const forma = 'client_email y private_key (clave RSA)';
+  const invalido = () => new CredencialesInvalidas(`El archivo de la cuenta de servicio ${ruta} no es un JSON válido con ${forma}.`);
+  const o = leerJson(ruta, {
+    opcional: false, rotulo: 'la cuenta de servicio', forma,
+    valido: (x) => typeof x.client_email === 'string' && x.client_email !== '' && typeof x.private_key === 'string' && x.private_key !== '',
+  });
+  if (o === null) throw invalido();   // no ocurre: opcional es false
+  let clave: KeyObject;
+  try {
+    clave = createPrivateKey(o.private_key as string);
+    if (clave.asymmetricKeyType !== 'rsa') throw invalido();
+  } catch {
+    // El error de OpenSSL puede traer fragmentos de la clave: no se propaga.
+    throw invalido();
+  }
+  return { email: o.client_email as string, clave };
 }
 
 function leer<K extends Clave>(claves: readonly K[], argumento: string | undefined, env: NodeJS.ProcessEnv, opcional: boolean): Pick<Credenciales, K> {
@@ -123,14 +157,14 @@ export function comprobarDestino(ruta: string): string {
     throw noSePudo(err);
   }
   const destino = join(realDir, basename(abs));
-  if (dentroDelRepo(destino)) throw new CredencialesInvalidas(dentro(ruta));
+  if (dentroDelRepo(destino)) throw new CredencialesInvalidas(dentro('credenciales', ruta));
   let st: ReturnType<typeof lstatSync> | undefined;
   try {
     st = lstatSync(destino);
   } catch (err) {
     if (codigoDe(err) !== 'ENOENT') throw noSePudo(err);
   }
-  if (st !== undefined && !st.isFile()) throw new CredencialesInvalidas(noRegular(ruta));
+  if (st !== undefined && !st.isFile()) throw new CredencialesInvalidas(noRegular('credenciales', ruta));
   return destino;
 }
 

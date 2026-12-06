@@ -1,5 +1,6 @@
 import { setTimeout as dormir } from 'node:timers/promises';
 import type { Credenciales } from './credenciales.ts';
+import type { ClienteWatch } from './gmail-avisos.ts';
 import { HistorialVencido } from './gmail.ts';
 import type { ClienteGmail, MensajeRaw, PaginaHistorial } from './gmail.ts';
 
@@ -51,7 +52,7 @@ const ok = (estado: number) => estado >= 200 && estado < 300;
 const razones = (cuerpo: unknown): string[] =>
   lista(objeto(objeto(cuerpo)['error'])['errors']).map((e) => objeto(e)['reason']).filter((r): r is string => typeof r === 'string');
 
-export function crearClienteGmail(cred: Credenciales, deps: DependenciasHttp = {}): ClienteGmail {
+export function crearClienteGmail(cred: Credenciales, deps: DependenciasHttp = {}): ClienteGmail & ClienteWatch {
   const hacerFetch = deps.fetch ?? globalThis.fetch;
   const esperar = deps.esperar ?? ((ms: number, señal?: AbortSignal) => dormir(ms, undefined, { signal: señal }));
   const azar = deps.azar ?? Math.random;
@@ -119,8 +120,8 @@ export function crearClienteGmail(cred: Credenciales, deps: DependenciasHttp = {
     throw new ErrorGmail('no_autorizado', r.estado);
   }
 
-  // GET a Gmail. Devuelve las respuestas 2xx y 404 (cada método decide qué significa el 404).
-  async function get(ruta: string, params: URLSearchParams): Promise<Respuesta> {
+  // Pedido autenticado a Gmail (GET, o POST con cuerpo JSON). Devuelve las respuestas 2xx y 404 (cada método decide qué significa el 404).
+  async function pedir(metodo: 'GET' | 'POST', ruta: string, params: URLSearchParams, cuerpo?: unknown): Promise<Respuesta> {
     const consulta = params.toString();
     const url = `${API}${ruta}${consulta === '' ? '' : `?${consulta}`}`;
     const usados = { n: 0 };
@@ -128,7 +129,10 @@ export function crearClienteGmail(cred: Credenciales, deps: DependenciasHttp = {
     for (;;) {
       acceso ??= await canjear();
       const token = acceso;
-      const r = await conReintentos(() => unPedido(url, { headers: { authorization: `Bearer ${token}` } }), true, usados);
+      const init: RequestInit = metodo === 'POST'
+        ? { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) }
+        : { method: 'GET', headers: { authorization: `Bearer ${token}` } };
+      const r = await conReintentos(() => unPedido(url, init), true, usados);
       if (ok(r.estado) || r.estado === 404) return r;
       if (r.estado === 401) {
         if (refrescado) throw new ErrorGmail('no_autorizado', 401);
@@ -149,8 +153,26 @@ export function crearClienteGmail(cred: Credenciales, deps: DependenciasHttp = {
   }
 
   return {
+    async cuenta(): Promise<string> {
+      const r = await pedir('GET', '/profile', new URLSearchParams());
+      if (r.estado === 404) throw new ErrorGmail('http', 404);
+      const email = campoTexto(r, 'emailAddress');
+      if (email === '') throw new ErrorGmail('http', r.estado);
+      return email;
+    },
+
+    async watch(topic: string): Promise<{ expiracion: number }> {
+      const r = await pedir('POST', '/watch', new URLSearchParams(), { topicName: topic, labelIds: ['INBOX'], labelFilterBehavior: 'INCLUDE' });
+      if (r.estado === 404) throw new ErrorGmail('http', 404);
+      // Solo se usa `expiration` (epoch ms, como texto de dígitos o entero); el historyId de la respuesta se descarta.
+      const e = objeto(r.cuerpo)['expiration'];
+      const expiracion = typeof e === 'string' && /^\d{1,16}$/.test(e) ? Number(e) : e;
+      if (typeof expiracion !== 'number' || !Number.isSafeInteger(expiracion) || expiracion <= 0) throw new ErrorGmail('http', r.estado);
+      return { expiracion };
+    },
+
     async historyIdActual(): Promise<string> {
-      const r = await get('/profile', new URLSearchParams());
+      const r = await pedir('GET', '/profile', new URLSearchParams());
       if (r.estado === 404) throw new ErrorGmail('http', 404);
       return campoTexto(r, 'historyId');
     },
@@ -161,7 +183,7 @@ export function crearClienteGmail(cred: Credenciales, deps: DependenciasHttp = {
       params.append('historyTypes', 'labelAdded');
       params.append('maxResults', '500');
       if (pagina !== undefined) params.append('pageToken', pagina);
-      const r = await get('/history', params);
+      const r = await pedir('GET', '/history', params);
       if (r.estado === 404) throw new HistorialVencido();
       const historyId = campoTexto(r, 'historyId');
       const datos = objeto(r.cuerpo);
@@ -177,7 +199,7 @@ export function crearClienteGmail(cred: Credenciales, deps: DependenciasHttp = {
     },
 
     async recientes(cota: number): Promise<{ ids: string[]; hayMas: boolean }> {
-      const r = await get('/messages', new URLSearchParams({ labelIds: 'INBOX', maxResults: String(cota) }));
+      const r = await pedir('GET', '/messages', new URLSearchParams({ labelIds: 'INBOX', maxResults: String(cota) }));
       if (r.estado === 404) throw new ErrorGmail('http', 404);
       if (r.cuerpo === undefined) throw new ErrorGmail('http', r.estado);
       const datos = objeto(r.cuerpo);
@@ -186,7 +208,7 @@ export function crearClienteGmail(cred: Credenciales, deps: DependenciasHttp = {
     },
 
     async mensajeRaw(id: string): Promise<MensajeRaw | null> {
-      const r = await get(`/messages/${encodeURIComponent(id)}`, new URLSearchParams({ format: 'raw' }));
+      const r = await pedir('GET', `/messages/${encodeURIComponent(id)}`, new URLSearchParams({ format: 'raw' }));
       if (r.estado === 404) return null;
       // Solo id, labelIds y raw: el snippet y el resto de la respuesta se descartan acá.
       return { id: campoTexto(r, 'id'), labelIds: textos(objeto(r.cuerpo)['labelIds']), raw: campoTexto(r, 'raw') };
