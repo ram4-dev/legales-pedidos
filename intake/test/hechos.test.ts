@@ -259,7 +259,7 @@ test('CA-C17: una fila con pedidoId, candidato, en o solicitante que no tienen l
     JSON.stringify({ ...ok, accion: 'posible_duplicado', detalle: { candidato: 'SECRETO_p2 con espacios', confianza: 0.5 } }),
     JSON.stringify({ ...ok, en: 'SECRETO_p3 ayer a la tarde', accion: 'derivado_a_triage', detalle: { tipo: 'nda' } }),
     JSON.stringify({ ...ok, accion: 'pedido_creado', detalle: { canal: 'chat', tipo: 'nda', solicitante: 'SECRETO p4 sin arroba' } }),
-    JSON.stringify({ ...ok, accion: 'solicitante_agregado', detalle: { solicitante: 'SECRETO p5@x y', motivo: 'hilo', confianza: 1 } }),
+    JSON.stringify({ ...ok, accion: 'solicitante_agregado', detalle: { solicitante: ' secreto_p5@empresa.test ', motivo: 'hilo', confianza: 1 } }),
   ];
   let n = 0;
   for (const fila of filas) {
