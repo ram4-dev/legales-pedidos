@@ -28,8 +28,17 @@ test('CA-T29: la bandeja de demo deja los 9 derivados en colas por ruta y P-0009
   for (const [i, ruta] of RUTAS.entries()) {
     for (const p of colas[i] ?? []) assert.equal((await g.ficha(p.id))?.estado, `en_${ruta}`);
   }
-  assert.equal((await g.ficha('P-0009'))?.estado, 'incompleto');
-  assert.notEqual((await g.ficha('P-0011'))?.estado, 'en_triage');
+  assert.deepEqual(colas.map((c) => c.map((p) => p.id)), [
+    ['P-0001', 'P-0005', 'P-0006', 'P-0007', 'P-0008'],
+    ['P-0002', 'P-0004'],
+    ['P-0003', 'P-0010'],
+  ]);
+  assert.deepEqual(RUTAS, ['plantilla', 'redaccion', 'revision_especializada']);
+  const f9 = await g.ficha('P-0009');
+  assert.deepEqual([f9?.estado, f9?.falta], ['incompleto', ['plazo']]);
+  const f11 = await g.ficha('P-0011');
+  assert.deepEqual([f11?.estado, f11?.falta], ['incompleto', ['tipo']]);
+  assert.deepEqual((await g.ficha('P-0002'))?.solicitantes, ['martin.ruiz@empresa.test', 'sofia.paz@empresa.test']);
   const h = await g.leerDesde(null);
   assert.equal(h.clase === 'ok' && h.hechos.length, 18);
 });

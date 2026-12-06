@@ -74,6 +74,18 @@ test('CA-T5: una fuente que ignora el cursor y repite hechos da el mismo resulta
   assert.deepEqual(await g.ficha('P-0001'), await ref.ficha('P-0001'));
 });
 
+test('CA-T5: hechos repetidos dentro de la misma tanda no hacen retroceder el cursor ni la ficha', async () => {
+  const normal = fuenteEnMemoria([creado('P-0001', 'nda'), { pedidoId: 'P-0001', accion: 'pedido_incompleto', faltan: ['plazo'] }]);
+  const lectura = await normal.leerDesde(null);
+  assert.equal(lectura.clase, 'ok');
+  if (lectura.clase !== 'ok') return;
+  const [uno, dos] = lectura.hechos;
+  assert.ok(uno !== undefined && dos !== undefined);
+  const g = crearGestor({ intake: fuenteFija({ clase: 'ok', hechos: [uno, dos, uno], cursor: dos.id }), ahora: relojFijo() });
+  assert.deepEqual(await g.sincronizar(), { clase: 'ok', cursor: 'intake:2', rechazados: [] });
+  assert.deepEqual(await g.ficha('P-0001'), { id: 'P-0001', estado: 'incompleto', responsable: null, falta: ['plazo'], solicitantes: ['laura.gomez@empresa.test'] });
+});
+
 test('CA-T5: un Gestor nuevo sobre el mismo Intake reconstruye las mismas colas', async () => {
   const { g, fuente } = await conTres();
   const otro = crearGestor({ intake: fuente, ahora: relojFijo() });
@@ -161,7 +173,11 @@ test('CA-T11: las transiciones inválidas devuelven el error del contrato sin re
   await g.ejecutar({ tipo: 'pedir_datos', requestId: 'pd1', pedidoId: 'P-0001', por: 'carla', faltan: ['plazo'] });
   const filas: readonly (readonly [string, ComandoGestor, Decision])[] = [
     ['pedido inexistente', tomar('P-9999', 'carla'), { clase: 'error', error: 'pedido_inexistente' }],
-    ['completar en plantilla', { tipo: 'completar', requestId: 'x1', pedidoId: 'P-0001', por: 'carla' }, { clase: 'error', error: 'transicion_invalida', estado: 'en_plantilla', comando: 'completar' }],
+    ['completar un pedido en cola que nadie tomó', { tipo: 'completar', requestId: 'x1', pedidoId: 'P-0002', por: 'julia' }, { clase: 'error', error: 'transicion_invalida', estado: 'en_redaccion', comando: 'completar' }],
+    ['tomar uno que ya tomó otra persona', tomar('P-0001', 'pablo'), { clase: 'error', error: 'ya_tomado', responsable: 'carla' }],
+    ['tomar uno de otra tarea', tomar('P-0003', 'julia'), { clase: 'error', error: 'otra_tarea', tarea: 'redaccion', ruta: 'revision_especializada' }],
+    ['usuario desconocido', tomar('P-0003', 'fantasma'), { clase: 'error', error: 'usuario_desconocido' }],
+    ['marcar listo sin ser el responsable', { tipo: 'marcar_listo', requestId: 'x6', pedidoId: 'P-0001', por: 'pablo' }, { clase: 'error', error: 'no_es_responsable' }],
     ['escalar sin ser responsable', escalar('P-0001', 'pablo'), { clase: 'error', error: 'no_es_responsable' }],
     ['marcar listo con faltantes', { tipo: 'marcar_listo', requestId: 'x2', pedidoId: 'P-0001', por: 'carla' }, { clase: 'error', error: 'faltan_datos', falta: ['plazo'] }],
     ['asignar ruta a uno ya asignado', { tipo: 'asignar_ruta', requestId: 'x3', pedidoId: 'P-0001', ruta: 'redaccion' }, { clase: 'error', error: 'transicion_invalida', estado: 'en_plantilla', comando: 'asignar_ruta' }],
@@ -180,23 +196,28 @@ test('CA-T11: las transiciones inválidas devuelven el error del contrato sin re
 
 test('CA-T12: julia trabaja un pedido de redacción de punta a punta', async () => {
   const { g } = await conTres();
-  const ok = async (c: ComandoGestor): Promise<void> => assert.equal((await g.ejecutar(c)).clase, 'aplicado', JSON.stringify(c));
-  await ok(tomar('P-0002', 'julia'));
-  await ok({ tipo: 'pedir_datos', requestId: 'j1', pedidoId: 'P-0002', por: 'julia', faltan: ['plazo', 'contraparte'] });
-  assert.deepEqual((await g.ficha('P-0002'))?.falta, ['contraparte', 'plazo']);
-  assert.equal((await g.subirDocumento({ requestId: 'j2', pedidoId: 'P-0002', por: 'julia', contenido: texto('borrador') })).clase, 'aplicado');
-  assert.deepEqual(await g.ejecutar({ tipo: 'marcar_listo', requestId: 'j3', pedidoId: 'P-0002', por: 'julia' }), {
-    clase: 'error', error: 'faltan_datos', falta: ['contraparte', 'plazo'],
-  });
-  await ok({ tipo: 'pedir_datos', requestId: 'j4', pedidoId: 'P-0002', por: 'julia', faltan: [] });
-  await ok({ tipo: 'marcar_listo', requestId: 'j5', pedidoId: 'P-0002', por: 'julia' });
-  assert.equal((await g.ficha('P-0002'))?.estado, 'listo_para_entrega');
-  await ok({ tipo: 'completar', requestId: 'j6', pedidoId: 'P-0002', por: 'julia' });
+  const paso = async (c: ComandoGestor, estado: string, responsable: string | null, falta: readonly string[]): Promise<void> => {
+    assert.equal((await g.ejecutar(c)).clase, 'aplicado', JSON.stringify(c));
+    const f = await g.ficha('P-0002');
+    assert.deepEqual([f?.estado, f?.responsable, f?.falta], [estado, responsable, falta], JSON.stringify(c));
+  };
+  await paso(tomar('P-0002', 'julia'), 'en_redaccion', 'julia', []);
+  await paso({ tipo: 'pedir_datos', requestId: 'j1', pedidoId: 'P-0002', por: 'julia', faltan: ['contraparte'] }, 'en_redaccion', 'julia', ['contraparte']);
+  await paso({ tipo: 'pedir_datos', requestId: 'j2', pedidoId: 'P-0002', por: 'julia', faltan: [] }, 'en_redaccion', 'julia', []);
+  const sub = await g.subirDocumento({ requestId: 'j3', pedidoId: 'P-0002', por: 'julia', contenido: texto('borrador') });
+  assert.equal(sub.clase, 'aplicado');
+  const fSub = await g.ficha('P-0002');
+  assert.deepEqual([fSub?.estado, fSub?.responsable, fSub?.falta], ['en_redaccion', 'julia', []]);
+  await paso({ tipo: 'marcar_listo', requestId: 'j4', pedidoId: 'P-0002', por: 'julia' }, 'listo_para_entrega', 'julia', []);
+  await paso({ tipo: 'completar', requestId: 'j5', pedidoId: 'P-0002', por: 'julia' }, 'completado', 'julia', []);
+  for (const r of RUTAS) assert.equal(ids(await g.cola(r)).includes('P-0002'), false);
   assert.deepEqual(await g.ficha('P-0002'), {
     id: 'P-0002', estado: 'completado', responsable: 'julia', falta: [], solicitantes: ['ana.torres@empresa.test'],
   });
-  const h = await g.leerDesde('gestor:6');
-  assert.deepEqual(h.clase === 'ok' && h.hechos.map((x) => x.accion), ['tomado', 'datos_pedidos', 'version_subida', 'datos_pedidos', 'listo', 'completado']);
+  const h = await g.leerDesde(null);
+  assert.deepEqual(h.clase === 'ok' && h.hechos.filter((x) => x.pedidoId === 'P-0002').map((x) => x.accion), [
+    'ingresado', 'ruta_asignada', 'tomado', 'datos_pedidos', 'datos_pedidos', 'version_subida', 'listo', 'completado',
+  ]);
 });
 
 test('CA-T13: escalar pasa el pedido a la cola de revisión especializada y tomas lo puede tomar', async () => {
@@ -206,6 +227,7 @@ test('CA-T13: escalar pasa el pedido a la cola de revisión especializada y toma
   assert.deepEqual(await g.cola('plantilla'), []);
   assert.deepEqual(ids(await g.cola('revision_especializada')), ['P-0001', 'P-0003']);
   assert.equal((await g.ficha('P-0001'))?.responsable, null);
+  assert.deepEqual(await g.ejecutar({ tipo: 'pedir_datos', requestId: 'pd-carla', pedidoId: 'P-0001', por: 'carla', faltan: ['plazo'] }), { clase: 'error', error: 'no_es_responsable' });
   assert.equal((await g.ejecutar(tomar('P-0001', 'carla', 'otra'))).clase, 'error');
   assert.equal((await g.ejecutar(tomar('P-0001', 'tomas'))).clase, 'aplicado');
   assert.equal((await g.ficha('P-0001'))?.estado, 'en_revision_especializada');
@@ -258,6 +280,19 @@ test('CA-T17: subirDocumento rechazado no deja versiones ni hechos', async () =>
   assert.deepEqual(await g.subirDocumento({ requestId: 'd4', pedidoId: 'P-0001', por: 'carla', contenido: new Uint8Array(0) }), { clase: 'error', error: 'contenido_vacio' });
   assert.deepEqual(await g.documentos.historial('P-9999'), []);
   assert.deepEqual(await instantanea(g, 'P-0001'), antes);
+  // pedido en cola (nadie lo tomó) y pedido completado: sin versión ni hecho
+  const enCola = await instantanea(g, 'P-0002');
+  assert.deepEqual(await g.subirDocumento({ requestId: 'd5', pedidoId: 'P-0002', por: 'julia', contenido: texto('x') }), { clase: 'error', error: 'no_es_responsable' });
+  assert.deepEqual(await instantanea(g, 'P-0002'), enCola);
+  for (const c of [tomar('P-0003', 'tomas'), { tipo: 'marcar_listo', requestId: 'k2', pedidoId: 'P-0003', por: 'tomas' }, { tipo: 'completar', requestId: 'k3', pedidoId: 'P-0003', por: 'tomas' }] as const) {
+    assert.equal((await g.ejecutar(c)).clase, 'aplicado');
+  }
+  const completado = await instantanea(g, 'P-0003');
+  const rc = await g.subirDocumento({ requestId: 'd6', pedidoId: 'P-0003', por: 'tomas', contenido: texto('x') });
+  assert.equal(rc.clase, 'error');
+  assert.deepEqual(await instantanea(g, 'P-0003'), completado);
+  assert.equal(await g.documentos.vigente('P-0003'), undefined);
+  assert.deepEqual(await g.documentos.historial('P-0003'), []);
 });
 
 test('CA-T17: subirDocumento repetido da repetido y con otro contenido da request_id_reusado', async () => {
@@ -286,6 +321,19 @@ test('CA-T18: ejecutar subir_version sin documento coincidente da sin_documento,
   assert.deepEqual(await g.ejecutar({ ...c, requestId: 's3' }), { clase: 'error', error: 'sin_documento' });
 });
 
+test('CA-T18: ejecutar subir_version con otro requestId sobre una versión ya registrada da sin_documento', async () => {
+  const { g } = await conTres();
+  await g.ejecutar(tomar('P-0001', 'carla'));
+  await g.subirDocumento({ requestId: 'd1', pedidoId: 'P-0001', por: 'carla', contenido: texto('abc') });
+  const antes = await instantanea(g, 'P-0001');
+  const { sha256, bytes } = huellaDocumento(texto('abc'));
+  const c: ComandoGestor = { tipo: 'subir_version', requestId: 'nuevo', pedidoId: 'P-0001', por: 'carla', sha256, bytes };
+  assert.deepEqual(await g.ejecutar(c), { clase: 'error', error: 'sin_documento' });
+  assert.deepEqual(await instantanea(g, 'P-0001'), antes);
+  const r = await g.ejecutar({ ...c, requestId: 'd1' });
+  assert.equal(r.clase === 'sin_cambio' && r.motivo, 'repetido');
+});
+
 test('CA-T20: documentos solo expone vigente, historial y contenido (typecheck y ejecución)', async () => {
   const { g } = await conTres();
   // @ts-expect-error el Gestor no expone la escritura de documentos
@@ -312,17 +360,17 @@ test('CA-T22: la ficha de un pedido derivado suma solicitantes después de deriv
   const { g, fuente } = gestorCon(creado('P-0001', 'nda'), derivado('P-0001', 'nda'));
   await g.sincronizar();
   fuente.agregar(
-    { pedidoId: 'P-0001', accion: 'solicitante_agregado', solicitante: 'PABLO.RUIZ@empresa.test', motivo: 'hilo', confianza: 1 },
-    { pedidoId: 'P-0001', accion: 'solicitante_agregado', solicitante: 'pablo.ruiz@empresa.test', motivo: 'hilo', confianza: 1 },
+    { pedidoId: 'P-0001', accion: 'solicitante_agregado', solicitante: 'PABLO.MEDINA@empresa.test', motivo: 'hilo', confianza: 1 },
+    { pedidoId: 'P-0001', accion: 'solicitante_agregado', solicitante: 'pablo.medina@empresa.test', motivo: 'hilo', confianza: 1 },
   );
   await g.sincronizar();
   const f = await g.ficha('P-0001');
   assert.deepEqual(f, {
-    id: 'P-0001', estado: 'en_plantilla', responsable: null, falta: [], solicitantes: ['laura.gomez@empresa.test', 'PABLO.RUIZ@empresa.test'],
+    id: 'P-0001', estado: 'en_plantilla', responsable: null, falta: [], solicitantes: ['laura.gomez@empresa.test', 'PABLO.MEDINA@empresa.test'],
   });
   (f?.solicitantes as string[]).push('intruso@empresa.test');
   (f?.falta as string[]).push('plazo');
-  assert.deepEqual((await g.ficha('P-0001'))?.solicitantes, ['laura.gomez@empresa.test', 'PABLO.RUIZ@empresa.test']);
+  assert.deepEqual((await g.ficha('P-0001'))?.solicitantes, ['laura.gomez@empresa.test', 'PABLO.MEDINA@empresa.test']);
   assert.deepEqual((await g.ficha('P-0001'))?.falta, []);
 });
 

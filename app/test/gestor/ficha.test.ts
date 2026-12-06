@@ -33,16 +33,16 @@ test('CA-T21: conHechoIntake proyecta recibido, incompleto y datos completados',
 
   const e = conHechoIntake(d, hecho({ accion: 'solicitante_agregado', solicitante: 'LAURA.GOMEZ@empresa.test', motivo: 'hilo', confianza: 1 }));
   assert.deepEqual(e?.solicitantes, ['laura.gomez@empresa.test']);
-  const f = conHechoIntake(e, hecho({ accion: 'solicitante_agregado', solicitante: 'pablo.ruiz@empresa.test', motivo: 'hilo', confianza: 1 }));
-  assert.deepEqual(f?.solicitantes, ['laura.gomez@empresa.test', 'pablo.ruiz@empresa.test']);
+  const f = conHechoIntake(e, hecho({ accion: 'solicitante_agregado', solicitante: 'pablo.medina@empresa.test', motivo: 'hilo', confianza: 1 }));
+  assert.deepEqual(f?.solicitantes, ['laura.gomez@empresa.test', 'pablo.medina@empresa.test']);
 
   const derivado = conHechoIntake(f, hecho({ accion: 'derivado_a_triage', tipo: 'nda' }));
   assert.equal(derivado?.estado, 'derivado');
   assert.equal(conHechoIntake(derivado, hecho({ accion: 'pedido_incompleto', faltan: ['plazo'] })), derivado);
   assert.equal(conHechoIntake(derivado, hecho({ accion: 'datos_completados', motivo: 'hilo', completados: ['plazo'] })), derivado);
-  const g = conHechoIntake(derivado, hecho({ accion: 'solicitante_agregado', solicitante: 'ines.mora@empresa.test', motivo: 'hilo', confianza: 1 }));
+  const g = conHechoIntake(derivado, hecho({ accion: 'solicitante_agregado', solicitante: 'diego.alvarez@empresa.test', motivo: 'hilo', confianza: 1 }));
   assert.equal(g?.estado, 'derivado');
-  assert.deepEqual(g?.solicitantes, ['laura.gomez@empresa.test', 'pablo.ruiz@empresa.test', 'ines.mora@empresa.test']);
+  assert.deepEqual(g?.solicitantes, ['laura.gomez@empresa.test', 'pablo.medina@empresa.test', 'diego.alvarez@empresa.test']);
 });
 
 test('CA-T22: armarFicha usa el estado del Gestor y los solicitantes del Intake sin repetir', () => {

@@ -54,7 +54,7 @@ test('CA-T3: las demás acciones del Intake no dan comandos y el hecho no se mod
   const hechos: readonly HechoIntake[] = [
     { ...base, accion: 'pedido_creado', canal: 'correo', tipo: 'nda', solicitante: 'laura.gomez@empresa.test' },
     { ...base, accion: 'mensaje_asociado', canal: 'correo', motivo: 'hilo', confianza: 1 },
-    { ...base, accion: 'solicitante_agregado', solicitante: 'pablo.ruiz@empresa.test', motivo: 'hilo', confianza: 1 },
+    { ...base, accion: 'solicitante_agregado', solicitante: 'pablo.medina@empresa.test', motivo: 'hilo', confianza: 1 },
     { ...base, accion: 'pedido_incompleto', faltan: ['plazo'] },
     { ...base, accion: 'datos_completados', motivo: 'hilo', completados: ['plazo'] },
     { ...base, accion: 'posible_duplicado', candidato: 'P-0002', confianza: 0.5 },

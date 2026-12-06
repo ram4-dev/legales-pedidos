@@ -39,6 +39,7 @@ export function crearGestor(o: {
   const hechos: HechoGestor[] = [];
   let cursorIntake: Cursor | null = null;
   const repo = crearRepositorioEnMemoria(ahora);
+  const versionesRegistradas = new Map<string, number>();   // pedido -> última versión ya publicada como hecho
   let cadena: Promise<unknown> = Promise.resolve();
 
   function enSerie<T>(f: () => T | Promise<T>): Promise<T> {
@@ -63,7 +64,10 @@ export function crearGestor(o: {
     if (v === undefined || v.sha256 !== c.sha256 || v.bytes !== c.bytes || v.subidoPor !== c.por) {
       return { clase: 'error', error: 'sin_documento' };
     }
-    return aplicar(c);
+    if (versionesRegistradas.get(c.pedidoId) === v.version) return { clase: 'error', error: 'sin_documento' };
+    const r = aplicar(c);
+    if (r.clase === 'aplicado') versionesRegistradas.set(c.pedidoId, v.version);
+    return r;
   }
 
   return {
@@ -72,9 +76,9 @@ export function crearGestor(o: {
         const r: LecturaHechos<HechoIntake> = await fuente.leerDesde(cursorIntake);
         if (r.clase === 'cursor_invalido') return { clase: 'error', error: 'cursor_invalido' };
         const rechazados: { hecho: Cursor; error: ErrorGestor['error'] }[] = [];
-        const tope = cursorIntake === null ? undefined : numeroDeCursor('intake', cursorIntake);
         for (const h of r.hechos) {
           const n = numeroDeCursor('intake', h.id);
+          const tope = cursorIntake === null ? undefined : numeroDeCursor('intake', cursorIntake);
           if (n === undefined || (tope !== undefined && n <= tope)) continue;
           const p = conHechoIntake(datosIntake.get(h.pedidoId), h);
           if (p !== undefined) datosIntake.set(h.pedidoId, congelar(p));
