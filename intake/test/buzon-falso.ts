@@ -73,3 +73,61 @@ export class BuzonFalso implements ClienteGmail {
     return m === undefined || m.borrado ? null : { id: m.id, labelIds: [...m.labelIds], raw: m.raw };
   }
 }
+
+// Entorno para los spawnSync: el de este proceso sin GMAIL_* ni INTAKE_BASE, más lo que defina el caso (05 §9.1).
+export function envSinGmail(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [clave, valor] of Object.entries(process.env)) {
+    if (!clave.startsWith('GMAIL_') && clave !== 'INTAKE_BASE') env[clave] = valor;
+  }
+  return { ...env, ...extra };
+}
+
+const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
+const URL_TOKEN = 'https://oauth2.googleapis.com/token';
+const json = (cuerpo: unknown, status = 200) =>
+  new Response(JSON.stringify(cuerpo), { status, headers: { 'content-type': 'application/json' } });
+
+// Traduce el buzón falso a la API real de Gmail y al endpoint de token, para probar el cliente HTTP
+// de punta a punta sin red (05 §9.1). Mientras queden `fallas`, cada GET a Gmail devuelve la primera.
+export function fetchDeBuzon(b: BuzonFalso, o: { snippet?: string; fallas?: Response[] } = {}): typeof fetch {
+  const fallas = o.fallas ?? [];
+  const falso = async (entrada: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const url = new URL(entrada instanceof Request ? entrada.url : String(entrada));
+    const metodo = init?.method ?? (entrada instanceof Request ? entrada.method : 'GET');
+    if (metodo === 'POST' && url.href === URL_TOKEN) {
+      return json({ access_token: 'acceso-de-prueba-no-real', expires_in: 3599, token_type: 'Bearer' });
+    }
+    const ruta = url.href.startsWith(`${API}/`) ? url.pathname.slice(new URL(API).pathname.length) : null;
+    if (metodo !== 'GET' || ruta === null) throw new Error('URL no prevista');
+    const falla = fallas.shift();
+    if (falla !== undefined) return falla;
+    const p = url.searchParams;
+    if (ruta === '/profile') return json({ emailAddress: 'legales@empresa.test', historyId: await b.historyIdActual() });
+    if (ruta === '/history') {
+      let pagina: PaginaHistorial;
+      try {
+        pagina = await b.historial(p.get('startHistoryId') ?? '', p.get('pageToken') ?? undefined);
+      } catch (e) {
+        if (e instanceof HistorialVencido) return json({ error: { code: 404, message: 'Not Found' } }, 404);
+        throw e;
+      }
+      return json({
+        history: [{ id: pagina.historyId, messagesAdded: pagina.ids.map((id) => ({ message: { id, threadId: id } })) }],
+        historyId: pagina.historyId,
+        nextPageToken: pagina.siguiente,
+      });
+    }
+    if (ruta === '/messages') {
+      const r = await b.recientes(Number(p.get('maxResults')));
+      return json({ messages: r.ids.map((id) => ({ id, threadId: id })), nextPageToken: r.hayMas ? 'mas' : undefined });
+    }
+    if (ruta.startsWith('/messages/') && p.get('format') === 'raw') {
+      const m = await b.mensajeRaw(decodeURIComponent(ruta.slice('/messages/'.length)));
+      if (m === null) return json({ error: { code: 404, message: 'Not Found' } }, 404);
+      return json({ id: m.id, threadId: m.id, labelIds: m.labelIds, snippet: o.snippet ?? '', raw: m.raw });
+    }
+    throw new Error('URL no prevista');
+  };
+  return falso as typeof fetch;
+}
