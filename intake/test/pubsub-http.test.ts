@@ -248,3 +248,90 @@ test('CA-P18: una señal abortada relanza su motivo y no es error de red', async
   assert.equal(porTiempo.message, 'Pub/Sub: red');
   assert.equal(enProceso.signal.aborted, false);
 });
+
+// Una respuesta 2xx cuyo cuerpo se corta a mitad de lectura.
+const cuerpoCortado = (): Response => {
+  const cuerpo = new ReadableStream<Uint8Array>({
+    start(control) {
+      control.enqueue(new TextEncoder().encode('{"receivedMessages":['));
+      control.error(new TypeError('terminated'));
+    },
+  });
+  return new Response(cuerpo, { status: 200, headers: { 'content-type': 'application/json' } });
+};
+
+test('CA-P18: un corte de red a mitad del cuerpo de un 2xx es un error de red transitorio en token, pull y ack', async () => {
+  const intentar = async (hacer: () => Promise<unknown>): Promise<unknown> => {
+    try {
+      await hacer();
+    } catch (e) {
+      return e;
+    }
+    throw new Error('no falló');
+  };
+  const esRed = (e: unknown) => {
+    assert.ok(e instanceof ErrorPubSub);
+    assert.equal(e.message, 'Pub/Sub: red');
+    assert.equal(e.transitorio, true);
+  };
+
+  const t = armar();
+  t.fallas.token.push(cuerpoCortado());
+  esRed(await intentar(() => t.cliente.pull(100, SIN_SEÑAL)));
+
+  const p = armar();
+  p.fallas.pull.push(cuerpoCortado());
+  esRed(await intentar(() => p.cliente.pull(100, SIN_SEÑAL)));
+
+  const a = armar();
+  a.fallas.ack.push(cuerpoCortado());
+  esRed(await intentar(() => a.cliente.ack(['ack-de-prueba-1'])));
+
+  // Un 2xx cuyo cuerpo no es JSON sigue siendo un error http, no transitorio.
+  const j = armar();
+  j.fallas.pull.push(new Response('<html>', { status: 200 }));
+  const noJson = await intentar(() => j.cliente.pull(100, SIN_SEÑAL));
+  assert.ok(noJson instanceof ErrorPubSub);
+  assert.equal(noJson.message, 'Pub/Sub: http (HTTP 200)');
+  assert.equal(noJson.transitorio, false);
+
+  // La señal de la llamada o del proceso que corta el cuerpo se relanza tal cual.
+  const llamada = new AbortController();
+  const motivoLlamada = new DOMException('corte', 'AbortError');
+  const l = armar();
+  const señalAlLeer = (): Response => new Response(new ReadableStream<Uint8Array>({
+    start(control) { llamada.abort(motivoLlamada); control.error(new TypeError('terminated')); },
+  }), { status: 200 });
+  l.fallas.pull.push(señalAlLeer());
+  assert.equal(await intentar(() => l.cliente.pull(100, llamada.signal)), motivoLlamada);
+
+  const proceso = new AbortController();
+  const motivoProceso = new DOMException('cierre', 'AbortError');
+  const q = armar({ señal: proceso.signal });
+  q.fallas.ack.push(new Response(new ReadableStream<Uint8Array>({
+    start(control) { proceso.abort(motivoProceso); control.error(new TypeError('terminated')); },
+  }), { status: 200 }));
+  assert.equal(await intentar(() => q.cliente.ack(['ack-de-prueba-1'])), motivoProceso);
+});
+
+test('CA-P18: si el tiempo máximo vence mientras se lee el cuerpo de un 2xx es un error de red y no corta el proceso', async () => {
+  const enProceso = new AbortController();
+  const colgado = (async (entrada: string | URL | Request, init?: RequestInit) => {
+    if (String(entrada) === URL_TOKEN) return tokenOk();
+    const señal = init?.signal as AbortSignal;
+    const cuerpo = new ReadableStream<Uint8Array>({
+      start(control) {
+        control.enqueue(new TextEncoder().encode('{"receivedMessages":['));
+        señal.addEventListener('abort', () => { control.error(señal.reason); }, { once: true });
+      },
+    });
+    return new Response(cuerpo, { status: 200 });
+  }) as typeof fetch;
+  const lento = crearSuscriptor(CONFIG, cuentaDePrueba().cuenta, { fetch: colgado, señal: enProceso.signal, tiempoMaximo: 20 });
+  await assert.rejects(lento.pull(100, SIN_SEÑAL), (e: unknown) => {
+    assert.ok(e instanceof ErrorPubSub);
+    assert.equal(e.message, 'Pub/Sub: red');
+    return true;
+  });
+  assert.equal(enProceso.signal.aborted, false);
+});

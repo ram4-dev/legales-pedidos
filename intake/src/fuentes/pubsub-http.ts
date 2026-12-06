@@ -54,9 +54,28 @@ export function crearSuscriptor(config: ConfigAvisos, cuenta: CuentaDeServicio, 
     try {
       return await hacerFetch(url, { ...init, signal: AbortSignal.any(señales) });
     } catch {
-      if (señalLlamada?.aborted === true) throw señalLlamada.reason;
-      if (señalProceso?.aborted === true) throw señalProceso.reason;
-      throw new ErrorPubSub('red', null);
+      throw fallaDeRed(señalLlamada);
+    }
+  }
+
+  function fallaDeRed(señalLlamada?: AbortSignal): unknown {
+    if (señalLlamada?.aborted === true) return señalLlamada.reason;
+    if (señalProceso?.aborted === true) return señalProceso.reason;
+    return new ErrorPubSub('red', null);
+  }
+
+  // Un corte o el vencimiento del tiempo mientras se lee el cuerpo falla igual que el fetch; un cuerpo que no es JSON es 'http'.
+  async function leerJson(r: Response, señalLlamada?: AbortSignal): Promise<unknown> {
+    let texto: string;
+    try {
+      texto = await r.text();
+    } catch {
+      throw fallaDeRed(señalLlamada);
+    }
+    try {
+      return JSON.parse(texto);
+    } catch {
+      return undefined;
     }
   }
 
@@ -80,12 +99,7 @@ export function crearSuscriptor(config: ConfigAvisos, cuenta: CuentaDeServicio, 
       if (r.status === 400 || r.status === 401) throw new ErrorPubSub('credencial_invalida', r.status);
       throw new ErrorPubSub('no_autorizado', r.status);
     }
-    let datos: Record<string, unknown>;
-    try {
-      datos = objeto(await r.json());
-    } catch {
-      datos = {};
-    }
+    const datos = objeto(await leerJson(r, señalLlamada));
     const token = datos['access_token'];
     if (typeof token !== 'string' || token === '') throw new ErrorPubSub('no_autorizado', r.status);
     venceEn = ahora() + (Number(datos['expires_in']) || 3600) * 1000 - 60_000;
@@ -102,11 +116,9 @@ export function crearSuscriptor(config: ConfigAvisos, cuenta: CuentaDeServicio, 
         body: JSON.stringify(cuerpo),
       }, señalLlamada);
       if (ok(r.status)) {
-        try {
-          return await r.json();
-        } catch {
-          throw new ErrorPubSub('http', r.status);
-        }
+        const datos = await leerJson(r, señalLlamada);
+        if (datos === undefined) throw new ErrorPubSub('http', r.status);
+        return datos;
       }
       soltar(r);
       if (r.status === 401) {

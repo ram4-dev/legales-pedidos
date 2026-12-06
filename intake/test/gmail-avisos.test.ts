@@ -436,3 +436,46 @@ test('CA-P12: la señal corta el ciclo en el pull, durante la sincronización, e
   assert.deepEqual(d.sus.acks, []);
   assert.deepEqual(d.error, []);
 });
+
+test('CA-P5 y CA-P12: si la señal se aborta durante la sincronización que devuelve true no se confirma el aviso en la mano', async () => {
+  const t = armar();
+  t.sus.publicar({ historyId: '1013' });
+  let llamadas = 0;
+  t.c.sincronizar = async () => {
+    llamadas += 1;
+    if (llamadas === 2) { t.ac.abort(); return true; }
+    return true;
+  };
+  await t.correr();
+  assert.equal(llamadas, 2);
+  assert.deepEqual(t.sus.acks, []);
+  assert.deepEqual(t.error, []);
+  assert.deepEqual(t.reloj.esperas, []);
+});
+
+test('CA-P12: si la señal llega durante el ack, que lanza su motivo, el ciclo vuelve sin lanzar ni informar', async () => {
+  const t = armar();
+  t.sus.publicar({ historyId: '1013' });
+  t.sus.ack = async () => {
+    t.ac.abort();
+    throw t.ac.signal.reason;
+  };
+  await t.correr();
+  assert.deepEqual(t.sus.acks, []);
+  assert.deepEqual(t.error, []);
+});
+
+test('CA-P3: un error ajeno en una renovación se informa solo con su nombre, sin su mensaje', async () => {
+  const t = armar(60_000);
+  t.reloj.alEsperar = (n) => {
+    if (n === 1) {
+      t.reloj.avanzar(24 * HORA);
+      t.buzon.falloWatch = () => new Error('sofia.paz@empresa.test');
+    } else if (n === 2) {
+      t.ac.abort();
+    }
+  };
+  await t.correr();
+  assert.deepEqual(t.error, ['Error inesperado: Error; se reintenta en 60 s']);
+  assert.ok(!t.error.join('\n').includes('sofia.paz'));
+});

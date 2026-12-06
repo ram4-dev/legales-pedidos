@@ -46,6 +46,7 @@ export class SuscriptorFalso implements Suscriptor {
   async pull(max: number, señal: AbortSignal): Promise<MensajePubSub[]> {
     señal.throwIfAborted();
     this.#pulls += 1;
+    if (this.#pulls > 2000) throw new Error('bucle sin fin');
     this.#bitacora.push('pull');
     this.maximos.push(max);
     this.antesDePull?.(this.#pulls);
