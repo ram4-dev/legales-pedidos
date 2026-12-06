@@ -36,24 +36,18 @@ test('CA-G32: el README explica la app interna, qué pedirle a IT, cómo autoriz
   assert.ok(linea14.includes('hecho'), 'la línea de [#14] en «Pendiente» no dice «hecho»');
 });
 
-test('CA-P23: el README explica topic, suscripción, permisos, variables y el modo continuo con avisos', () => {
+test('CA-P23: el README solo marca #15 como parcial y simulado, y no promete variables ni comandos de una conexión que no existe', () => {
   const readme = leer('../README.md');
-  const cadenas = [
-    'Avisos por Pub/Sub', 'GMAIL_PUBSUB_PROYECTO', 'GMAIL_PUBSUB_TOPIC', 'GMAIL_PUBSUB_SUSCRIPCION',
-    'todavía no están conectados', 'pendiente', 'simulación',
-    'gmail-api-push@system.gserviceaccount.com', 'roles/pubsub.publisher', 'roles/pubsub.subscriber', 'add-iam-policy-binding',
-    'gcloud pubsub topics create', 'gcloud pubsub subscriptions create', '--ack-deadline=60', '--expiration-period=never',
-    'users.watch', 'sin endpoint público', 'respaldo', 'watch: vigente hasta', 'avisos:', 'Pub/Sub:',
-  ];
-  for (const s of cadenas) assert.ok(readme.includes(s), `falta «${s}»`);
   const pendiente = readme.slice(readme.indexOf('## Pendiente'));
   const linea15 = pendiente.split(/\r?\n/).find((l) => l.includes('[#15]'));
   assert.ok(linea15 !== undefined, 'falta la línea de [#15] en «Pendiente»');
-  assert.ok(linea15.includes('parcial') && linea15.includes('pendiente'), 'la línea de [#15] en «Pendiente» no dice «parcial» y «pendiente»');
+  for (const s of ['parcial', 'simulado', 'gmail-avisos.ts', 'sin conexión', 'recibir', 'abierto']) {
+    assert.ok(linea15.includes(s), `la línea de [#15] en «Pendiente» no dice «${s}»`);
+  }
   assert.ok(!linea15.includes('hecho'), 'la línea de [#15] en «Pendiente» no debe decir «hecho»');
   const prohibidas = [
-    '--con' + '-avisos', 'scope' + '_faltante', 'sin_refresh' + '_token', 'https://www.googleapis.com/auth/' + 'pubsub',
-    'GMAIL_PUBSUB_' + 'CREDENCIALES', 'gcloud iam ' + 'service-accounts',
+    'GMAIL_' + 'PUBSUB', 'gcloud ' + 'pubsub', '--con' + '-avisos', 'scope' + '_faltante', 'sin_refresh' + '_token',
+    'todavía no están ' + 'conectados', 'Avisos por ' + 'Pub/Sub',
     'GOCSPX' + '-', 'ya29' + '.', 'google' + 'usercontent', 'PRIVATE' + ' KEY',
   ];
   for (const prohibida of prohibidas) assert.ok(!readme.includes(prohibida), `el README no debe contener «${prohibida}»`);

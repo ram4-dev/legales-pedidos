@@ -197,97 +197,6 @@ Termina con `Autorización guardada en /srv/intake/gmail.json (permisos 0600). Y
   El modo es `inicial`, `incremental`, `resincronizacion` o `importacion`; después vienen el `historyId` leído al empezar (`-` si no había) y el guardado. «Leídos» son los mails de Recibidos que pasaron por la tanda: procesados (nuevos), ya procesados (estaban en la base) y errores de lectura (en el resumen salen como `gmail:<id>: sin_remitente`, por ejemplo). «Omitidos» son los mails que aparecieron en el historial pero ya no estaban en Recibidos (enviados, spam, papelera, archivados) o se borraron antes de bajarlos: no se guardan y no son errores. Si la resincronización o la importación llegaron al tope, la línea termina con `; tope alcanzado: puede haber más mensajes sin leer`.
 - Un solo proceso `recibir` por base: no hay lock propio entre procesos.
 
-### Avisos por Pub/Sub (modo continuo)
-
-#### Estado
-
-**El ciclo de avisos está implementado y probado con simulación (suscriptor y cliente de watch falsos); la conexión real con Google (watch real, suscripción real, credenciales de Pub/Sub) está pendiente y el issue [#15](https://github.com/ram4-dev/legales-pedidos/issues/15) sigue abierto.**
-
-- Con las tres variables `GMAIL_PUBSUB_*` definidas, `recibir` hoy sale con código 1 y el mensaje `Los avisos de Pub/Sub todavía no están conectados a Google: quitá las variables GMAIL_PUBSUB_* o usá --una-vez.`, sin abrir la base.
-- Sin las variables, o con `--una-vez`, `recibir` funciona como en «Correr»: no cambia nada.
-
-#### Qué hace el ciclo
-
-Probado con simulación, el modo continuo deja de depender solo del sondeo: Gmail publicaría un aviso en un topic de Pub/Sub cada vez que llega un mail a Recibidos y el programa lo recibiría por **pull**: conexión saliente, **sin endpoint público** (no abre ningún puerto ni listener).
-
-- Al arrancar llama a `users.watch` sobre el topic y lo renueva cada 24 h. Después hace una sincronización inicial para recuperar lo que llegó mientras el proceso estaba caído.
-- Una ráfaga de avisos dispara una sola sincronización (la de #14, que lee por `historyId` guardado). El aviso solo es una señal: no decide qué se lee.
-- Confirma (`ack`) los avisos **después** de guardar la tanda en la base. Si la sincronización falla, no confirma y Pub/Sub los reentrega.
-- Los avisos de otra cuenta o ilegibles se confirman sin sincronizar.
-- Mantiene el respaldo: una sincronización cada `--intervalo` aunque no lleguen avisos, porque los avisos pueden demorarse o perderse.
-
-#### Cuando se conecte
-
-Lo que sigue es cierto sin código real y puede prepararlo IT de antemano (con `<proyecto>`, `<topic>`, `<suscripcion>` a elección de IT):
-
-```
-gcloud services enable pubsub.googleapis.com
-gcloud pubsub topics create <topic>
-gcloud pubsub topics add-iam-policy-binding <topic> \
-  --member=serviceAccount:gmail-api-push@system.gserviceaccount.com \
-  --role=roles/pubsub.publisher
-gcloud pubsub subscriptions create <suscripcion> --topic=<topic> \
-  --ack-deadline=60 --expiration-period=never
-gcloud pubsub subscriptions add-iam-policy-binding <suscripcion> \
-  --member=<identidad que lea la suscripción> \
-  --role=roles/pubsub.subscriber
-```
-
-- `gmail-api-push@system.gserviceaccount.com` es la cuenta con la que Gmail publica: necesita `roles/pubsub.publisher` sobre el topic.
-- La suscripción es de tipo pull. `--ack-deadline=60` da un minuto para sincronizar antes de que el aviso se reentregue, y `--expiration-period=never` evita que Pub/Sub la borre por inactividad.
-- `roles/pubsub.subscriber` se da **solo sobre la suscripción**, sin roles de proyecto, a la identidad que la lea.
-- **Pendiente de decisión:** cuál es esa identidad y con qué credenciales lee la suscripción (OAuth de `legales@` o una cuenta de servicio) no está definido. `recibir` hoy no usa credenciales de Pub/Sub.
-
-#### Variables
-
-Se definen **todas o ninguna**: con algunas sí y otras no, el programa sale con 1 y dice cuáles faltan.
-
-| Variable | Qué es |
-|---|---|
-| `GMAIL_PUBSUB_PROYECTO` | id del proyecto de Google Cloud (nombre corto, no la ruta completa) |
-| `GMAIL_PUBSUB_TOPIC` | nombre corto del topic (`<topic>`) |
-| `GMAIL_PUBSUB_SUSCRIPCION` | nombre corto de la suscripción (`<suscripcion>`) |
-
-Mensajes de configuración (nunca llevan valores): `Faltan variables de los avisos de Gmail (…): definí las tres o ninguna.` y `La variable <NOMBRE> no es un nombre válido de Google Cloud.`
-
-#### Salida e `--intervalo`
-
-Con `--intervalo 60`, el ciclo simulado imprime:
-
-```
-watch: vigente hasta 2026-12-13T10:00:00.000Z
-avisos: 1 recibidos (historyId máx 1013)
-gmail incremental: historyId 1000 -> 1013; 13 leídos (12 procesados, 0 ya procesados, 1 errores), 0 omitidos
-```
-
-- `watch: vigente hasta <fecha>` sale al arrancar y en cada renovación; la fecha es UTC y no se guarda en la base.
-- `avisos: <N> recibidos (historyId máx <H>)` cuenta los avisos de la cuenta `legales@` de un pull. Los que no sirven se cuentan aparte: `avisos: <N> ignorados (otra_cuenta)` o `(ilegible)`.
-- Después de cada sincronización se imprime la línea de informe y el resumen de «Correr», con su misma regla.
-- `--intervalo` es el del respaldo y también el del reintento del watch cuando falla.
-- Se corta con Ctrl+C o SIGTERM: imprime `Corte: se guardó hasta la última tanda completa` y sale con 0. **No** llama a `users.stop`.
-
-#### Errores del ciclo
-
-| Situación | stderr | Código |
-|---|---|---|
-| fallo transitorio de `watch` o de la dirección del buzón | `<mensaje del error>; se reintenta en <intervalo> s` | sigue |
-| fallo transitorio de la sincronización | `<mensaje del error>; se reintenta en <intervalo> s` | sigue |
-| fallo transitorio de Pub/Sub al pedir avisos | `<mensaje del error>; se reintenta en 10 s` | sigue |
-| fallo transitorio de Pub/Sub al confirmar | `<mensaje del error>; los avisos se reentregarán` | sigue |
-| `watch` falla al arrancar, error de Pub/Sub no transitorio, sincronización no transitoria o variables inválidas | el mensaje del error | 1 |
-| tres variables y sin conexión de avisos | `Los avisos de Pub/Sub todavía no están conectados a Google: …` | 1 |
-| Ctrl+C o SIGTERM | — (stdout: `Corte: se guardó hasta la última tanda completa`) | 0 |
-
-Los errores de Pub/Sub son `Pub/Sub: <código>`, más ` (HTTP <estado>)` si hubo respuesta. `red` y `cuota_o_servidor` son transitorios (el ciclo reintenta solo); `no_autorizado`, `permiso`, `no_existe` y `http` no lo son. Qué respuesta de Google se traduce a cada código es parte de la conexión real, que está pendiente.
-
-#### Límites
-
-- Un solo proceso `recibir` por base: sigue sin haber lock entre procesos.
-- No llama a `users.stop`: el watch vence solo.
-- Si una sincronización tarda más que `--ack-deadline` (60 s), Pub/Sub reentrega el aviso y se hace una sincronización extra, inocua (lo ya guardado da «ya procesado»).
-- Pub/Sub entrega al menos una vez y sin orden garantizado, y los avisos pueden demorarse o perderse: por eso el respaldo cada `--intervalo`.
-- No crea el topic, la suscripción ni los permisos: lo hace IT con los comandos de arriba.
-
 ### Códigos de salida y errores
 
 | Situación | stdout | stderr | Código |
@@ -300,8 +209,6 @@ Los errores de Pub/Sub son `Pub/Sub: <código>`, más ` (HTTP <estado>)` si hubo
 | Ctrl+C o SIGTERM | lo ya impreso y `Corte: se guardó hasta la última tanda completa` | — | 0 |
 | `autorizar-gmail` correcto | `Abrí esta URL en el navegador e iniciá sesión con <cuenta> (espera máxima: 5 minutos):`, la URL y `Autorización guardada en <ruta> (permisos 0600). Ya podés correr npm run recibir.` | — | 0 |
 | `autorizar-gmail` falla | lo ya impreso | `Autorización fallida: <código>` o el mensaje del problema con las credenciales | 1 |
-| modo continuo con las tres variables `GMAIL_PUBSUB_*` (sin conexión) | — | `Los avisos de Pub/Sub todavía no están conectados a Google: quitá las variables GMAIL_PUBSUB_* o usá --una-vez.` | 1 |
-| modo continuo del ciclo simulado | `watch: …`, `avisos: …` y la línea de informe | ver la tabla de «Avisos por Pub/Sub (modo continuo)» | ver esa tabla |
 
 - Los errores de Gmail son `Gmail: <código>`, más ` (HTTP <estado>)` si hubo respuesta. Códigos: `red`, `cuota_o_servidor` y `cuota_diaria` (transitorios), `no_autorizado`, `refresh_invalido`, `permiso` y `http`. Los fallos de red, los 429, los 500, 502, 503 y 504 y los 403 por límite de frecuencia se reintentan hasta 5 veces con esperas de 1, 2, 4 y 8 s antes de dar el error.
 - `Gmail: refresh_invalido` significa que el refresh token ya no sirve (se revocó, se cambió la contraseña o venció): volver a correr `npm run autorizar-gmail`.
@@ -343,6 +250,6 @@ Con la demo, los tres duplicados dan confianzas de 0,633, 0,65 y 0,7 (se fusiona
 - La bandeja de demo simula el buzón y el canal con archivos. La recepción real del buzón `legales@` (Google Workspace) se divide en tres issues:
   [#13](https://github.com/ram4-dev/legales-pedidos/issues/13) estado persistente en SQLite y procesamiento incremental (hecho, ver «Estado persistente (para conectores)»),
   [#14](https://github.com/ram4-dev/legales-pedidos/issues/14) lectura desde Gmail por historial con OAuth de `legales@` (solo lectura) (hecho, ver «Recepción desde Gmail (`legales@`)») y
-  [#15](https://github.com/ram4-dev/legales-pedidos/issues/15) avisos por Pub/Sub pull y renovación del watch (parcial: el ciclo está implementado y probado con simulación; la conexión real con Google sigue pendiente, ver «Avisos por Pub/Sub (modo continuo)»). La bandeja de demo sigue siendo la base de los tests: ningún test usa mails reales.
+  [#15](https://github.com/ram4-dev/legales-pedidos/issues/15) avisos por Pub/Sub pull y renovación del watch (parcial: ciclo de avisos simulado en `src/fuentes/gmail-avisos.ts`, sin conexión a Google ni integración en `recibir`; sigue abierto). La bandeja de demo sigue siendo la base de los tests: ningún test usa mails reales.
 - El canal de chat real sigue simulado con archivos.
 - Validar con Legales los campos mínimos y los umbrales de duplicados con mensajes reales.

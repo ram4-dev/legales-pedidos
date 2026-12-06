@@ -2,8 +2,6 @@ import { setTimeout } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { CredencialesInvalidas, leerCredenciales } from './fuentes/credenciales.ts';
 import type { Credenciales } from './fuentes/credenciales.ts';
-import { AvisosNoConectados, ConfigAvisosInvalida, correrContinuo, ErrorPubSub, leerConfigAvisos, topicCompleto } from './fuentes/gmail-avisos.ts';
-import type { ConexionAvisos, ConfigAvisos } from './fuentes/gmail-avisos.ts';
 import { crearClienteGmail, ErrorGmail } from './fuentes/gmail-http.ts';
 import { ImportacionConCursor, sincronizar } from './fuentes/gmail.ts';
 import type { ClienteGmail, InformeTanda } from './fuentes/gmail.ts';
@@ -22,8 +20,6 @@ export interface DependenciasRecibir {
   salida: (texto: string) => void;
   error: (texto: string) => void;
   crearCliente: (cred: Credenciales, señal: AbortSignal) => ClienteGmail;
-  crearAvisos: (config: ConfigAvisos, cred: Credenciales, señal: AbortSignal) => ConexionAvisos;
-  ahora: () => number;
   esperar: (ms: number, señal: AbortSignal) => Promise<void>;
   señal: AbortSignal;
   abrirStore: (ruta: string) => Store;
@@ -85,8 +81,7 @@ function reporteDe(store: Store): Reporte {
 // Los errores propios tienen mensajes cerrados; de uno desconocido solo se muestran name y code.
 function mensajeDeError(e: unknown): string {
   if (e instanceof RutaBaseInvalida || e instanceof BaseIncompatible || e instanceof CredencialesInvalidas
-    || e instanceof ErrorGmail || e instanceof ImportacionConCursor || e instanceof ConfigAvisosInvalida
-    || e instanceof ErrorPubSub || e instanceof AvisosNoConectados) return e.message;
+    || e instanceof ErrorGmail || e instanceof ImportacionConCursor) return e.message;
   return errorInesperado(e);
 }
 
@@ -96,8 +91,6 @@ function porDefecto(): DependenciasRecibir {
     salida: (t) => console.log(t),
     error: (t) => console.error(t),
     crearCliente: (cred, señal) => crearClienteGmail(cred, { señal }),
-    crearAvisos: () => { throw new AvisosNoConectados(); },   // falla cerrada hasta que haya conexión real
-    ahora: () => Date.now(),
     esperar: (ms, señal) => setTimeout(ms, undefined, { signal: señal }),
     señal: new AbortController().signal,
     abrirStore,
@@ -119,41 +112,23 @@ export async function recibir(argv: string[], deps: Partial<DependenciasRecibir>
   try {
     const ruta = resolverRutaBase(args.base, d.env);            // no crea nada
     const cred = leerCredenciales(args.credenciales, d.env);    // antes de crear la base (CA-G22)
-    const config = args.unaVez ? null : leerConfigAvisos(d.env);   // con --una-vez no se lee
-    const conexion = config === null ? null : d.crearAvisos(config, cred, d.señal);   // antes de abrir la base: sin conexión sale con 1
-    const abierto = d.abrirStore(ruta);                         // una vez por proceso
-    store = abierto;
+    store = d.abrirStore(ruta);                                 // una vez por proceso
     const cliente = d.crearCliente(cred, d.señal);              // una vez por proceso
     let importar = args.importar;
-    // Una sincronización + informe. true = tanda guardada; false = falla transitoria informada o corte.
-    const vuelta = async (): Promise<boolean> => {
+    for (;;) {
+      if (d.señal.aborted) return corte();
       try {
-        const inf = await sincronizar(cliente, abierto, importar === undefined ? {} : { importar });
+        const inf = await sincronizar(cliente, store, importar === undefined ? {} : { importar });
         importar = undefined;                                    // solo la primera vuelta exitosa importa (CA-G13)
         if (args.unaVez || inf.modo !== 'incremental' || inf.entradas.length > 0) {
           d.salida(lineaInforme(inf));
-          d.salida(resumen(reporteDe(abierto)));
+          d.salida(resumen(reporteDe(store)));
         }
-        return true;
       } catch (e) {
-        if (d.señal.aborted) return false;
+        if (d.señal.aborted) return corte();
         if (!(e instanceof ErrorGmail && e.transitorio) || args.unaVez) throw e;
         d.error(`${e.message}; se reintenta en ${args.intervalo} s`);
-        return false;
       }
-    };
-    if (config !== null && conexion !== null) {   // modo continuo con avisos
-      await correrContinuo({
-        topic: topicCompleto(config), intervaloMs: args.intervalo * 1000,
-        suscriptor: conexion.suscriptor, watch: conexion.watch,
-        sincronizar: vuelta, ahora: d.ahora, esperar: d.esperar, salida: d.salida, error: d.error, señal: d.señal,
-      });
-      return corte();                                            // solo vuelve al abortar la señal
-    }
-    for (;;) {
-      if (d.señal.aborted) return corte();
-      const guardada = await vuelta();
-      if (!guardada && d.señal.aborted) return corte();
       if (args.unaVez) return 0;
       try {
         await d.esperar(args.intervalo * 1000, d.señal);

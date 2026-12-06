@@ -1,6 +1,5 @@
 import type { MensajePubSub, Suscriptor } from '../src/fuentes/gmail-avisos.ts';
 
-export const CONFIG_PRUEBA = { proyecto: 'proyecto-de-prueba', topic: 'topic-de-prueba', suscripcion: 'suscripcion-de-prueba' };
 export const TOPIC_PRUEBA = 'projects/proyecto-de-prueba/topics/topic-de-prueba';
 
 // emailAddress por defecto 'legales@empresa.test'; `crudo` es el `data` tal cual (para avisos ilegibles).

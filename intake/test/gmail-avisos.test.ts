@@ -1,60 +1,12 @@
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ConfigAvisosInvalida, correrContinuo, decodificarAviso, ErrorPubSub, leerConfigAvisos, PAUSA_FALLA_MS, PAUSA_VACIO_MS, RENOVACION_MS, topeDePull, topicCompleto,
+  correrContinuo, decodificarAviso, ErrorPubSub, PAUSA_FALLA_MS, PAUSA_VACIO_MS, RENOVACION_MS, topeDePull,
 } from '../src/fuentes/gmail-avisos.ts';
 import type { Continuo } from '../src/fuentes/gmail-avisos.ts';
 import { ErrorGmail } from '../src/fuentes/gmail-http.ts';
 import { BuzonFalso } from './buzon-falso.ts';
 import { relojFalso, SuscriptorFalso, TOPIC_PRUEBA } from './suscriptor-falso.ts';
-
-const ENV = {
-  GMAIL_PUBSUB_PROYECTO: 'proyecto-de-prueba',
-  GMAIL_PUBSUB_TOPIC: 'topic-de-prueba',
-  GMAIL_PUBSUB_SUSCRIPCION: 'suscripcion-de-prueba',
-};
-
-function rechaza(env: NodeJS.ProcessEnv, mensaje: string): string {
-  let texto = '';
-  assert.throws(() => leerConfigAvisos(env), (err: unknown) => {
-    assert.ok(err instanceof ConfigAvisosInvalida);
-    texto = err.message;
-    assert.equal(texto, mensaje);
-    return true;
-  });
-  return texto;
-}
-
-test('CA-P13: leerConfigAvisos devuelve null sin variables, la config con las tres y lanza nombrando las que faltan o las inválidas', () => {
-  assert.equal(leerConfigAvisos({}), null);
-  assert.equal(leerConfigAvisos({
-    GMAIL_PUBSUB_PROYECTO: '', GMAIL_PUBSUB_TOPIC: '', GMAIL_PUBSUB_SUSCRIPCION: '',
-  }), null);
-  // La cuarta variable de la primera versión ya no existe: sola, no activa los avisos.
-  assert.equal(leerConfigAvisos({ GMAIL_PUBSUB_CREDENCIALES: '/x/pubsub.json' }), null);
-
-  const config = leerConfigAvisos(ENV);
-  assert.deepEqual(config, {
-    proyecto: 'proyecto-de-prueba', topic: 'topic-de-prueba', suscripcion: 'suscripcion-de-prueba'
-  });
-  assert.equal(topicCompleto(config!), 'projects/proyecto-de-prueba/topics/topic-de-prueba');
-
-  rechaza({ GMAIL_PUBSUB_TOPIC: 'topic-de-prueba' },
-    'Faltan variables de los avisos de Gmail (GMAIL_PUBSUB_PROYECTO, GMAIL_PUBSUB_SUSCRIPCION): definí las tres o ninguna.');
-  rechaza({ ...ENV, GMAIL_PUBSUB_SUSCRIPCION: '' },
-    'Faltan variables de los avisos de Gmail (GMAIL_PUBSUB_SUSCRIPCION): definí las tres o ninguna.');
-
-  const invalida = 'La variable GMAIL_PUBSUB_TOPIC no es un nombre válido de Google Cloud.';
-  assert.ok(!rechaza({ ...ENV, GMAIL_PUBSUB_TOPIC: 'a/b' }, invalida).includes('a/b'));
-  rechaza({ ...ENV, GMAIL_PUBSUB_TOPIC: 'x'.repeat(256) }, invalida);
-  assert.equal(leerConfigAvisos({ ...ENV, GMAIL_PUBSUB_TOPIC: 'x'.repeat(255) })?.topic, 'x'.repeat(255));
-
-  // El proyecto inválido se informa antes que el topic inválido.
-  rechaza({ ...ENV, GMAIL_PUBSUB_PROYECTO: 'mal proyecto', GMAIL_PUBSUB_TOPIC: 'a/b' },
-    'La variable GMAIL_PUBSUB_PROYECTO no es un nombre válido de Google Cloud.');
-  rechaza({ ...ENV, GMAIL_PUBSUB_SUSCRIPCION: 'a?b' },
-    'La variable GMAIL_PUBSUB_SUSCRIPCION no es un nombre válido de Google Cloud.');
-});
 
 test('CA-P9: decodificarAviso lee base64 estándar y URL, acepta historyId texto o numérico y rechaza lo ilegible', () => {
   const codificar = (o: unknown, formato: 'base64' | 'base64url' = 'base64') => Buffer.from(JSON.stringify(o)).toString(formato);
