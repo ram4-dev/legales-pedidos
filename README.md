@@ -26,7 +26,7 @@ Propuesta para ordenar cómo el equipo de Legales recibe y gestiona pedidos de c
 | Intake | Módulo de la aplicación de pedidos. Lee **solo** el buzón dedicado `legales@` y el canal de chat de Legales, normaliza, identifica el tipo, valida campos mínimos, detecta duplicados y asigna ID | Pieza elegida para construir · pendiente ([`intake/`](intake/)) |
 | Triage | Módulo. Con el pedido y su tipo decide la ruta: plantilla, redacción o revisión especializada | Pendiente |
 | Gestor de pedidos | Módulo. Estado, quién lo tomó, qué falta, una cola por ruta, link al documento vigente | Pendiente |
-| API de permisos | Servicio aparte, gestionado por 021. `GET /pedidos/{id}/estado` con autorización del lado del servidor | Obligatoria · pendiente ([`api-permisos/`](api-permisos/)) |
+| API de permisos | Servicio aparte, gestionado por 021. `GET /pedidos/{id}/estado` con autorización del lado del servidor | Obligatoria · hecha: `cd api-permisos && npm start` ([`api-permisos/`](api-permisos/)) |
 | Repositorio de documentos | Sistema existente y aprobado. Una versión vigente por pedido, sin enlaces públicos | Se integra, no se construye |
 | Notificaciones, auditoría, métricas | Módulos transversales. Reciben eventos, nunca el contenido del contrato | Pendiente ([`metricas/`](metricas/)) |
 
