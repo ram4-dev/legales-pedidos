@@ -16,6 +16,9 @@ import { eml } from './ayudas.ts';
 import { BuzonFalso, fetchDeBuzon } from './buzon-falso.ts';
 import { recibir } from '../src/recibir.ts';
 import { crearClienteGmail } from '../src/fuentes/gmail-http.ts';
+import { envSinGmail } from './buzon-falso.ts';
+import { autorizarGmail } from '../src/autorizar-gmail.ts';
+import { SCOPE } from '../src/fuentes/oauth.ts';
 
 // CA-22: ninguna cadena sensible de la bandeja de demo (leída del disco) aparece en las salidas transversales.
 
@@ -203,4 +206,80 @@ test('CA-G30: src/ y test/ no tienen prefijos de secretos reales de Google, fuen
   const conStore = gmail.split('\n').filter((l) => l.includes('store.ts'));
   assert.ok(conStore.length > 0);
   for (const l of conStore) assert.ok(l.startsWith('import type'), l);
+});
+
+test('CA-G29: la salida de autorizar-gmail no contiene el refresh token, el código, el client secret ni el access token', async () => {
+  const secretos = ['refresh-de-prueba-no-real', 'codigo-de-prueba', 'secreto-de-prueba-no-real', 'acceso-de-prueba-no-real'];
+  // Google falso (token y perfil) y «navegador» hacia el loopback, como en test/oauth.test.ts.
+  const google = (estadoCanje: number) => (async (entrada: string | URL | Request) => {
+    const url = String(entrada instanceof Request ? entrada.url : entrada);
+    const cuerpo = url === 'https://oauth2.googleapis.com/token'
+      ? { access_token: 'acceso-de-prueba-no-real', refresh_token: 'refresh-de-prueba-no-real', scope: SCOPE, token_type: 'Bearer' }
+      : { emailAddress: 'legales@empresa.test', historyId: '1' };
+    return new Response(JSON.stringify(cuerpo), { status: url.endsWith('/token') ? estadoCanje : 200 });
+  }) as typeof fetch;
+  const navegador = async (url: string) => {
+    const q = new URL(url).searchParams;
+    try {
+      await (await fetch(`${q.get('redirect_uri')}/?${new URLSearchParams({ state: q.get('state') ?? '', code: 'codigo-de-prueba' })}`)).text();
+    } catch {
+      // el resultado se ve en el código de salida
+    }
+  };
+
+  const carpeta = await mkdtemp(join(tmpdir(), 'gmail-'));
+  try {
+    const textos: string[] = [];
+    const correr = (estadoCanje: number) => autorizarGmail(['--cuenta', 'legales@empresa.test', '--credenciales', join(carpeta, 'gmail.json')], {
+      env: { GMAIL_CLIENT_ID: 'id-cliente-de-prueba', GMAIL_CLIENT_SECRET: 'secreto-de-prueba-no-real' },
+      salida: (t) => {
+        textos.push(t);
+        if (t.startsWith('https://accounts.google.com/')) void navegador(t);
+      },
+      error: (t) => { textos.push(t); },
+      fetch: google(estadoCanje),
+      espera: 2000,
+    });
+    assert.equal(await correr(200), 0);
+    assert.equal(await correr(400), 1);
+    const texto = textos.join('\n');
+    assert.ok(texto.includes('Autorización guardada en'));
+    assert.ok(texto.includes('Autorización fallida: canje_rechazado'));
+    for (const s of secretos) assert.ok(!texto.includes(s), `autorizar-gmail filtra ${s}`);
+  } finally {
+    await rm(carpeta, { recursive: true, force: true });
+  }
+});
+
+test('CA-G31: los tests de Gmail usan solo direcciones @empresa.test y los spawn no heredan variables GMAIL_', () => {
+  const test = fileURLToPath(new URL('.', import.meta.url));
+  const archivos = ['buzon-falso.ts', ...['rutas', 'credenciales', 'gmail', 'gmail-http', 'gmail.e2e', 'recibir', 'oauth', 'autorizar-gmail']
+    .map((n) => `${n}.test.ts`)];
+  for (const a of archivos) {
+    const direcciones = readFileSync(join(test, a), 'utf8').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
+    // El dominio no distingue mayúsculas: CA-G2 usa Legales@Empresa.test a propósito.
+    for (const d of direcciones) assert.ok(d.toLowerCase().endsWith('@empresa.test'), `${a}: ${d}`);
+  }
+
+  const previas = { GMAIL_PRUEBA: process.env.GMAIL_PRUEBA, INTAKE_BASE: process.env.INTAKE_BASE };
+  process.env.GMAIL_PRUEBA = 'valor-de-prueba';
+  process.env.INTAKE_BASE = join(tmpdir(), 'gmail-base-de-prueba.sqlite');
+  try {
+    const env = envSinGmail();
+    assert.ok(!('GMAIL_PRUEBA' in env));
+    assert.ok(!('INTAKE_BASE' in env));
+    assert.ok(Object.keys(env).length > 0);
+  } finally {
+    for (const [clave, valor] of Object.entries(previas)) {
+      if (valor === undefined) delete process.env[clave];
+      else process.env[clave] = valor;
+    }
+  }
+
+  for (const a of ['recibir.test.ts', 'autorizar-gmail.test.ts']) {
+    const fuente = readFileSync(join(test, a), 'utf8');
+    assert.ok(fuente.includes('envSinGmail('), a);
+    assert.ok(!fuente.includes('...process.env'), a);
+    for (const linea of fuente.split('\n')) assert.ok(!(linea.includes('spawnSync') && linea.includes('process.env')), `${a}: ${linea}`);
+  }
 });
