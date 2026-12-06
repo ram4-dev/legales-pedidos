@@ -1,6 +1,6 @@
 # app
 
-`app/` es la aplicación de pedidos de Legales. Hoy solo tiene el contrato (`src/contrato/`): los tipos, las reglas y los datos ficticios que importan todos los módulos. Cada módulo nuevo va en su carpeta de `src/` (`triage/`, `gestor/`, `notificaciones/`, `auditoria/`, `metricas/`).
+`app/` es la aplicación de pedidos de Legales. Hoy tiene el contrato (`src/contrato/`: los tipos, las reglas y los datos ficticios que importan todos los módulos), el Triage (`src/triage/`) y el Gestor de pedidos (`src/gestor/`). Cada módulo nuevo va en su carpeta de `src/` (`triage/`, `gestor/`, `notificaciones/`, `auditoria/`, `metricas/`).
 
 ## Comandos
 
@@ -21,6 +21,30 @@ npm test
 - **Permisos**: `QUE_VE`, `rolSobre`, `camposVisibles` y `LecturaEstado`.
 - **Documentos**: `RepositorioDocumentos`, `VersionDocumento` y `linkInterno`.
 - **Datos ficticios**: `USUARIOS`, `usuarioPorId`, `contextoFicticio`, `FICHAS` y `HECHOS_EJEMPLO`, todos con correos `empresa.test`.
+
+## Triage (`src/triage/`)
+
+`comandosDeTriage(hecho)` traduce un hecho `derivado_a_triage` del Intake en dos comandos del Gestor: `ingresar` y `asignar_ruta`. Cualquier otro hecho da una lista vacía. Las reglas son un supuesto a validar con Legales y se cambian en `CRITERIOS_POR_TIPO`:
+
+| Tipo | Plantilla aprobada | Cambios de la contraparte | Revisión especializada | Ruta |
+|---|---|---|---|---|
+| `nda` | sí | no | no | `plantilla` |
+| `proveedor` | no | no | no | `redaccion` |
+| `revision_documento` | no | sí | sí | `revision_especializada` |
+
+## Gestor (`src/gestor/`)
+
+```ts
+const g = crearGestor({ intake: abrirStore(/* … */), ahora: () => new Date().toISOString() });
+await g.sincronizar();
+```
+
+- `sincronizar()` lee los hechos nuevos del Intake y aplica el Triage. El estado vive en memoria: se reconstruye sincronizando desde el principio. Un `cursor_invalido` no reinicia nada.
+- `ejecutar(comando)` aplica un comando del contrato (tomar, avanzar, etc.) con idempotencia por `requestId`.
+- `subirDocumento({ requestId, pedidoId, por, contenido })` es el único camino para subir documentos. `documentos` es de solo lectura (`vigente`, `historial`, `contenido`).
+- `cola(ruta)` lista los pedidos sin responsable de esa ruta, en orden de ingreso.
+- `ficha(id)` arma la ficha de estado; la usa la API de permisos.
+- `leerDesde(cursor)` expone los hechos del Gestor para otros módulos.
 
 ## Cómo lo importa un paquete hermano
 
