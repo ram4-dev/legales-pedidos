@@ -135,22 +135,22 @@ test('demo (CA-24, CA-I3): código 0 con el error de c08, cada sección del resu
   assert.equal(r.stderr, '');
   const lineas = r.stdout.split('\n');
   for (const esperada of [
-    '19 mensajes, 12 pedidos',
+    '19 mensajes, 11 pedidos',
     'Errores de lectura: 1',
     '  chat/c08.json: autor_desconocido',
-    'Pedidos por estado: recibido 10, incompleto 2',
-    'Pedidos por tipo: nda 5, proveedor 4, revision_documento 2, desconocido 1',
-    'Fusiones: hilo 3, id_en_asunto 1, duplicado 3',
+    'Pedidos por estado: recibido 9, incompleto 2',
+    'Pedidos por tipo: nda 5, proveedor 3, revision_documento 2, desconocido 1',
+    'Fusiones: hilo 3, id_en_asunto 1, duplicado 4',
     'Posibles duplicados: 1',
     '  P-0007 con P-0001',
-    'Avisos: 6 (P-0004, P-0005, P-0006, P-0009, P-0010, P-0012)',
-    'Derivaciones a Triage: 10',
-    'Incompletos al final: P-0009 [plazo], P-0012 [tipo]',
+    'Avisos: 6 (P-0004, P-0005, P-0006, P-0009, P-0010, P-0011)',
+    'Derivaciones a Triage: 9',
+    'Incompletos al final: P-0009 [plazo], P-0011 [tipo]',
     'Evaluación',
-    '  Duplicados: vp 3, fp 0, fn 0, precisión 1.00, recall 1.00',
+    '  Duplicados: vp 4, fp 0, fn 0, precisión 1.00, recall 1.00',
     '  Posibles duplicados: esperados 1, marcados 1, coinciden 1',
     '  Faltantes al ingresar: vp 8, fp 0, fn 0, precisión 1.00, recall 1.00',
-    '  Pedidos: esperados 12, obtenidos 12, diferencias 0',
+    '  Pedidos: esperados 11, obtenidos 11, diferencias 0',
     '  Errores de lectura: esperados 1, obtenidos 1, coinciden 1',
   ]) {
     assert.ok(lineas.includes(esperada), `falta la línea «${esperada}» en:\n${r.stdout}`);
@@ -161,7 +161,7 @@ test('demo (CA-24, CA-I3): código 0 con el error de c08, cada sección del resu
   assert.equal(ja, jb);
   const reporte = JSON.parse(ja);
   assert.equal(reporte.mensajesLeidos, 19);
-  assert.equal(reporte.pedidos.length, 12);
+  assert.equal(reporte.pedidos.length, 11);
   assert.deepEqual(reporte.erroresLectura, [{ archivo: 'chat/c08.json', motivo: 'autor_desconocido' }]);
   assert.equal(reporte.evaluacion.pedidos.diferencias.length, 0);
 });

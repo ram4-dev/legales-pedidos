@@ -65,11 +65,18 @@ export interface ResultadoIntake {
   eventos: EventoAuditoria[];
 }
 
-// Asociación (asociar.ts)
-export interface VistaPedido {
-  id: string; tipo: TipoPedido; solicitantes: readonly string[]; contraparte?: string;
-  mensajes: readonly MensajeEntrante[];   // mensajes completos del pedido, para hilo y similitud
-  hashes: ReadonlySet<string>;
+// Asociación (asociar.ts): lo que asociar le pregunta a la base, sin cargar todos los pedidos.
+export interface Parecido {
+  pedidoId: string;
+  jaccard: number;     // el mayor Jaccard de palabras contra los mensajes del pedido
+  adjunto: boolean;    // el pedido tiene algún adjunto con el mismo sha256
+}
+export interface ConsultasAsociacion {
+  // El pedido creado antes entre los que tienen alguno de esos mensajes.
+  pedidoDeHilo(ids: readonly string[]): string | undefined;
+  pedido(id: string): Pedido | undefined;
+  // Pedidos con alguna palabra o algún adjunto en común, en orden de creación.
+  parecidos(palabras: ReadonlySet<string>, hashes: ReadonlySet<string>): Parecido[];
 }
 export type Asociacion =
   | { clase: 'existente'; pedidoId: string; motivo: MotivoFusion; confianza: number }

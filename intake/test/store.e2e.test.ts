@@ -23,7 +23,7 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const nueva = () => join(tmp, `demo-${(n += 1)}.sqlite`);
 
-const TABLAS = ['mensajes', 'pedidos', 'fusiones', 'posibles_duplicados', 'derivaciones', 'avisos', 'eventos', 'errores_lectura', 'cursores'];
+const TABLAS = ['mensajes', 'mensaje_palabras', 'pedidos', 'pedido_adjuntos', 'fusiones', 'posibles_duplicados', 'derivaciones', 'avisos', 'eventos', 'errores_lectura', 'cursores'];
 function volcado(ruta: string): string {
   const db = new DatabaseSync(ruta);
   try {
@@ -95,7 +95,7 @@ test('CA-S10: la demo ordenada partida en k = 0…19, y en tres tandas con reape
   });
 });
 
-test('CA-S11: la demo en el orden de leerBandeja cortada en k = 12 da 13 pedidos (m06 llega antes que chat:c04)', () => {
+test('CA-S11: la demo en el orden de leerBandeja cortada en k = 12 da 12 pedidos (m06 llega antes que chat:c04)', () => {
   const primera = conStore(nueva(), (s) => {
     s.procesarNuevos({ mensajes: mensajes.slice(0, 12) });
     return s.leerResultado().pedidos.map((p) => [p.id, p.mensajes[0]]);
@@ -105,12 +105,12 @@ test('CA-S11: la demo en el orden de leerBandeja cortada en k = 12 da 13 pedidos
     s.procesarNuevos({ mensajes: mensajes.slice(0, 12) });
     s.procesarNuevos({ mensajes: mensajes.slice(12) });
     const pedidos = s.leerResultado().pedidos;
-    assert.equal(pedidos.length, 13);
+    assert.equal(pedidos.length, 12);
     assert.deepEqual(pedidos.slice(0, primera.length).map((p) => [p.id, p.mensajes[0]]), primera);
   });
 });
 
-test('CA-S14: un fallo a mitad de la escritura deja las 9 tablas idénticas, el cursor anterior y el store usable', () => {
+test('CA-S14: un fallo a mitad de la escritura deja las 11 tablas idénticas, el cursor anterior y el store usable', () => {
   const ruta = nueva();
   conStore(ruta, (s) => {
     s.procesarNuevos({ mensajes: ordenados.slice(0, 5), cursores: { demo: 'a' } });

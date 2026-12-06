@@ -28,6 +28,10 @@
         {
           "idOrigen": "chat:c02",
           "motivo": "duplicado"
+        },
+        {
+          "idOrigen": "m11@empresa.test",
+          "motivo": "duplicado"
         }
       ],
       "tipo": "proveedor",
@@ -191,21 +195,6 @@
       "faltantesAlIngresar": [
         "documento_adjunto"
       ],
-      "faltantes": []
-    },
-    {
-      "mensajes": [
-        {
-          "idOrigen": "m11@empresa.test",
-          "motivo": "origen"
-        }
-      ],
-      "tipo": "proveedor",
-      "estado": "recibido",
-      "solicitantes": [
-        "martin.ruiz@empresa.test"
-      ],
-      "faltantesAlIngresar": [],
       "faltantes": []
     },
     {

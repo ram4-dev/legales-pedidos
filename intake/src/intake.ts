@@ -1,28 +1,27 @@
 import type {
   AccionAuditoria, Adjunto, Aviso, Campos, CampoExtraible, DetalleEvento, Derivacion, EventoAuditoria,
-  Fusion, MensajeEntrante, MotivoFusion, NombreCampo, Pedido, PosibleDuplicado, ResultadoIntake,
-  TipoConocido, VistaPedido,
+  ConsultasAsociacion, Fusion, MensajeEntrante, MotivoFusion, NombreCampo, Pedido, PosibleDuplicado,
+  ResultadoIntake, TipoConocido,
 } from './tipos.ts';
 import { textoDe } from './normalizar.ts';
 import { clasificar } from './clasificar.ts';
 import { extraerCampos } from './extraer.ts';
 import { camposFaltantes } from './validar.ts';
 import { asociar } from './asociar.ts';
+import { abrirBaseEnMemoria, leerResultado, RepoSqlite } from './base.ts';
 
-export interface Estado {
-  pedidos: Pedido[];
-  mensajesPorId: Map<string, MensajeEntrante>;
-  siguiente: number;
-  derivados: Set<string>;
-  fusiones: Fusion[];
-  posiblesDuplicados: PosibleDuplicado[];
-  derivaciones: Derivacion[];
-  avisos: Aviso[];
-  eventos: EventoAuditoria[];
+// Lo que el Intake necesita de la base. La implementación es SQL (base.ts): nada se carga entero en memoria.
+export interface Listas {
+  fusiones: Fusion; posiblesDuplicados: PosibleDuplicado; derivaciones: Derivacion; avisos: Aviso; eventos: EventoAuditoria;
 }
-
-export function formatearId(n: number): string {
-  return `P-${String(n).padStart(4, '0')}`;
+export interface Repo extends ConsultasAsociacion {
+  existeMensaje(idOrigen: string): boolean;
+  guardarMensaje(m: MensajeEntrante, pedidoId: string): void;
+  mensajesDe(pedidoId: string): MensajeEntrante[];   // en orden de llegada
+  guardarPedido(p: Pedido): void;                     // crea o reemplaza
+  siguienteId(): string;
+  fueDerivado(pedidoId: string): boolean;
+  agregar<K extends keyof Listas>(lista: K, x: Listas[K]): void;
 }
 
 function comparar(a: MensajeEntrante, b: MensajeEntrante): number {
@@ -42,94 +41,74 @@ function sinRepetir(adjuntos: readonly Adjunto[], previos: readonly Adjunto[] = 
   return nuevos;
 }
 
-function mensajesDe(e: Estado, p: Pedido): MensajeEntrante[] {
-  const out: MensajeEntrante[] = [];
-  for (const id of p.mensajes) {
-    const x = e.mensajesPorId.get(id);
-    if (x !== undefined) out.push(x);
-  }
-  return out;
+function emitir(r: Repo, m: MensajeEntrante, pedidoId: string, accion: AccionAuditoria, detalle: DetalleEvento): void {
+  r.agregar('eventos', { en: m.recibidoEn, actor: 'intake', pedidoId, accion, detalle });
 }
 
-function vistaDe(e: Estado, p: Pedido): VistaPedido {
-  const v: VistaPedido = {
-    id: p.id, tipo: p.tipo, solicitantes: p.solicitantes,
-    mensajes: mensajesDe(e, p),
-    hashes: new Set(p.adjuntos.map((a) => a.sha256)),
-  };
-  if (p.campos.contraparte !== undefined) v.contraparte = p.campos.contraparte;
-  return v;
-}
-
-function emitir(e: Estado, m: MensajeEntrante, pedidoId: string, accion: AccionAuditoria, detalle: DetalleEvento): void {
-  e.eventos.push({ en: m.recibidoEn, actor: 'intake', pedidoId, accion, detalle });
-}
-
-function canalDe(e: Estado, p: Pedido, solicitante: string, m: MensajeEntrante) {
-  for (let i = p.mensajes.length - 1; i >= 0; i--) {
-    const id = p.mensajes[i];
-    const x = id === undefined ? undefined : e.mensajesPorId.get(id);
+// El canal del último mensaje de ese solicitante en el pedido; si no tiene, el del mensaje actual.
+function canalDe(mensajes: readonly MensajeEntrante[], solicitante: string, m: MensajeEntrante) {
+  for (let i = mensajes.length - 1; i >= 0; i--) {
+    const x = mensajes[i];
     if (x !== undefined && x.remitente === solicitante) return x.canal;
   }
   return m.canal;
 }
 
 // Emite pedido_incompleto y un aviso por solicitante, en el orden de `solicitantes`.
-function marcarIncompleto(e: Estado, m: MensajeEntrante, p: Pedido): void {
-  emitir(e, m, p.id, 'pedido_incompleto', { campos: [...p.faltantes] });
+function marcarIncompleto(r: Repo, m: MensajeEntrante, p: Pedido): void {
+  emitir(r, m, p.id, 'pedido_incompleto', { campos: [...p.faltantes] });
   const texto = `Pedido ${p.id}: faltan datos (${p.faltantes.join(', ')}). Responda en este mismo hilo o incluya ${p.id} en el asunto o el texto.`;
+  const mensajes = r.mensajesDe(p.id);
   for (const para of p.solicitantes) {
-    e.avisos.push({ pedidoId: p.id, para, canal: canalDe(e, p, para, m), faltantes: [...p.faltantes], texto, en: m.recibidoEn });
+    r.agregar('avisos', { pedidoId: p.id, para, canal: canalDe(mensajes, para, m), faltantes: [...p.faltantes], texto, en: m.recibidoEn });
   }
 }
 
-function derivar(e: Estado, m: MensajeEntrante, p: Pedido): void {
-  if (e.derivados.has(p.id) || p.tipo === 'desconocido') return;
+function derivar(r: Repo, m: MensajeEntrante, p: Pedido): void {
+  if (p.tipo === 'desconocido' || r.fueDerivado(p.id)) return;
   const tipo: TipoConocido = p.tipo;
-  e.derivados.add(p.id);
-  e.derivaciones.push({ pedidoId: p.id, tipo, en: m.recibidoEn });
-  emitir(e, m, p.id, 'derivado_a_triage', { tipo });
+  r.agregar('derivaciones', { pedidoId: p.id, tipo, en: m.recibidoEn });
+  emitir(r, m, p.id, 'derivado_a_triage', { tipo });
 }
 
-function crearPedido(e: Estado, m: MensajeEntrante, posible?: { candidato: string; confianza: number }): void {
+function crearPedido(r: Repo, m: MensajeEntrante, id: string, posible?: { candidato: string; confianza: number }): void {
   const texto = textoDe(m);
   const tipo = clasificar(texto);
   const campos = extraerCampos(texto);
   const adjuntos = sinRepetir(m.adjuntos);
   const faltantes = camposFaltantes(tipo, campos, adjuntos.length);
   const pedido: Pedido = {
-    id: formatearId(e.siguiente), tipo, solicitantes: [m.remitente],
+    id, tipo, solicitantes: [m.remitente],
     estado: faltantes.length > 0 ? 'incompleto' : 'recibido',
     campos, faltantes, mensajes: [m.idOrigen], adjuntos,
   };
-  e.siguiente += 1;
-  e.pedidos.push(pedido);
-  emitir(e, m, pedido.id, 'pedido_creado', { idOrigen: m.idOrigen, canal: m.canal, tipo, solicitante: m.remitente });
+  r.guardarPedido(pedido);
+  emitir(r, m, pedido.id, 'pedido_creado', { idOrigen: m.idOrigen, canal: m.canal, tipo, solicitante: m.remitente });
   if (posible) {
-    emitir(e, m, pedido.id, 'posible_duplicado', { idOrigen: m.idOrigen, candidato: posible.candidato, confianza: posible.confianza });
-    e.posiblesDuplicados.push({ pedidoId: pedido.id, candidato: posible.candidato, idOrigen: m.idOrigen, confianza: posible.confianza });
+    emitir(r, m, pedido.id, 'posible_duplicado', { idOrigen: m.idOrigen, candidato: posible.candidato, confianza: posible.confianza });
+    r.agregar('posiblesDuplicados', { pedidoId: pedido.id, candidato: posible.candidato, idOrigen: m.idOrigen, confianza: posible.confianza });
   }
-  if (faltantes.length > 0) marcarIncompleto(e, m, pedido);
-  else derivar(e, m, pedido);
+  if (faltantes.length > 0) marcarIncompleto(r, m, pedido);
+  else derivar(r, m, pedido);
 }
 
-function aplicarExistente(e: Estado, m: MensajeEntrante, pedido: Pedido, motivo: MotivoFusion, confianza: number): void {
+function aplicarExistente(r: Repo, m: MensajeEntrante, pedido: Pedido, motivo: MotivoFusion, confianza: number): void {
   // 1. Asociar el mensaje.
   const cantidadAdjuntosAntes = pedido.adjuntos.length;
   pedido.mensajes.push(m.idOrigen);
   pedido.adjuntos.push(...sinRepetir(m.adjuntos, pedido.adjuntos));
-  e.fusiones.push({ pedidoId: pedido.id, idOrigen: m.idOrigen, motivo, confianza });
-  emitir(e, m, pedido.id, 'mensaje_asociado', { idOrigen: m.idOrigen, canal: m.canal, motivo, confianza });
+  r.agregar('fusiones', { pedidoId: pedido.id, idOrigen: m.idOrigen, motivo, confianza });
+  emitir(r, m, pedido.id, 'mensaje_asociado', { idOrigen: m.idOrigen, canal: m.canal, motivo, confianza });
   // 2. Sumar al remitente si no era solicitante (hilo o duplicado).
   if (!pedido.solicitantes.includes(m.remitente)) {
     pedido.solicitantes.push(m.remitente);
-    emitir(e, m, pedido.id, 'solicitante_agregado', { solicitante: m.remitente, motivo, confianza });
+    emitir(r, m, pedido.id, 'solicitante_agregado', { solicitante: m.remitente, motivo, confianza });
   }
   // 3. Reclasificar solo si es desconocido.
   const antes = [...pedido.faltantes];
   let antesParaCompletados: NombreCampo[] = antes;
   if (pedido.tipo === 'desconocido') {
-    const nuevo = clasificar(mensajesDe(e, pedido).map(textoDe).join('\n'));
+    const nuevo = clasificar(r.mensajesDe(pedido.id).map(textoDe).join('\n'));
     if (nuevo !== 'desconocido') {
       // Los faltantes del tipo recién fijado, con los datos que había antes de este mensaje.
       antesParaCompletados = [...antes, ...camposFaltantes(nuevo, pedido.campos, cantidadAdjuntosAntes)];
@@ -145,69 +124,55 @@ function aplicarExistente(e: Estado, m: MensajeEntrante, pedido: Pedido, motivo:
   // 5. Revalidar.
   pedido.faltantes = camposFaltantes(pedido.tipo, pedido.campos, pedido.adjuntos.length);
   const completados = antesParaCompletados.filter((f, i, a) => a.indexOf(f) === i && !pedido.faltantes.includes(f));
-  if (completados.length > 0) emitir(e, m, pedido.id, 'datos_completados', { idOrigen: m.idOrigen, motivo, campos: completados });
+  if (completados.length > 0) emitir(r, m, pedido.id, 'datos_completados', { idOrigen: m.idOrigen, motivo, campos: completados });
   // 6. Estado, derivación y avisos.
   if (pedido.faltantes.length === 0) {
     pedido.estado = 'recibido';
-    derivar(e, m, pedido);
+    derivar(r, m, pedido);
   } else {
     pedido.estado = 'incompleto';
-    if (antes.join() !== pedido.faltantes.join()) marcarIncompleto(e, m, pedido);
+    if (antes.join() !== pedido.faltantes.join()) marcarIncompleto(r, m, pedido);
   }
+  r.guardarPedido(pedido);
 }
 
 export type PasoMensaje =
-  | { clase: 'procesado'; idOrigen: string; pedidoId: string; mensaje: MensajeEntrante }
+  | { clase: 'procesado'; idOrigen: string; pedidoId: string }
   | { clase: 'ya_procesado'; idOrigen: string };
 
-export function estadoInicial(previo?: { resultado: ResultadoIntake; mensajes: readonly MensajeEntrante[] }): Estado {
-  if (previo === undefined) {
-    return {
-      pedidos: [], mensajesPorId: new Map(), siguiente: 1, derivados: new Set(),
-      fusiones: [], posiblesDuplicados: [], derivaciones: [], avisos: [], eventos: [],
-    };
-  }
-  const r = previo.resultado;
-  return {
-    pedidos: structuredClone(r.pedidos),
-    mensajesPorId: new Map(previo.mensajes.map((m) => [m.idOrigen, m])),
-    siguiente: r.pedidos.length + 1,
-    derivados: new Set(r.derivaciones.map((d) => d.pedidoId)),
-    fusiones: [...r.fusiones], posiblesDuplicados: [...r.posiblesDuplicados],
-    derivaciones: [...r.derivaciones], avisos: [...r.avisos], eventos: [...r.eventos],
-  };
-}
-
-export function avanzar(e: Estado, mensajes: readonly MensajeEntrante[]): PasoMensaje[] {
+// Procesa una tanda contra lo que ya está en la base. Cada mensaje ve lo que dejaron los anteriores de la misma tanda.
+export function avanzar(r: Repo, mensajes: readonly MensajeEntrante[]): PasoMensaje[] {
   const pasos: PasoMensaje[] = [];
   for (const m of [...mensajes].sort(comparar)) {
-    if (e.mensajesPorId.has(m.idOrigen)) {
+    if (r.existeMensaje(m.idOrigen)) {
       pasos.push({ clase: 'ya_procesado', idOrigen: m.idOrigen });
       continue;
     }
-    e.mensajesPorId.set(m.idOrigen, m);
-    const a = asociar(m, e.pedidos.map((p) => vistaDe(e, p)));
+    const a = asociar(m, r);
     if (a.clase === 'nuevo') {
-      crearPedido(e, m, a.posibleDuplicado);
-      pasos.push({ clase: 'procesado', idOrigen: m.idOrigen, pedidoId: e.pedidos.at(-1)!.id, mensaje: m });
+      const id = r.siguienteId();
+      r.guardarMensaje(m, id);
+      crearPedido(r, m, id, a.posibleDuplicado);
+      pasos.push({ clase: 'procesado', idOrigen: m.idOrigen, pedidoId: id });
     } else {
-      const pedido = e.pedidos.find((p) => p.id === a.pedidoId);
-      if (pedido) aplicarExistente(e, m, pedido, a.motivo, a.confianza);
-      pasos.push({ clase: 'procesado', idOrigen: m.idOrigen, pedidoId: a.pedidoId, mensaje: m });
+      const pedido = r.pedido(a.pedidoId);
+      r.guardarMensaje(m, a.pedidoId);
+      if (pedido) aplicarExistente(r, m, pedido, a.motivo, a.confianza);
+      pasos.push({ clase: 'procesado', idOrigen: m.idOrigen, pedidoId: a.pedidoId });
     }
   }
   return pasos;
 }
 
-export function resultadoDe(e: Estado): ResultadoIntake {
-  return {
-    pedidos: e.pedidos, fusiones: e.fusiones, posiblesDuplicados: e.posiblesDuplicados,
-    derivaciones: e.derivaciones, avisos: e.avisos, eventos: e.eventos,
-  };
-}
-
+// La bandeja de demo usa el mismo motor, con una base en memoria que se descarta al terminar.
 export function procesarBandeja(mensajes: readonly MensajeEntrante[]): ResultadoIntake {
-  const e = estadoInicial();
-  avanzar(e, mensajes);
-  return resultadoDe(e);
+  const db = abrirBaseEnMemoria();
+  try {
+    db.exec('BEGIN');
+    avanzar(new RepoSqlite(db), mensajes);
+    db.exec('COMMIT');
+    return leerResultado(db, ':memory:');
+  } finally {
+    db.close();
+  }
 }
