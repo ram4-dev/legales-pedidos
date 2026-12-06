@@ -39,7 +39,7 @@ export function crearGestor(o: {
   const hechos: HechoGestor[] = [];
   let cursorIntake: Cursor | null = null;
   const repo = crearRepositorioEnMemoria(ahora);
-  const versionesRegistradas = new Map<string, number>();   // pedido -> última versión ya publicada como hecho
+  const versionesRegistradas = new Map<string, Set<number>>();   // pedido -> versiones ya publicadas como hecho
   let cadena: Promise<unknown> = Promise.resolve();
 
   function enSerie<T>(f: () => T | Promise<T>): Promise<T> {
@@ -64,9 +64,13 @@ export function crearGestor(o: {
     if (v === undefined || v.sha256 !== c.sha256 || v.bytes !== c.bytes || v.subidoPor !== c.por) {
       return { clase: 'error', error: 'sin_documento' };
     }
-    if (versionesRegistradas.get(c.pedidoId) === v.version) return { clase: 'error', error: 'sin_documento' };
+    if (versionesRegistradas.get(c.pedidoId)?.has(v.version)) return { clase: 'error', error: 'sin_documento' };
     const r = aplicar(c);
-    if (r.clase === 'aplicado') versionesRegistradas.set(c.pedidoId, v.version);
+    if (r.clase === 'aplicado') {
+      const set = versionesRegistradas.get(c.pedidoId) ?? new Set<number>();
+      set.add(v.version);
+      versionesRegistradas.set(c.pedidoId, set);
+    }
     return r;
   }
 
@@ -105,6 +109,10 @@ export function crearGestor(o: {
         if (d.clase !== 'aplicado') return d;
         const s = await repo.subirVersion(p);
         if (s.clase === 'error') return { clase: 'error', error: s.error };
+        const actual = pedidos.get(p.pedidoId);
+        if (s.clase === 'sin_cambio' && actual !== undefined && versionesRegistradas.get(p.pedidoId)?.has(s.version.version)) {
+          return { clase: 'sin_cambio', motivo: 'repetido', pedido: actual };
+        }
         return pasoSubirVersion(c);
       });
     },

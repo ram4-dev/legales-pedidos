@@ -159,8 +159,9 @@ Estado privado (solo lo escribe este objeto): `pedidos: Map<string, PedidoGestor
 Piezas internas:
 - `enSerie<T>(f: () => T | Promise<T>): Promise<T>` — `const p = cola.then(f, f); cola = p.catch(() => undefined); return p;`. `sincronizar`, `ejecutar` y `subirDocumento` pasan por acá. **Dentro de `f` nunca se llama a un método público que use `enSerie`** (se trabaría): se usan las funciones internas.
 - `aplicar(c): Decision` — síncrono, sin `await`: `d = decidir(pedidos.get(c.pedidoId), c, { ahora: ahora(), usuario })`; si `d.clase === 'aplicado'`, guarda `congelar(d.pedido)` y agrega `congelar({ id: cursor('gestor', hechos.length + 1), ...d.hecho })`. Devuelve `d`.
+- `versionesRegistradas: Map<string, Set<number>>` — por pedido, las versiones del repositorio que ya tienen su `version_subida`. Solo lo escribe `pasoSubirVersion` cuando `aplicar` da `aplicado`.
 - `congelar<T>(x: T): T` — `Object.freeze` recursivo sobre objetos y arreglos.
-- `pasoSubirVersion(c)` (async, solo para `c.tipo === 'subir_version'`): `d = decidir(…)` en seco; si `d.clase !== 'aplicado'` → `d`. `v = await repo.vigente(c.pedidoId)`; si `v === undefined` o `v.sha256 !== c.sha256` o `v.bytes !== c.bytes` o `v.subidoPor !== c.por` → `{ clase: 'error', error: 'sin_documento' }`. Si no → `aplicar(c)`.
+- `pasoSubirVersion(c)` (async, solo para `c.tipo === 'subir_version'`): `d = decidir(…)` en seco; si `d.clase !== 'aplicado'` → `d`. `v = await repo.vigente(c.pedidoId)`; si `v === undefined` o `v.sha256 !== c.sha256` o `v.bytes !== c.bytes` o `v.subidoPor !== c.por` → `{ clase: 'error', error: 'sin_documento' }`. Si `versionesRegistradas.get(c.pedidoId)` ya contiene `v.version` → `{ clase: 'error', error: 'sin_documento' }` (una versión no publica dos hechos con requestId distintos). Si no → `r = aplicar(c)` y, si `r.clase === 'aplicado'`, suma `v.version` al conjunto; devuelve `r`.
 
 Métodos:
 - `sincronizar()` = `enSerie(async () => …)`:
@@ -173,13 +174,14 @@ Métodos:
   2. `{ sha256, bytes } = huellaDocumento(p.contenido)`; `c = { tipo: 'subir_version', requestId: p.requestId, pedidoId: p.pedidoId, por: p.por, sha256, bytes }`.
   3. `d = decidir(…)` en seco; si `d.clase !== 'aplicado'` → `d` (no sube nada).
   4. `s = await repo.subirVersion(p)`; `s.clase === 'error'` → `{ clase: 'error', error: s.error }`.
-  5. → `pasoSubirVersion(c)`.
+  5. Si `s.clase === 'sin_cambio'` y `s.version.version` ya está en `versionesRegistradas` del pedido (esa versión ya tiene su hecho, quizá por otro requestId) → `{ clase: 'sin_cambio', motivo: 'repetido', pedido }` con el pedido actual, sin pasar por `pasoSubirVersion`.
+  6. → `pasoSubirVersion(c)`.
 - `cola(ruta)` → pedidos con `estado === ESTADO_DE[ruta]` y `responsable === null`, en orden de inserción. No pasa por `enSerie`.
 - `ficha(id)` → `armarFicha(id, pedidos.get(id), intake.get(id))`. No sincroniza (03 D11). No pasa por `enSerie`.
 - `leerDesde(desde)` (03 «Patterns to follow»): `n = desde === null ? 0 : numeroDeCursor('gestor', desde)`; `n === undefined || n > hechos.length` → `{ clase: 'cursor_invalido' }`; si no, `hechos.slice(n)` con `cursor: último.id ?? desde`.
 - `documentos` → objeto nuevo `{ vigente, historial, contenido }` que delega en el repositorio (no expone el repositorio: `'subirVersion' in g.documentos` es `false`).
 
-Las lecturas (`cola`, `ficha`, `leerDesde`, `documentos`) ven el último estado confirmado. Entre los pasos 4 y 5 de `subirDocumento`, `documentos.vigente` puede mostrar la versión antes de su `version_subida` (03 D8: lo peor es contenido sin hecho, que se arregla reintentando con el mismo `requestId`).
+Las lecturas (`cola`, `ficha`, `leerDesde`, `documentos`) ven el último estado confirmado. Entre los pasos 4 y 6 de `subirDocumento`, `documentos.vigente` puede mostrar la versión antes de su `version_subida` (03 D8: lo peor es contenido sin hecho, que se arregla reintentando con el mismo `requestId`).
 
 ### 4.5 Cambio en el contrato (`app/src/contrato/gestor.ts`)
 
@@ -261,6 +263,8 @@ export function derivado(pedidoId: string, tipo: TipoConocido): DatosHecho;
 | CA-T17 | `app/test/gestor/gestor.test.ts` | `CA-T17: subirDocumento rechazado no deja versiones ni hechos` |
 | CA-T17 | `app/test/gestor/gestor.test.ts` | `CA-T17: subirDocumento repetido da repetido y con otro contenido da request_id_reusado` |
 | CA-T18 | `app/test/gestor/gestor.test.ts` | `CA-T18: ejecutar subir_version sin documento coincidente da sin_documento, y a quien no es responsable no_es_responsable` |
+| CA-T18 | `app/test/gestor/gestor.test.ts` | `CA-T18: subirDocumento reintentado después de que otro requestId registró esa versión da repetido, no sin_documento` |
+| CA-T18 | `app/test/gestor/gestor.test.ts` | `CA-T18: el contenido guardado sin hecho se arregla reintentando subirDocumento con el mismo requestId` |
 | CA-T19 | `app/test/gestor/documentos.test.ts` | `CA-T19: el repositorio numera por pedido, calcula sha256 y bytes y fecha con el reloj` |
 | CA-T19 | `app/test/gestor/documentos.test.ts` | `CA-T19: el repositorio es idempotente por pedido y requestId y rechaza contenido vacío` |
 | CA-T19 | `app/test/gestor/documentos.test.ts` | `CA-T19: el repositorio copia los bytes al guardar y al devolver` |

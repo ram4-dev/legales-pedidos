@@ -289,7 +289,7 @@ test('CA-T17: subirDocumento rechazado no deja versiones ni hechos', async () =>
   }
   const completado = await instantanea(g, 'P-0003');
   const rc = await g.subirDocumento({ requestId: 'd6', pedidoId: 'P-0003', por: 'tomas', contenido: texto('x') });
-  assert.equal(rc.clase, 'error');
+  assert.deepEqual(rc, { clase: 'error', error: 'transicion_invalida', estado: 'completado', comando: 'subir_version' });
   assert.deepEqual(await instantanea(g, 'P-0003'), completado);
   assert.equal(await g.documentos.vigente('P-0003'), undefined);
   assert.deepEqual(await g.documentos.historial('P-0003'), []);
@@ -332,6 +332,48 @@ test('CA-T18: ejecutar subir_version con otro requestId sobre una versión ya re
   assert.deepEqual(await instantanea(g, 'P-0001'), antes);
   const r = await g.ejecutar({ ...c, requestId: 'd1' });
   assert.equal(r.clase === 'sin_cambio' && r.motivo, 'repetido');
+});
+
+test('CA-T18: subirDocumento reintentado después de que otro requestId registró esa versión da repetido, no sin_documento', async () => {
+  const { fuente } = gestorCon(creado('P-0001', 'nda'), derivado('P-0001', 'nda'));
+  let llamadas = 0;
+  let falla = false;
+  const reloj = relojFijo();
+  const g2 = crearGestor({ intake: fuente, ahora: () => { if (falla && ++llamadas === 3) throw new Error('reloj'); return reloj(); } });
+  await g2.sincronizar();
+  await g2.ejecutar(tomar('P-0001', 'carla'));
+  const p = { requestId: 'r1', pedidoId: 'P-0001', por: 'carla', contenido: texto('abc') };
+  falla = true;
+  await assert.rejects(g2.subirDocumento(p), /reloj/);
+  falla = false;
+  assert.equal((await g2.documentos.historial('P-0001')).length, 1);
+  const { sha256, bytes } = huellaDocumento(texto('abc'));
+  assert.equal((await g2.ejecutar({ tipo: 'subir_version', requestId: 'otro', pedidoId: 'P-0001', por: 'carla', sha256, bytes })).clase, 'aplicado');
+  const r = await g2.subirDocumento(p);
+  assert.equal(r.clase === 'sin_cambio' && r.motivo, 'repetido');
+  assert.equal(r.clase === 'sin_cambio' && r.pedido.estado, 'en_plantilla');
+  assert.equal(r.clase === 'sin_cambio' && r.pedido.aplicados.some((a) => a.requestId === 'r1'), false);   // el pedido guardado, no el del ensayo
+  const h = await g2.leerDesde(null);
+  assert.equal(h.clase === 'ok' && h.hechos.filter((x) => x.accion === 'version_subida').length, 1);
+});
+
+test('CA-T18: el contenido guardado sin hecho se arregla reintentando subirDocumento con el mismo requestId', async () => {
+  const { fuente } = gestorCon(creado('P-0001', 'nda'), derivado('P-0001', 'nda'));
+  let llamadas = 0;
+  let falla = false;
+  const reloj = relojFijo();
+  const g = crearGestor({ intake: fuente, ahora: () => { if (falla && ++llamadas === 3) throw new Error('reloj'); return reloj(); } });
+  await g.sincronizar();
+  await g.ejecutar(tomar('P-0001', 'carla'));
+  const p = { requestId: 'r1', pedidoId: 'P-0001', por: 'carla', contenido: texto('abc') };
+  falla = true;
+  await assert.rejects(g.subirDocumento(p), /reloj/);
+  falla = false;
+  assert.equal((await g.documentos.historial('P-0001')).length, 1);
+  assert.equal((await g.subirDocumento(p)).clase, 'aplicado');
+  const h = await g.leerDesde(null);
+  assert.equal(h.clase === 'ok' && h.hechos.filter((x) => x.accion === 'version_subida').length, 1);
+  assert.equal((await g.documentos.historial('P-0001')).length, 1);
 });
 
 test('CA-T20: documentos solo expone vigente, historial y contenido (typecheck y ejecución)', async () => {
