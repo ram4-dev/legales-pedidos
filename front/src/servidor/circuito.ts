@@ -7,8 +7,9 @@ import { crearNotificaciones, redactarAviso } from '../../../app/src/notificacio
 import type { MensajeAviso, Notificacion } from '../../../app/src/notificaciones/index.ts';
 import type { ResultadoSync } from '../../../app/src/lectura/index.ts';
 import { comandosDeTriage } from '../../../app/src/triage/triage.ts';
-import { RUTAS, camposVisibles, esAdmin, esDeLegales, rolSobre } from '../../../app/src/contrato/index.ts';
-import type { Cursor, ErrorGestor, EstadoPedido, Faltante, Ruta, TipoPedido, Usuario, UsuarioId } from '../../../app/src/contrato/index.ts';
+import { comandosDeDespacho } from '../../../app/src/despacho/despacho.ts';
+import { camposVisibles, esAdmin, esDeLegales, rolSobre } from '../../../app/src/contrato/index.ts';
+import type { Cursor, ErrorGestor, EstadoPedido, Faltante, TipoPedido, Usuario, UsuarioId } from '../../../app/src/contrato/index.ts';
 import type { Dependencias } from '../../../api-permisos/src/consulta.ts';
 import { RegistroAccesos } from '../../../api-permisos/src/registro.ts';
 import { createHash } from 'node:crypto';
@@ -33,7 +34,8 @@ export type ResultadoDemo =
   | { readonly clase: 'ok'; readonly procesados: number; readonly repetidos: number; readonly errores: number }
   | { readonly clase: 'no_encontrado' };
 
-export type AccionLegales = 'tomar' | 'escalar' | 'marcar_listo' | 'completar';
+// Sin `tomar`: la asignación la hace el despacho, no la persona de Legales.
+export type AccionLegales = 'escalar' | 'marcar_listo' | 'completar';
 export interface PedidoAccion { readonly requestId: string; readonly tipo: AccionLegales; readonly pedidoId: string }
 export interface PedidoVersion { readonly requestId: string; readonly pedidoId: string; readonly contenido: Uint8Array }
 export type ResultadoAccion =
@@ -46,7 +48,8 @@ export interface FilaPedido {
   readonly id: string; readonly tipo: TipoPedido;
   readonly estado?: EstadoPedido; readonly responsable?: UsuarioId | null; readonly falta?: readonly Faltante[];   // según camposVisibles, nunca contenido
 }
-export interface Tablero { readonly incompletos: readonly FilaPedido[]; readonly colas: Readonly<Record<Ruta, readonly FilaPedido[]>>; readonly mios: readonly FilaPedido[] }
+// Sin colas: cada persona ve lo que tiene asignado y los pedidos que esperan datos.
+export interface Tablero { readonly incompletos: readonly FilaPedido[]; readonly mios: readonly FilaPedido[] }
 export const TOPE_VERSION = 1024 * 1024;   // bytes decodificados
 
 export interface Circuito {
@@ -97,6 +100,12 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
       for (const c of comandosDeTriage(h)) await gestor.ejecutar(c);
     }
     cursorIntake = l.cursor;
+    await despachar();
+  }
+
+  // Asigna responsable a lo que quedó en una ruta sin nadie: lo que derivó el Triage y lo escalado.
+  async function despachar(): Promise<void> {
+    for (const c of comandosDeDespacho(await gestor.pedidos())) await gestor.ejecutar(c);
   }
 
   async function fichaPorId(id: string): Promise<ReturnType<typeof fichaDe> | undefined> {
@@ -148,7 +157,7 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
     accion: (por, p) => enSerie(async (): Promise<ResultadoAccion> => {
       if (!esDeLegales(por)) return { clase: 'no_encontrado' };
       const d = await gestor.ejecutar({ requestId: p.requestId, pedidoId: p.pedidoId, tipo: p.tipo, por: por.id });
-      if (d.clase === 'aplicado') return { clase: 'aplicado' };
+      if (d.clase === 'aplicado') { await despachar(); return { clase: 'aplicado' }; }
       if (d.clase === 'sin_cambio') return { clase: 'sin_cambio' };
       const { clase: _, ...detalle } = d;
       return { clase: 'error', ...detalle };
@@ -184,11 +193,8 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
       const delGestor = new Map((await gestor.pedidos()).map((g) => [g.id, g]));
       const filasDe = (gs: readonly (typeof delGestor extends Map<string, infer G> ? G : never)[]): FilaPedido[] =>
         gs.flatMap((g) => { const i = intake.find((x) => x.id === g.id); return i === undefined ? [] : [fila(fichaDe(i, g), i.tipo)]; });
-      const colas = {} as Record<Ruta, FilaPedido[]>;
-      for (const r of RUTAS) colas[r] = filasDe(await gestor.cola(r));
       return {
         incompletos: intake.filter((i) => i.estado === 'incompleto' && !delGestor.has(i.id)).map((i) => fila(fichaDe(i, undefined), tipoDe(i.id))),
-        colas,
         mios: filasDe([...delGestor.values()].filter((g) => 'responsable' in g && g.responsable === u.id)),
       };
     }),

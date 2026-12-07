@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ArrowUpRight, CheckCheck, Eye, FileUp, FolderOpen, Hand, PackageCheck, UserRound } from 'lucide-react';
+import { ArrowUpRight, CheckCheck, Eye, FileUp, FolderOpen, PackageCheck, UserRound } from 'lucide-react';
 import { pedir } from '@/api.ts';
 import type { UsuarioPublico } from '@/api.ts';
 import { BotonAccion, Dato, Encabezado, EstadoBadge, Fecha, conUnidad, esObjeto } from '@/components/comunes.tsx';
@@ -12,7 +12,7 @@ import { mostrarMensaje } from '@/mensaje.ts';
 import { FALTANTES, TIPOS, textoError, textoStatus } from '@/textos.ts';
 
 interface Fila { readonly id: string; readonly tipo: string; readonly estado?: string; readonly responsable?: string | null; readonly falta?: readonly string[] }
-interface Tablero { readonly incompletos: readonly Fila[]; readonly colas: Readonly<Record<string, readonly Fila[]>>; readonly mios: readonly Fila[] }
+interface Tablero { readonly incompletos: readonly Fila[]; readonly mios: readonly Fila[] }
 interface Version { readonly version: number; readonly bytes: number; readonly subidoPor: string; readonly en: string }
 interface Adjunto { readonly nombre: string; readonly tipoMime: string; readonly bytes: number }
 interface Detalle {
@@ -22,7 +22,7 @@ interface Detalle {
 }
 type Abierto = { readonly id: string; readonly detalle?: Detalle; readonly error?: string };
 
-const COLAS: readonly (readonly [string, string])[] = [['plantilla', 'Plantilla'], ['redaccion', 'Redacción'], ['revision_especializada', 'Revisión especializada']];
+const TAREAS: readonly (readonly [string, string])[] = [['plantilla', 'plantilla'], ['redaccion', 'redacción'], ['revision_especializada', 'revisión especializada']];
 const EN_RUTA = ['en_plantilla', 'en_redaccion', 'en_revision_especializada'];
 const CAMPOS: Readonly<Record<string, string>> = { contraparte: 'Contraparte', proposito: 'Propósito', objeto_servicio: 'Objeto del servicio', plazo: 'Plazo' };
 const textoFalta = (falta: readonly string[] | undefined): string => (falta ?? []).map((x) => FALTANTES[x] ?? x).join(', ');
@@ -151,12 +151,11 @@ export function VistaLegales({ usuarios, yo }: { usuarios: readonly UsuarioPubli
   }
 
   const ops: Ops = { nombreDe, ver: abrirDetalle, accion, subir };
-  const enMiCola = tablero === null || yo.tarea === undefined ? 0 : (tablero.colas[yo.tarea] ?? []).length;
   const d = abierto?.detalle;
 
   return (
     <section data-testid="vista-legales" className="grid gap-6">
-      <Encabezado titulo="Legales" descripcion={yo.tarea === undefined ? 'Pedidos por cola.' : `Tomás pedidos de la cola «${COLAS.find(([r]) => r === yo.tarea)?.[1] ?? yo.tarea}».`}>
+      <Encabezado titulo="Legales" descripcion={`Los pedidos de ${TAREAS.find(([r]) => r === yo.tarea)?.[1] ?? 'tu tarea'} se te asignan solos apenas el Triage los deriva.`}>
         <form className="flex w-full items-end gap-2 sm:w-auto" onSubmit={(ev) => { ev.preventDefault(); }}>
           <div className="grid min-w-0 flex-1 gap-1.5">
             <label htmlFor="legales-abrir-id" className="text-muted-foreground text-xs font-medium">Abrir por ID</label>
@@ -169,44 +168,14 @@ export function VistaLegales({ usuarios, yo }: { usuarios: readonly UsuarioPubli
       {tablero === null ? null : (
         <>
           <section data-testid="legales-mios" className="grid gap-3">
-            <TituloSeccion titulo="Tomados por mí" cantidad={tablero.mios.length} descripcion="Subí versiones, escalá o marcá listo lo que estás trabajando." />
-            {tablero.mios.length === 0 ? <Vacio testid="vacio-mios" texto={enMiCola === 0 ? 'No hay pedidos' : 'No hay pedidos. Tomá uno de tu cola.'} /> : (
+            <TituloSeccion titulo="Asignados a mí" cantidad={tablero.mios.length} descripcion="Subí versiones, escalá o marcá listo lo que estás trabajando." />
+            {tablero.mios.length === 0 ? <Vacio testid="vacio-mios" texto="No tenés pedidos asignados" /> : (
               <ul className="grid gap-3 lg:grid-cols-2">{tablero.mios.map((f) => <FilaMia key={f.id} f={f} ops={ops} />)}</ul>
             )}
           </section>
 
-          <section className="grid gap-3">
-            <TituloSeccion titulo="Colas" cantidad={COLAS.reduce((n, [r]) => n + (tablero.colas[r]?.length ?? 0), 0)} />
-            <div className="grid gap-4 lg:grid-cols-3">
-              {COLAS.map(([ruta, titulo]) => {
-                const filas = tablero.colas[ruta] ?? [];
-                const mia = ruta === yo.tarea;
-                return (
-                  <section key={ruta} data-testid={`cola-${ruta}`} className={cn('bg-muted/50 grid content-start gap-3 rounded-[1.75rem] p-3', mia && 'bg-primary/[0.06] ring-primary/25 ring-1')}>
-                    <header className="flex items-center justify-between gap-2 px-2 pt-1">
-                      <h4 className="text-sm font-semibold">{titulo}</h4>
-                      <div className="flex items-center gap-1.5">
-                        {mia ? <Badge className="px-2 py-0.5">Tu cola</Badge> : null}
-                        <Badge variant="outline" className="px-2 py-0.5 tabular-nums">{filas.length}</Badge>
-                      </div>
-                    </header>
-                    {filas.length === 0 ? <Vacio testid={`vacio-cola-${ruta}`} /> : (
-                      <ul className="grid gap-2">
-                        {filas.map((f) => (
-                          <FilaPedido key={f.id} f={f} ops={ops}>
-                            {mia ? <BotonAccion size="sm" data-accion="tomar" alClic={() => accion('tomar', f.id)}><Hand aria-hidden="true" />Tomar</BotonAccion> : null}
-                          </FilaPedido>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                );
-              })}
-            </div>
-          </section>
-
           <section data-testid="legales-incompletos" className="grid gap-3">
-            <TituloSeccion titulo="Incompletos" cantidad={tablero.incompletos.length} descripcion="Esperan datos del solicitante. Ya se le avisó qué falta y entran a su cola apenas lo complete." />
+            <TituloSeccion titulo="Incompletos" cantidad={tablero.incompletos.length} descripcion="Esperan datos del solicitante. Ya se le avisó qué falta; apenas responde, el pedido se asigna solo." />
             {tablero.incompletos.length === 0 ? <Vacio testid="vacio-incompletos" /> : (
               <ul className="grid gap-3 md:grid-cols-2">{tablero.incompletos.map((f) => <FilaPedido key={f.id} f={f} ops={ops} />)}</ul>
             )}

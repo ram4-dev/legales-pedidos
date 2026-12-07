@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { T_INC, T_RESP, json, levantar, mandar, pedir, tablero } from './ayudas.ts';
+import { T_INC, T_RESP, enTablero, json, levantar, mandar, pedir, tablero } from './ayudas.ts';
 
 const NO_ENCONTRADO = '{"error":"no encontrado"}';
 const T_DUP_1 = { canal: 'correo', asunto: 'NDA Beta SRL', cuerpo: 'Necesito un NDA con Beta SRL para evaluar distribucion' };
@@ -76,8 +76,7 @@ test('CA-F29: (d) Diego con T-DUP-1 y T-DUP-2 tiene un solo ID, una fila, una so
     assert.equal(a.json['pedidoId'], b.json['pedidoId']);
     assert.notEqual(a.json['mensaje'], b.json['mensaje']);
     assert.deepEqual(await misPedidos(s.puerto, 'diego'), [a.json['pedidoId']]);
-    const t = await tablero(s.puerto, 'carla');
-    assert.equal(Object.values(t.colas).flat().length + t.incompletos.length, 1);
+    assert.equal(await enTablero(s.puerto), 1);
     assert.ok((await auditoria(s.puerto, a.json['pedidoId'])).some((e) => e.accion === 'mensaje_asociado'));
   } finally { await s.cerrar(); }
 });

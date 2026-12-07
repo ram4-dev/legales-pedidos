@@ -30,7 +30,6 @@ async function prepararYRecorrer(puerto: number): Promise<{ id: string; recorrid
   assert.equal(a.status, 200);
   const id = a.json['pedidoId'] ?? '';
   await mandar(puerto, 'ana', { canal: 'chat', cuerpo: `${TRAMPAS.cuerpo} Necesito un NDA` });
-  await accion(puerto, 'carla', 'p-1', 'tomar', id);
   await subir(puerto, 'carla', 'p-2', id, `bytes ${TRAMPAS.cuerpo}`);
   await pedir(puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' });
   await pedir(puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' });
@@ -105,8 +104,9 @@ test('CA-F31: claves exactas por ruta y por rol', async () => {
       for (const x of usuarios) assert.deepEqual(Object.keys(x).sort(), x['rol'] === 'legales' ? ['id', 'nombre', 'rol', 'tarea'] : ['id', 'nombre', 'rol']);
       const tab = de(u.id, '/api/legales/tablero');
       if (u.rol === 'legales') {
-        assert.deepEqual(ks(tab), ['colas', 'incompletos', 'mios']);
-        const filas = Object.values((json(tab) as { colas: Record<string, Record<string, unknown>[]> }).colas).flat();
+        assert.deepEqual(ks(tab), ['incompletos', 'mios']);
+        const t = json(tab) as { incompletos: Record<string, unknown>[]; mios: Record<string, unknown>[] };
+        const filas = [...t.incompletos, ...t.mios];
         for (const f of filas) assert.deepEqual(Object.keys(f).sort(), ['estado', 'falta', 'id', 'responsable', 'tipo']);
       } else assert.equal(tab.status, 404, u.id);
       assert.equal(de(u.id, '/api/auditoria').status, u.rol === 'admin' ? 200 : 404, u.id);

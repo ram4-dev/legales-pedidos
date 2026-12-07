@@ -10,7 +10,7 @@ Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de L
 - **Entrada por canales dedicados.** El Intake lee solo el buzón `legales@` y el canal de chat de Legales, con un permiso acotado a ese buzón y ese canal. No lee casillas personales; lo que llegue a otra casilla se reenvía a `legales@`.
 - **El tipo lo identifica el Intake y la ruta la decide el Triage.** El tipo (NDA, proveedor, revisión de documento) es *qué se pide* y define los campos mínimos. La ruta (plantilla, redacción, revisión especializada) es *cómo lo trabaja Legales*.
 - **Criterios del Triage, todos tomados del caso:** si el pedido encaja en una plantilla aprobada, si la contraparte propone cambios importantes y si requiere revisión especializada.
-- **Sin asignación central.** El Gestor arma una cola por ruta y cada persona toma pedidos de la cola de su tarea.
+- **Asignación automática.** Legales no ve colas ni elige pedidos: cuando un pedido queda en una ruta sin responsable, el despacho se lo asigna a una persona de esa tarea. Hoy elige a quien tiene menos pedidos activos (`app/src/despacho/`); la lógica real queda para el dispatcher.
 - **Ver el estado no da acceso al contrato.** Quien no tiene permiso recibe 404, igual que si el pedido no existiera.
 - **Admin de la demo.** Ve la auditoría, las métricas y todos los avisos. Sobre un pedido es otro empleado: 404 y nunca contenido.
 - **Notificaciones, logs y auditoría nunca llevan contenido del contrato.** Solo ID, estado, quién, qué acción y cuándo.
@@ -27,7 +27,7 @@ Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de L
 ## Supuestos
 
 - Las cuatro personas se reparten entre plantillas, redacción y revisión; la proporción hay que validarla.
-- Cada persona toma pedidos de la cola de su tarea; nadie asigna centralmente.
+- Repartir por menor carga dentro de la tarea alcanza para la demo; el dispatcher tiene que sumar disponibilidad, especialidad y prioridad.
 - Un porcentaje alto de pedidos encaja en plantilla. El número real se desconoce y hay que medirlo.
 - El solicitante no necesita ver el borrador por esta API; se le comparte por otro flujo.
 - Los pedidos llegan al buzón `legales@` o al canal de chat de Legales.

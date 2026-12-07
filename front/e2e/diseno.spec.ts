@@ -30,14 +30,19 @@ async function pantalla(page: Page): Promise<void> {
   await controlesAccesibles(page);
 }
 
-test('preparación: un pedido de Laura tomado por Carla, con una versión', async ({ page }) => {
+// A quién se lo asignó el despacho: depende de la carga que dejaron los specs anteriores en este servidor.
+let responsable = '';
+
+test('preparación: un pedido de Laura asignado por el despacho, con una versión', async ({ page }) => {
   const nuevo = await page.request.post('/api/simulador/mensajes', {
     headers: { 'X-User': 'laura' }, data: { canal: 'chat', cuerpo: 'Necesito un NDA con Zeta SA para evaluar compras' },
   });
   id = ((await nuevo.json()) as { pedidoId: string }).pedidoId;
-  expect((await page.request.post('/api/legales/acciones', { headers: { 'X-User': 'carla' }, data: { requestId: 'dis-1', tipo: 'tomar', pedidoId: id } })).status()).toBe(200);
+  const est = await page.request.get(`/pedidos/${id}/estado`, { headers: { 'X-User': 'laura' } });
+  responsable = ((await est.json()) as { responsable: string }).responsable;
+  expect(['carla', 'pablo']).toContain(responsable);
   const v = await page.request.post('/api/legales/versiones', {
-    headers: { 'X-User': 'carla' }, data: { requestId: 'dis-2', pedidoId: id, contenidoBase64: Buffer.from('borrador ficticio').toString('base64') },
+    headers: { 'X-User': responsable }, data: { requestId: 'dis-2', pedidoId: id, contenidoBase64: Buffer.from('borrador ficticio').toString('base64') },
   });
   expect(v.status()).toBe(200);
 });
@@ -66,8 +71,8 @@ test('simulador, mis pedidos y avisos como Laura', async ({ page }, info) => {
   await pantalla(page);
 });
 
-test('legales y detalle como Carla', async ({ page }, info) => {
-  await comoIdentidad(page, 'carla');
+test('legales y detalle como quien lo tiene asignado', async ({ page }, info) => {
+  await comoIdentidad(page, responsable);
   await page.getByTestId('nav-legales').click();
   await expect(page.getByTestId('legales-mios').getByTestId(`fila-${id}`)).toBeVisible();
   for (const estado of await page.locator('[data-campo="estado"]').all()) expect(((await estado.textContent()) ?? '').trim()).not.toBe('');

@@ -68,7 +68,7 @@ export function subir(puerto: number, usuario: string, requestId: string, pedido
 
 export interface FilaTablero { readonly id: string; readonly estado?: string }
 export interface TableroJson {
-  readonly incompletos: readonly FilaTablero[]; readonly colas: Readonly<Record<string, readonly FilaTablero[]>>; readonly mios: readonly FilaTablero[];
+  readonly incompletos: readonly FilaTablero[]; readonly mios: readonly FilaTablero[];
 }
 
 export async function tablero(puerto: number, usuario: string): Promise<TableroJson> {
@@ -77,13 +77,25 @@ export async function tablero(puerto: number, usuario: string): Promise<TableroJ
   return JSON.parse(r.texto) as TableroJson;
 }
 
-// T-INC y T-RESP de Laura, Carla toma, sube un borrador, marca listo y completa. Devuelve el ID.
+// Lo que el despacho le asignó a cada persona de Legales (sus «mios»), por id de persona.
+export const LEGALES = ['carla', 'pablo', 'julia', 'tomas'] as const;
+export async function asignados(puerto: number): Promise<Record<string, string[]>> {
+  const r: Record<string, string[]> = {};
+  for (const u of LEGALES) r[u] = (await tablero(puerto, u)).mios.map((f) => f.id);
+  return r;
+}
+export async function enTablero(puerto: number): Promise<number> {
+  return Object.values(await asignados(puerto)).flat().length + (await tablero(puerto, 'carla')).incompletos.length;
+}
+
+// T-INC y T-RESP de Laura; el despacho se lo asigna a Carla, que sube un borrador, marca listo y completa. Devuelve el ID.
 export async function flujoBasico(puerto: number): Promise<string> {
   const a = await mandar(puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
   await mandar(puerto, 'laura', { canal: 'chat', cuerpo: T_RESP, respondeA: a.json['mensaje'] });
   const id = a.json['pedidoId'] ?? '';
-  for (const [tipo, requestId] of [['tomar', 'fb-1'], ['marcar_listo', 'fb-3'], ['completar', 'fb-4']] as const) {
-    if (tipo === 'marcar_listo') assert.equal((await subir(puerto, 'carla', 'fb-2', id, 'borrador ficticio')).status, 200);
+  assert.deepEqual((await tablero(puerto, 'carla')).mios.map((f) => f.id), [id]);
+  assert.equal((await subir(puerto, 'carla', 'fb-2', id, 'borrador ficticio')).status, 200);
+  for (const [tipo, requestId] of [['marcar_listo', 'fb-3'], ['completar', 'fb-4']] as const) {
     assert.equal((await accion(puerto, 'carla', requestId, tipo, id)).status, 200, tipo);
   }
   return id;

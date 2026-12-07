@@ -17,9 +17,8 @@ test('CA-F32: stdout es solo la línea de arranque y stderr solo líneas fijas, 
     await mandar(puerto, 'beto', { canal: 'chat', cuerpo: `${TRAMPAS.cuerpo} sobre ${id}`, respondeA: 'm-1' });
     await mandar(puerto, 'beto', { canal: 'chat', cuerpo: '' });
     await mandar(puerto, 'irene', { canal: 'chat', cuerpo: TRAMPAS.cuerpo });
-    await accion(puerto, 'julia', 'l-0', 'tomar', id);
-    await accion(puerto, 'carla', 'l-1', 'tomar', id);
-    await accion(puerto, 'pablo', 'l-2', 'tomar', id);
+    await accion(puerto, 'julia', 'l-0', 'tomar', id);   // ya no es una acción: 400
+    await accion(puerto, 'pablo', 'l-2', 'marcar_listo', id);   // no es responsable: 409
     await subir(puerto, 'carla', 'l-3', id, `bytes ${TRAMPAS.cuerpo}`);
     await subir(puerto, 'carla', 'l-4', id, '');
     await accion(puerto, 'carla', 'l-5', 'marcar_listo', id);

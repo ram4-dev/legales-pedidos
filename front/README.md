@@ -40,8 +40,8 @@ Es simulada: el selector de arriba elige uno de los 11 usuarios ficticios y el n
 | `GET /api/mis-pedidos` | Los IDs de los pedidos propios |
 | `GET /pedidos/{id}/estado` | Estado del pedido, resuelto por `api-permisos` |
 | `GET /pedidos/{id}` | Estado y, solo para quien tomó el pedido, contenido y adjuntos (`api-permisos`) |
-| `GET /api/legales/tablero` | Incompletos, colas por ruta y «Tomados por mí» (solo Legales) |
-| `POST /api/legales/acciones` | `tomar`, `escalar`, `marcar_listo` y `completar`, con `requestId` (solo Legales) |
+| `GET /api/legales/tablero` | Incompletos y «Asignados a mí» (solo Legales). Sin colas: la asignación la hace el despacho |
+| `POST /api/legales/acciones` | `escalar`, `marcar_listo` y `completar`, con `requestId` (solo Legales). `tomar` da 400: después de cada derivación o escalamiento, el servidor corre `comandosDeDespacho` y asigna el pedido |
 | `POST /api/legales/versiones` | Sube una versión del documento, hasta 1 MB (solo Legales) |
 | `GET /api/notificaciones` | Avisos, sin contenido del pedido, cada uno con el texto que recibe el solicitante (`titulo` y `mensaje`). Los de `faltan_datos` traen `respondido`: `true` si después llegó otro pedido de datos para el mismo pedido o si ya no falta nada |
 | `GET /api/auditoria` | Auditoría, con `?pedidoId=` opcional (solo admin) |
@@ -52,7 +52,7 @@ Cuerpos JSON de hasta 16 KiB (1,5 MiB en versiones). Cualquier otra ruta o méto
 ## Qué ve cada rol
 
 - **Solicitante** (`laura`, `ana`, `sofia`, `martin`, `diego`): Simulador, Mis pedidos (con «Buscar por ID») y Avisos propios. Ve estado, responsable y qué falta, nunca contenido. Si a un pedido le faltan datos, el aviso es un mensaje (`titulo` y `mensaje`, redactados por `redactarAviso` de Notificaciones) que pide cada dato y se responde en el mismo hilo. En «Mis pedidos», «Responder el mensaje» muestra ese mensaje y abre una respuesta libre, con una línea «Etiqueta: » por dato que falta, que se manda en el mismo hilo (`POST /api/simulador/mensajes` con `respondeA`). No es un formulario: es contestar el correo o el chat. En «Avisos», los más nuevos van primero y los pedidos de datos ya respondidos dicen «Respondido».
-- **Legales** (`carla`, `pablo`, `julia`, `tomas`): además, el tablero: resumen, «Tomados por mí», una columna por cola con «Tomar» solo en la de su tarea, e incompletos con lo que les falta. «Ver» abre el detalle en un diálogo encima de todo, que se cierra con Escape o con la cruz. Solo quien tomó un pedido ve su contenido y adjuntos.
+- **Legales** (`carla`, `pablo`, `julia`, `tomas`): además, el tablero: «Asignados a mí» (lo que el despacho le asignó) e incompletos con lo que les falta. No ven colas ni eligen pedidos. «Ver» abre el detalle en un diálogo encima de todo, que se cierra con Escape o con la cruz. Solo quien tomó un pedido ve su contenido y adjuntos.
 - **Empleado** (`beto`): ve lo propio; el pedido de otro da «No encontrado».
 - **Admin** (`irene`): Auditoría, Métricas y todos los avisos. Sobre un pedido es otro empleado: 404 y nunca contenido. No manda mensajes, pero puede cargar la bandeja de demo.
 
@@ -72,7 +72,7 @@ Tokens de color en `web/src/styles.css` (claro y oscuro según el sistema), sobr
 - Objetivos táctiles de 44 px como mínimo y foco visible con el teclado: contorno de 2 px `#1971c2`, sin transición.
 - Los selects son nativos con el estilo de los componentes: se usan con teclado y lector de pantalla, y se automatizan con `selectOption`.
 - Nada por debajo de 13 px. Etiquetas sin mayúsculas espaciadas y títulos con `text-wrap: balance`.
-- Jerarquía sin tarjetas de métricas genéricas: los conteos van junto al título de cada sección (`TituloSeccion`) y no hay tarjetas dentro de tarjetas. Los radios son concéntricos (columna de cola 28 px, fila 12 px).
+- Jerarquía sin tarjetas de métricas genéricas: los conteos van junto al título de cada sección (`TituloSeccion`) y no hay tarjetas dentro de tarjetas. Los radios son concéntricos (tarjeta 16 px, fila 12 px).
 - Movimiento corto y con propósito: `ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`; los botones bajan al 97 % al presionarlos y los diálogos cierran en 150 ms. Nunca `transition: all`. Con `prefers-reduced-motion` no hay animaciones.
 - La vista vive en la URL (`#legales`), así que atrás y adelante funcionan. La navegación usa enlaces, hay un enlace «Saltar al contenido» y el título de la pestaña cambia con la vista.
 - Formularios: Enter envía (en el simulador, ⌘ o Ctrl + Enter). Los placeholders terminan en «…». El spinner aparece recién a los 150 ms y el texto del botón no cambia.

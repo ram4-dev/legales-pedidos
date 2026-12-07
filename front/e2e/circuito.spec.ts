@@ -33,36 +33,36 @@ test('Laura manda T-INC, ve el aviso, su pedido incompleto y lo completa respond
   await sinContenido(page);
 });
 
-test('Pablo ve el pedido en la cola de plantilla, sin contenido', async ({ page }) => {
+test('Pablo no ve colas ni el pedido de Carla: solo lo asignado a él, sin contenido', async ({ page }) => {
   await comoIdentidad(page, 'pablo');
   await pestañas(page, ['simulador', 'mis-pedidos', 'legales', 'avisos']);
   await page.getByTestId('nav-legales').click();
-  await expect(page.getByTestId('cola-plantilla')).toContainText(id);
+  await expect(page.getByTestId('legales-mios').getByTestId('vacio-mios')).toHaveText('No tenés pedidos asignados');
+  await expect(page.locator('[data-testid^="cola-"]')).toHaveCount(0);
+  await expect(page.getByTestId(`fila-${id}`)).toHaveCount(0);
   await expect(page.getByTestId('legales-incompletos').getByTestId('vacio-incompletos')).toHaveText('No hay pedidos');
   await sinContenido(page);
 });
 
-test('Julia no ve «Tomar» en la cola de plantilla y su tomar por request da 409 otra_tarea', async ({ page }) => {
+test('Nadie ve «Tomar»: tomar por request da 400 json_invalido', async ({ page }) => {
   await comoIdentidad(page, 'julia');
   await page.getByTestId('nav-legales').click();
-  const fila = page.getByTestId('cola-plantilla').getByTestId(`fila-${id}`);
-  await expect(fila).toBeVisible();
-  await expect(fila.locator('[data-accion="tomar"]')).toHaveCount(0);
-  const r = await page.request.post('/api/legales/acciones', {
-    headers: { 'X-User': 'julia' }, data: { requestId: 'e2e-julia', tipo: 'tomar', pedidoId: id },
-  });
-  expect(r.status()).toBe(409);
-  expect(((await r.json()) as { error: string }).error).toBe('otra_tarea');
+  await expect(page.locator('[data-accion="tomar"]')).toHaveCount(0);
+  for (const u of ['julia', 'carla']) {
+    const r = await page.request.post('/api/legales/acciones', {
+      headers: { 'X-User': u }, data: { requestId: `e2e-${u}`, tipo: 'tomar', pedidoId: id },
+    });
+    expect(r.status(), u).toBe(400);
+  }
   await sinContenido(page);
 });
 
-test('Carla toma, sube un archivo ficticio, ve «Acme SA» en el detalle, marca listo y completa', async ({ page }) => {
+test('Carla ya lo tiene asignado: sube un archivo ficticio, ve «Acme SA» en el detalle, marca listo y completa', async ({ page }) => {
   await comoIdentidad(page, 'carla');
   await page.getByTestId('nav-legales').click();
-  await page.getByTestId('cola-plantilla').getByTestId(`fila-${id}`).locator('[data-accion="tomar"]').click();
   const mia = page.getByTestId('legales-mios').getByTestId(`fila-${id}`);
   await expect(mia).toBeVisible();
-  await expect(page.getByTestId('cola-plantilla').getByTestId(`fila-${id}`)).toHaveCount(0);
+  await expect(mia.locator('[data-accion="tomar"]')).toHaveCount(0);
 
   await mia.getByTestId(`archivo-${id}`).setInputFiles({ name: 'borrador.txt', mimeType: 'text/plain', buffer: Buffer.from('borrador ficticio') });
   await mia.locator('[data-accion="subir"]').click();

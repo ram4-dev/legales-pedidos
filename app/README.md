@@ -34,6 +34,10 @@ Es un mock sin estado: una consulta a una tabla a partir del input, con datos fi
 | `proveedor` | no | no | no | `redaccion` |
 | `revision_documento` | no | sí | sí | `revision_especializada` |
 
+## Despacho (`src/despacho/`)
+
+`comandosDeDespacho(pedidos, usuarios?)` es puro y sin estado. Por cada pedido del Gestor que está en una ruta sin responsable (recién derivado por el Triage o escalado), devuelve un `tomar` a nombre de la persona de Legales de esa tarea con menos pedidos activos (en ruta o listos para entregar; los completados no cuentan). Si empatan, va la primera de `USUARIOS`. El `requestId` es `despacho:<pedido>:<estado>`, así que repetir el despacho no asigna dos veces. Si nadie tiene esa tarea, el pedido queda sin responsable. Es un punto de partida: el dispatcher real (disponibilidad, especialidad, prioridad) lo reemplaza.
+
 ## Gestor (`src/gestor/`)
 
 Hay dos versiones del Gestor.

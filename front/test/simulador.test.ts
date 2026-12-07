@@ -29,7 +29,7 @@ test('CA-F6: por correo con asunto y cuerpo también pasa por el Intake', async 
     assert.equal(r.status, 200);
     const est = await pedir(s.puerto, { ruta: `/pedidos/${r.json['pedidoId']}/estado`, xUser: 'laura' });
     assert.equal(est.status, 200);
-    assert.deepEqual(JSON.parse(est.texto), { id: 'P-0001', estado: 'en_plantilla', responsable: null, falta: [] });
+    assert.deepEqual(JSON.parse(est.texto), { id: 'P-0001', estado: 'en_plantilla', responsable: 'carla', falta: [] });
   } finally { await s.cerrar(); }
 });
 

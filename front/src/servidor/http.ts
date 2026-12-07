@@ -65,7 +65,7 @@ export function identidad(req: IncomingMessage): Usuario | undefined {
 const publico = (u: Usuario): Record<string, string> =>
   esDeLegales(u) ? { id: u.id, nombre: u.nombre, rol: u.rol, tarea: u.tarea } : { id: u.id, nombre: u.nombre, rol: u.rol };
 
-const ACCIONES: readonly string[] = ['tomar', 'escalar', 'marcar_listo', 'completar'];
+const ACCIONES: readonly string[] = ['escalar', 'marcar_listo', 'completar'];
 const ID_PEDIDO = /^P-\d{4,}$/;
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
