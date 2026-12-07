@@ -183,7 +183,7 @@ export function lecturaHechosPermisos(x: unknown): LecturaHechos<HechoPermisos> 
 const esTiempo = (e: unknown) => typeof e === 'object' && e !== null && 'name' in e && e.name === 'TimeoutError';
 
 // Nunca rechaza. El resultado de falla lleva solo la FallaInterna: ni el error, ni la URL, ni el secreto, ni la firma.
-export async function llamarInterno(d: DestinoInterno, ruta: string): Promise<Llamada> {
+export async function llamarInterno(d: DestinoInterno, ruta: string, cuerpo?: unknown): Promise<Llamada> {
   const senal = AbortSignal.timeout(d.tiempoMs ?? TIEMPO_MAXIMO_MS);
   let u: URL;
   try {
@@ -192,17 +192,26 @@ export async function llamarInterno(d: DestinoInterno, ruta: string): Promise<Ll
     return { clase: 'falla', falla: 'sin_respuesta' };
   }
   let firma: string;
+  let bytes: Uint8Array<ArrayBuffer> | undefined;
   try {
     // Se firma lo que viaja (href sin origen ni fragmento), no la ruta pedida: new URL normaliza .. y un ? final sobrevive en href pero no en search
     const viaja = new URL(u);
     viaja.hash = '';
-    firma = await firmarPedido(d.secreto, 'GET', viaja.href.slice(viaja.origin.length));
+    const enLinea = viaja.href.slice(viaja.origin.length);
+    if (cuerpo === undefined) {
+      firma = await firmarPedido(d.secreto, 'GET', enLinea);
+    } else {
+      bytes = new TextEncoder().encode(JSON.stringify(cuerpo));   // una sola vez: lo firmado es lo que viaja
+      firma = await firmarConCuerpo(d.secreto, 'POST', enLinea, bytes);
+    }
   } catch {
     return { clase: 'falla', falla: 'rechazado' };
   }
   let r: Response;
   try {
-    r = await fetch(u, { method: 'GET', headers: { [CABECERA_FIRMA]: firma }, redirect: 'error', signal: senal });
+    r = bytes === undefined
+      ? await fetch(u, { method: 'GET', headers: { [CABECERA_FIRMA]: firma }, redirect: 'error', signal: senal })
+      : await fetch(u, { method: 'POST', headers: { [CABECERA_FIRMA]: firma, 'content-type': 'application/json' }, body: bytes, redirect: 'error', signal: senal });
   } catch (e) {
     return { clase: 'falla', falla: esTiempo(e) ? 'tiempo_agotado' : 'sin_respuesta' };
   }
@@ -238,7 +247,10 @@ export function fuenteHechosHttp(d: DestinoInterno): FuenteHechos<HechoPermisos>
 export type VerificacionFirma = 'valida' | 'invalida';
 
 const FORMATO_FIRMA = /^t=([1-9]\d{0,11}),f=([0-9a-f]{64})$/;
-const textoFirmado = (metodo: string, ruta: string, t: number): string => `v1\n${metodo}\n${ruta}\n${t}`;
+const textoFirmado = (metodo: string, ruta: string, t: number, hashCuerpo?: string): string =>
+  hashCuerpo === undefined ? `v1\n${metodo}\n${ruta}\n${t}` : `v2\n${metodo}\n${ruta}\n${t}\n${hashCuerpo}`;
+// new Uint8Array(cuerpo) copia a un Uint8Array<ArrayBuffer>, que es lo que pide subtle.digest en los tipos de TS 7.
+const hashDe = async (cuerpo: Uint8Array): Promise<string> => hex(await crypto.subtle.digest('SHA-256', new Uint8Array(cuerpo)));
 const segundosAhora = (): number => Math.floor(Date.now() / 1000);
 const claveHmac = (secreto: string, uso: 'sign' | 'verify'): Promise<CryptoKey> =>
   crypto.subtle.importKey('raw', new TextEncoder().encode(secreto), { name: 'HMAC', hash: 'SHA-256' }, false, [uso]);
@@ -264,6 +276,28 @@ export async function verificarFirma(valor: unknown, secreto: string, metodo: st
   if (Math.abs(ahora - t) > VENTANA_FIRMA_S) return 'invalida';
   try {
     return (await crypto.subtle.verify('HMAC', await claveHmac(secreto, 'verify'), bytesDeHex(m[2] ?? ''), new TextEncoder().encode(textoFirmado(metodo, ruta, t)))) ? 'valida' : 'invalida';
+  } catch {
+    return 'invalida';
+  }
+}
+
+// Con secreto vacío, importKey rechaza y la promesa también.
+export async function firmarConCuerpo(secreto: string, metodo: string, ruta: string, cuerpo: Uint8Array, t: number = segundosAhora()): Promise<string> {
+  const texto = textoFirmado(metodo, ruta, t, await hashDe(cuerpo));
+  const f = hex(await crypto.subtle.sign('HMAC', await claveHmac(secreto, 'sign'), new TextEncoder().encode(texto)));
+  return `t=${t},f=${f}`;
+}
+
+// Nunca rechaza. Formato, ventana y subtle.verify igual que verificarFirma, sobre el texto v2 con el hash de los bytes recibidos.
+export async function verificarFirmaConCuerpo(valor: unknown, secreto: string, metodo: string, ruta: string, cuerpo: Uint8Array, ahora: number = segundosAhora()): Promise<VerificacionFirma> {
+  if (typeof valor !== 'string') return 'invalida';
+  const m = FORMATO_FIRMA.exec(valor);
+  if (m === null) return 'invalida';
+  const t = Number(m[1]);
+  if (Math.abs(ahora - t) > VENTANA_FIRMA_S) return 'invalida';
+  try {
+    const texto = new TextEncoder().encode(textoFirmado(metodo, ruta, t, await hashDe(cuerpo)));
+    return (await crypto.subtle.verify('HMAC', await claveHmac(secreto, 'verify'), bytesDeHex(m[2] ?? ''), texto)) ? 'valida' : 'invalida';
   } catch {
     return 'invalida';
   }
