@@ -56,11 +56,11 @@ cd front && npm start
 Arriba de la pantalla elegís quién sos (identidades ficticias `@empresa.test`, sin contraseña). Los pasos:
 
 1. **laura** (solicitante), en «Simulador»: mandá por chat «Necesito un NDA» (`T-INC`). Sale «Pedido P-NNNN». En «Mis pedidos» queda «Incompleto» y falta «contraparte, propósito»; en «Avisos» hay un aviso «Faltan datos».
-2. **laura**: en «Avisos», «Ver el mensaje enviado» muestra el correo o chat que le pide los datos que faltan. En «Mis pedidos», «Responder el mensaje» lo contesta en el mismo hilo: completá «Contraparte: Acme SA» y «Propósito: evaluar integracion». También se puede desde el simulador, eligiendo el mensaje en «Responder a» (`T-RESP`). El pedido queda «En plantilla», el despacho se lo asigna a Carla y el aviso pasa a «Respondido».
+2. **laura**: en «Avisos», «Ver mensaje» muestra el correo o chat que le pide los datos que faltan. En «Mis pedidos», «Responder» lo contesta en el mismo hilo: completá «Contraparte: Acme SA» y «Propósito: evaluar integracion». También se puede desde el simulador, eligiendo el mensaje en «Responder a» (`T-RESP`). El pedido queda «En plantilla», el despacho se lo asigna a Carla y el aviso pasa a «Respondido».
 3. **carla** (Legales, plantilla), en «Legales»: el pedido ya está en «Asignados a mí». No hay colas ni «Tomar»: cada persona ve solo lo que el despacho le asignó y los pedidos que esperan datos.
 4. **julia** (Legales, redacción) y **pablo** (Legales, plantilla): no ven el pedido en su tablero. El próximo de plantilla le toca a Pablo, que tiene menos carga.
 5. **carla**: si lo escala, pasa a revisión especializada y el despacho se lo asigna a Tomás.
-6. **carla**: usá «Subir versión» con un archivo, «Marcar listo» y «Completar». «Ver» abre el detalle en un diálogo encima del tablero (se cierra con Escape). Solo ella ve el contenido.
+6. **carla**: en el kanban de «Asignados a mí», usá «Versión» con un archivo, «Listo» y «Completar». «Ver» abre el detalle en un diálogo encima del tablero (se cierra con Escape). Solo ella ve el contenido.
 7. **pablo**: abrí el pedido por ID. Ve estado, responsable y qué falta, pero no el contenido.
 8. **laura**: en «Mis pedidos» ve «Completado».
 9. **beto** (otro empleado): buscá ese ID en «Buscar por ID» y ves «No encontrado», igual que con un ID que no existe.

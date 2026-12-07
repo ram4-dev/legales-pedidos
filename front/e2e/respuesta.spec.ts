@@ -11,8 +11,8 @@ test('Martín manda un pedido sin tipo y lo completa respondiendo el mensaje des
   await page.getByTestId('nav-avisos').click();
   const aviso = page.getByTestId('aviso').filter({ hasText: id });
   await expect(aviso.locator('[data-campo="faltan"]')).toHaveText('tipo de pedido');
-  await aviso.getByText('Ver el mensaje enviado').click();
-  await expect(aviso.locator('[data-campo="mensaje"]')).toContainText('un NDA (acuerdo de confidencialidad), un contrato con un proveedor o la revisión de un documento');
+  await aviso.getByText('Ver mensaje').click();
+  await expect(aviso.locator('[data-campo="mensaje"]')).toContainText('NDA, contrato con proveedor o revisión de documento');
 
   // «Mis pedidos»: dice qué falta y deja responder el mensaje de Legales.
   await page.getByTestId('nav-mis-pedidos').click();
@@ -21,16 +21,16 @@ test('Martín manda un pedido sin tipo y lo completa respondiendo el mensaje des
   await tarjeta.getByTestId(`responder-${id}`).click();
   const dialogo = page.getByTestId('responder-dialogo');
   await expect(dialogo).toBeVisible();
-  await expect(dialogo.getByTestId('responder-mensaje-legales')).toContainText('Qué necesitás');
+  await expect(dialogo.getByTestId('responder-mensaje-legales')).toContainText('Qué es:');
   await dialogo.getByTestId('responder-texto').fill('Es un NDA');
   await dialogo.getByTestId('responder-enviar').click();
   await expect(dialogo).toBeHidden();
-  await expect(page.getByTestId('mensaje-global')).toHaveText(`Respuesta enviada en el hilo de ${id}`);
+  await expect(page.getByTestId('mensaje-global')).toHaveText(`Respuesta enviada: ${id}`);
 
   // Con el tipo, el NDA pide contraparte y propósito: el borrador trae una línea por dato.
   await expect(tarjeta.locator('[data-campo="falta"]')).toHaveText('contraparte, propósito');
   await tarjeta.getByTestId(`responder-${id}`).click();
-  await expect(dialogo.getByTestId('responder-mensaje-legales')).toContainText('- Contraparte: la empresa o persona con quien se firma.');
+  await expect(dialogo.getByTestId('responder-mensaje-legales')).toContainText('- Contraparte:');
   await expect(dialogo.getByTestId('responder-texto')).toHaveValue('Contraparte: \nPropósito: ');
   await dialogo.getByTestId('responder-texto').fill('Contraparte: Gamma SA\nPropósito: abrir la oficina de Rosario');
   await dialogo.getByTestId('responder-enviar').click();

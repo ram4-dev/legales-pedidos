@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Inbox, MessageSquare, Send } from 'lucide-react';
 import { pedir } from '@/api.ts';
 import { BotonAccion, Campo, Encabezado, Fecha, SelectNativo, esObjeto } from '@/components/comunes.tsx';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.tsx';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Textarea } from '@/components/ui/textarea.tsx';
 import { mostrarMensaje } from '@/mensaje.ts';
@@ -73,13 +73,12 @@ export function VistaSimulador(): React.ReactElement {
 
   return (
     <section data-testid="vista-simulador" className="grid gap-6">
-      <Encabezado titulo="Simulador" descripcion="Mandá un mensaje como si llegara por correo o por chat a Legales." />
+      <Encabezado titulo="Simulador" />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><Send className="text-muted-foreground size-4" aria-hidden="true" />Nuevo mensaje</CardTitle>
-            <CardDescription>Llega al Intake real: lo clasifica, valida y le asigna un ID.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -99,12 +98,12 @@ export function VistaSimulador(): React.ReactElement {
             <Campo id="sim-asunto" etiqueta="Asunto (solo correo)" className={canal === 'correo' ? '' : 'hidden'}>
               <Input id="sim-asunto" data-testid="sim-asunto" maxLength={200} value={asunto} onChange={(e) => { setAsunto(e.target.value); }} />
             </Campo>
-            <Campo id="sim-cuerpo" etiqueta="Mensaje" ayuda="⌘ o Ctrl + Enter para enviar.">
-              <Textarea id="sim-cuerpo" data-testid="sim-cuerpo" rows={4} placeholder="Ej.: necesito un NDA con Empresa SA para un proyecto nuevo…" value={cuerpo} onChange={(e) => { setCuerpo(e.target.value); }}
+            <Campo id="sim-cuerpo" etiqueta="Mensaje">
+              <Textarea id="sim-cuerpo" data-testid="sim-cuerpo" rows={4} placeholder="Necesito un NDA con…" value={cuerpo} onChange={(e) => { setCuerpo(e.target.value); }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); document.querySelector<HTMLButtonElement>('[data-testid="sim-enviar"]')?.click(); } }} />
             </Campo>
             <div className="flex flex-wrap items-center gap-3">
-              <BotonAccion data-testid="sim-enviar" alClic={enviar}><Send aria-hidden="true" />Enviar mensaje</BotonAccion>
+              <BotonAccion data-testid="sim-enviar" alClic={enviar}><Send aria-hidden="true" />Enviar</BotonAccion>
               <p data-testid="sim-resultado" className="text-sm font-medium">{resultado}</p>
             </div>
           </CardContent>
@@ -114,11 +113,10 @@ export function VistaSimulador(): React.ReactElement {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><MessageSquare className="text-muted-foreground size-4" aria-hidden="true" />Enviados</CardTitle>
-              <CardDescription>Tus mensajes y el pedido al que quedaron asociados.</CardDescription>
             </CardHeader>
             <CardContent>
               <ul data-testid="sim-enviados" className="grid gap-2">
-                {enviados.length === 0 ? <li className="text-muted-foreground text-sm">Todavía no mandaste mensajes</li> : null}
+                {enviados.length === 0 ? <li className="text-muted-foreground text-sm">Sin mensajes</li> : null}
                 {enviados.map((e) => (
                   <li key={e.mensaje} data-testid="enviado" className="bg-muted/50 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-sm">
                     <span className="font-mono font-medium">{e.pedidoId}</span>
@@ -132,7 +130,6 @@ export function VistaSimulador(): React.ReactElement {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Inbox className="text-muted-foreground size-4" aria-hidden="true" />Bandeja de demo</CardTitle>
-              <CardDescription>Cada mensaje conserva su remitente original.</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-3">
               <Campo id="demo-archivo" etiqueta="Archivo">
@@ -141,7 +138,7 @@ export function VistaSimulador(): React.ReactElement {
                 </SelectNativo>
               </Campo>
               <div className="flex flex-wrap gap-2">
-                <BotonAccion variant="secondary" data-testid="demo-enviar" alClic={() => enviarDemo(archivo)}>Mandar archivo</BotonAccion>
+                <BotonAccion variant="secondary" data-testid="demo-enviar" alClic={() => enviarDemo(archivo)}>Mandar</BotonAccion>
                 <BotonAccion variant="outline" data-testid="demo-cargar-todo" alClic={() => enviarDemo()}>Cargar todo</BotonAccion>
               </div>
               <p data-testid="demo-resultado" className="text-muted-foreground text-sm">{demoResultado}</p>

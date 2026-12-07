@@ -53,11 +53,11 @@ function Tarjeta({ e, usuarios, testid, hilo, alResponder }: { e: Estado; usuari
           <div data-testid="pedido-aviso" className="bg-amber-soft text-amber grid gap-3 rounded-lg px-3 py-2.5 text-sm">
             <p className="flex gap-2">
               <MailWarning className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span><span className="font-medium">{`Legales necesita: ${textoFalta(faltan)}.`}</span>{' Te lo pidió por correo o chat: respondé ese mensaje con los datos.'}</span>
+              <span className="font-medium">{`Legales necesita: ${textoFalta(faltan)}`}</span>
             </p>
             {hilo !== undefined && alResponder !== undefined ? (
               <Button size="sm" className="justify-self-start" data-testid={`responder-${e.id}`} onClick={alResponder}>
-                <Reply aria-hidden="true" />Responder el mensaje
+                <Reply aria-hidden="true" />Responder
               </Button>
             ) : null}
           </div>
@@ -80,7 +80,7 @@ function DialogoResponder({ pedido, hilo, alCerrar, alTerminar }: { pedido: Esta
     if (r.status === 200) {
       alCerrar();
       await alTerminar();
-      mostrarMensaje(`Respuesta enviada en el hilo de ${pedido.id}`);
+      mostrarMensaje(`Respuesta enviada: ${pedido.id}`);
       return;
     }
     const clave = esObjeto(r.cuerpo) ? r.cuerpo['error'] : undefined;
@@ -92,12 +92,12 @@ function DialogoResponder({ pedido, hilo, alCerrar, alTerminar }: { pedido: Esta
       <DialogContent data-testid="responder-dialogo" className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{hilo?.titulo ?? `Responder ${pedido?.id ?? ''}`}</DialogTitle>
-          <DialogDescription>{`Tu respuesta va en el mismo ${hilo?.responderA?.canal === 'correo' ? 'correo' : 'chat'} y se suma a ${pedido?.id ?? 'tu pedido'}.`}</DialogDescription>
+          <DialogDescription className="sr-only">{`Respuesta en el hilo de ${pedido?.id ?? 'tu pedido'}`}</DialogDescription>
         </DialogHeader>
         {hilo === undefined ? null : (
           <blockquote data-testid="responder-mensaje-legales" className="bg-muted/60 border-border rounded-xl border-l-4 p-3 text-sm whitespace-pre-line">{hilo.mensaje}</blockquote>
         )}
-        <Campo id="responder-texto" etiqueta="Tu respuesta" ayuda="Completá lo que falta, uno por línea. ⌘ o Ctrl + Enter para enviar.">
+        <Campo id="responder-texto" etiqueta="Tu respuesta">
           <Textarea
             id="responder-texto" data-testid="responder-texto" rows={5} value={texto}
             onChange={(ev) => { setTexto(ev.target.value); }}
@@ -107,7 +107,7 @@ function DialogoResponder({ pedido, hilo, alCerrar, alTerminar }: { pedido: Esta
         {error === '' ? null : <p data-testid="responder-error" role="alert" className="text-destructive text-sm font-medium">{error}</p>}
         <DialogFooter>
           <Button variant="outline" type="button" onClick={alCerrar}>Cancelar</Button>
-          <BotonAccion data-testid="responder-enviar" alClic={enviar}><Send aria-hidden="true" />Enviar respuesta</BotonAccion>
+          <BotonAccion data-testid="responder-enviar" alClic={enviar}><Send aria-hidden="true" />Enviar</BotonAccion>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -163,15 +163,15 @@ export function VistaMisPedidos({ usuarios }: { usuarios: readonly UsuarioPublic
     <section data-testid="vista-mis-pedidos" className="grid gap-6">
       <Encabezado
         titulo="Mis pedidos"
-        descripcion={incompletos === 0 ? 'El estado de cada pedido que mandaste a Legales.' : `${incompletos} ${incompletos === 1 ? 'pedido espera' : 'pedidos esperan'} tu respuesta con datos que faltan.`}
+        {...(incompletos === 0 ? {} : { descripcion: `${incompletos} ${incompletos === 1 ? 'espera' : 'esperan'} tu respuesta` })}
       />
       <div data-testid="mis-pedidos">
         {pedidos === null ? null : pedidos.length === 0 ? (
           <Empty className="border border-dashed">
             <EmptyHeader>
               <EmptyMedia variant="icon"><Inbox aria-hidden="true" /></EmptyMedia>
-              <EmptyTitle data-testid="mis-pedidos-vacio">Todavía no tenés pedidos</EmptyTitle>
-              <EmptyDescription>Mandá uno desde el <a href="#simulador" className="text-primary font-medium underline underline-offset-4">Simulador</a>.</EmptyDescription>
+              <EmptyTitle data-testid="mis-pedidos-vacio">Sin pedidos</EmptyTitle>
+              <EmptyDescription><a href="#simulador" className="text-primary font-medium underline underline-offset-4">Mandá uno</a></EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -189,7 +189,6 @@ export function VistaMisPedidos({ usuarios }: { usuarios: readonly UsuarioPublic
       <section className="grid gap-4 border-t pt-6">
         <header>
           <h3 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Search className="text-muted-foreground size-4" aria-hidden="true" />Buscar por ID</h3>
-          <p className="text-muted-foreground mt-1 text-sm">Solo ves los pedidos que te corresponden.</p>
         </header>
         <form className="grid items-end gap-3 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={(ev) => { ev.preventDefault(); }}>
           <Campo id="buscar-id" etiqueta="ID del pedido">

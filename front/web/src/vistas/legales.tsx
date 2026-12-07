@@ -22,7 +22,6 @@ interface Detalle {
 }
 type Abierto = { readonly id: string; readonly detalle?: Detalle; readonly error?: string };
 
-const TAREAS: readonly (readonly [string, string])[] = [['plantilla', 'plantilla'], ['redaccion', 'redacción'], ['revision_especializada', 'revisión especializada']];
 const EN_RUTA = ['en_plantilla', 'en_redaccion', 'en_revision_especializada'];
 const CAMPOS: Readonly<Record<string, string>> = { contraparte: 'Contraparte', proposito: 'Propósito', objeto_servicio: 'Objeto del servicio', plazo: 'Plazo' };
 const textoFalta = (falta: readonly string[] | undefined): string => (falta ?? []).map((x) => FALTANTES[x] ?? x).join(', ');
@@ -83,23 +82,40 @@ function FilaPedido({ f, ops, children, destacada }: { f: Fila; ops: Ops; childr
   );
 }
 
-function FilaMia({ f, ops }: { f: Fila; ops: Ops }): React.ReactElement {
+// Tarjeta del kanban: solo ID, tipo y las acciones que valen en su columna. El responsable es quien mira.
+function TarjetaMia({ f, ops }: { f: Fila; ops: Ops }): React.ReactElement {
   const archivo = React.useRef<HTMLInputElement>(null);
   const enRuta = f.estado !== undefined && EN_RUTA.includes(f.estado);
   return (
-    <FilaPedido f={f} ops={ops} destacada>
-      {f.estado === 'en_plantilla' ? <BotonAccion size="sm" variant="secondary" data-accion="escalar" alClic={() => ops.accion('escalar', f.id)}><ArrowUpRight aria-hidden="true" />Escalar</BotonAccion> : null}
-      {enRuta ? <BotonAccion size="sm" variant="secondary" data-accion="marcar_listo" alClic={() => ops.accion('marcar_listo', f.id)}><PackageCheck aria-hidden="true" />Marcar listo</BotonAccion> : null}
-      {f.estado === 'listo_para_entrega' ? <BotonAccion size="sm" data-accion="completar" alClic={() => ops.accion('completar', f.id)}><CheckCheck aria-hidden="true" />Completar</BotonAccion> : null}
-      {enRuta ? (
-        <div className="bg-muted/50 flex w-full flex-wrap items-center gap-2 rounded-lg p-2">
-          <Input ref={archivo} type="file" data-testid={`archivo-${f.id}`} aria-label={`Archivo para ${f.id}`} className="bg-background min-w-0 flex-1 text-sm" />
-          <BotonAccion size="sm" data-accion="subir" alClic={() => ops.subir(f.id, archivo.current)}><FileUp aria-hidden="true" />Subir versión</BotonAccion>
-        </div>
-      ) : null}
-    </FilaPedido>
+    <li data-testid={`fila-${f.id}`} className="bg-card border-border/70 grid gap-3 rounded-xl border p-3 shadow-[0_1px_2px_0_oklch(0.2_0.02_262/0.05)]">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono text-sm font-semibold">{f.id}</span>
+        <Badge variant="secondary" className="px-2 py-0.5">{TIPOS[f.tipo] ?? f.tipo}</Badge>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <BotonAccion size="sm" variant="outline" data-accion="ver" alClic={() => ops.ver(f.id)}><Eye aria-hidden="true" />Ver</BotonAccion>
+        {enRuta ? (
+          <>
+            <input
+              ref={archivo} type="file" hidden data-testid={`archivo-${f.id}`} aria-label={`Versión de ${f.id}`}
+              onChange={() => { void ops.subir(f.id, archivo.current); }}
+            />
+            <BotonAccion size="sm" variant="outline" data-accion="subir" alClic={async () => { archivo.current?.click(); }}><FileUp aria-hidden="true" />Versión</BotonAccion>
+          </>
+        ) : null}
+        {f.estado === 'en_plantilla' ? <BotonAccion size="sm" variant="secondary" data-accion="escalar" alClic={() => ops.accion('escalar', f.id)}><ArrowUpRight aria-hidden="true" />Escalar</BotonAccion> : null}
+        {enRuta ? <BotonAccion size="sm" variant="secondary" data-accion="marcar_listo" alClic={() => ops.accion('marcar_listo', f.id)}><PackageCheck aria-hidden="true" />Listo</BotonAccion> : null}
+        {f.estado === 'listo_para_entrega' ? <BotonAccion size="sm" data-accion="completar" alClic={() => ops.accion('completar', f.id)}><CheckCheck aria-hidden="true" />Completar</BotonAccion> : null}
+      </div>
+    </li>
   );
 }
+
+const COLUMNAS: readonly (readonly [string, string, (estado: string | undefined) => boolean])[] = [
+  ['en_curso', 'En curso', (e) => e !== undefined && EN_RUTA.includes(e)],
+  ['listo_para_entrega', 'Listo para entrega', (e) => e === 'listo_para_entrega'],
+  ['completado', 'Completado', (e) => e === 'completado'],
+];
 
 export function VistaLegales({ usuarios, yo }: { usuarios: readonly UsuarioPublico[]; yo: UsuarioPublico }): React.ReactElement {
   const [tablero, setTablero] = React.useState<Tablero | null>(null);
@@ -155,7 +171,7 @@ export function VistaLegales({ usuarios, yo }: { usuarios: readonly UsuarioPubli
 
   return (
     <section data-testid="vista-legales" className="grid gap-6">
-      <Encabezado titulo="Legales" descripcion={`Los pedidos de ${TAREAS.find(([r]) => r === yo.tarea)?.[1] ?? 'tu tarea'} se te asignan solos apenas el Triage los deriva.`}>
+      <Encabezado titulo="Legales">
         <form className="flex w-full items-end gap-2 sm:w-auto" onSubmit={(ev) => { ev.preventDefault(); }}>
           <div className="grid min-w-0 flex-1 gap-1.5">
             <label htmlFor="legales-abrir-id" className="text-muted-foreground text-xs font-medium">Abrir por ID</label>
@@ -168,14 +184,29 @@ export function VistaLegales({ usuarios, yo }: { usuarios: readonly UsuarioPubli
       {tablero === null ? null : (
         <>
           <section data-testid="legales-mios" className="grid gap-3">
-            <TituloSeccion titulo="Asignados a mí" cantidad={tablero.mios.length} descripcion="Subí versiones, escalá o marcá listo lo que estás trabajando." />
-            {tablero.mios.length === 0 ? <Vacio testid="vacio-mios" texto="No tenés pedidos asignados" /> : (
-              <ul className="grid gap-3 lg:grid-cols-2">{tablero.mios.map((f) => <FilaMia key={f.id} f={f} ops={ops} />)}</ul>
+            <TituloSeccion titulo="Asignados a mí" cantidad={tablero.mios.length} />
+            {tablero.mios.length === 0 ? <Vacio testid="vacio-mios" texto="Sin pedidos asignados" /> : (
+              <div className="grid gap-3 md:grid-cols-3">
+                {COLUMNAS.map(([clave, titulo, va]) => {
+                  const filas = tablero.mios.filter((f) => va(f.estado));
+                  return (
+                    <section key={clave} data-testid={`columna-${clave}`} className="bg-muted/50 grid content-start gap-2 rounded-2xl p-2">
+                      <h4 className="flex items-center justify-between px-2 pt-1 text-sm font-semibold">
+                        {titulo}
+                        <span className="text-muted-foreground text-xs font-medium tabular-nums">{filas.length}</span>
+                      </h4>
+                      {filas.length === 0 ? <p className="text-muted-foreground px-2 pb-2 text-sm">—</p> : (
+                        <ul className="grid gap-2">{filas.map((f) => <TarjetaMia key={f.id} f={f} ops={ops} />)}</ul>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
             )}
           </section>
 
           <section data-testid="legales-incompletos" className="grid gap-3">
-            <TituloSeccion titulo="Incompletos" cantidad={tablero.incompletos.length} descripcion="Esperan datos del solicitante. Ya se le avisó qué falta; apenas responde, el pedido se asigna solo." />
+            <TituloSeccion titulo="Esperan datos" cantidad={tablero.incompletos.length} />
             {tablero.incompletos.length === 0 ? <Vacio testid="vacio-incompletos" /> : (
               <ul className="grid gap-3 md:grid-cols-2">{tablero.incompletos.map((f) => <FilaPedido key={f.id} f={f} ops={ops} />)}</ul>
             )}
@@ -190,7 +221,7 @@ export function VistaLegales({ usuarios, yo }: { usuarios: readonly UsuarioPubli
               {d?.id ?? abierto?.id ?? ''}
               {d === undefined ? null : <EstadoBadge estado={d.estado} className="font-sans" />}
             </DialogTitle>
-            <DialogDescription>{d === undefined ? 'Detalle del pedido' : 'Lo que podés ver de este pedido según tu rol.'}</DialogDescription>
+            <DialogDescription className="sr-only">Detalle del pedido</DialogDescription>
           </DialogHeader>
           {d === undefined ? <p className="text-sm">{abierto?.error ?? ''}</p> : (
             <div className="grid gap-5">

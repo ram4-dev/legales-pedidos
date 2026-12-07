@@ -37,7 +37,7 @@ test('Pablo no ve colas ni el pedido de Carla: solo lo asignado a él, sin conte
   await comoIdentidad(page, 'pablo');
   await pestañas(page, ['simulador', 'mis-pedidos', 'legales', 'avisos']);
   await page.getByTestId('nav-legales').click();
-  await expect(page.getByTestId('legales-mios').getByTestId('vacio-mios')).toHaveText('No tenés pedidos asignados');
+  await expect(page.getByTestId('legales-mios').getByTestId('vacio-mios')).toHaveText('Sin pedidos asignados');
   await expect(page.locator('[data-testid^="cola-"]')).toHaveCount(0);
   await expect(page.getByTestId(`fila-${id}`)).toHaveCount(0);
   await expect(page.getByTestId('legales-incompletos').getByTestId('vacio-incompletos')).toHaveText('No hay pedidos');
@@ -64,8 +64,8 @@ test('Carla ya lo tiene asignado: sube un archivo ficticio, ve «Acme SA» en el
   await expect(mia).toBeVisible();
   await expect(mia.locator('[data-accion="tomar"]')).toHaveCount(0);
 
+  // Elegir el archivo ya lo sube: el botón «Versión» solo abre el selector.
   await mia.getByTestId(`archivo-${id}`).setInputFiles({ name: 'borrador.txt', mimeType: 'text/plain', buffer: Buffer.from('borrador ficticio') });
-  await mia.locator('[data-accion="subir"]').click();
   await expect(page.getByTestId('mensaje-global')).toHaveText('Versión 1');
 
   await page.getByTestId('legales-mios').getByTestId(`fila-${id}`).locator('[data-accion="ver"]').click();
@@ -82,9 +82,9 @@ test('Carla ya lo tiene asignado: sube un archivo ficticio, ve «Acme SA» en el
   await expect(detalle).toHaveCount(0);
 
   await page.getByTestId('legales-mios').getByTestId(`fila-${id}`).locator('[data-accion="marcar_listo"]').click();
-  await expect(page.getByTestId('legales-mios').getByTestId(`fila-${id}`)).toContainText('Listo para entrega');
+  await expect(page.getByTestId('columna-listo_para_entrega').getByTestId(`fila-${id}`)).toBeVisible();
   await page.getByTestId('legales-mios').getByTestId(`fila-${id}`).locator('[data-accion="completar"]').click();
-  await expect(page.getByTestId('legales-mios').getByTestId(`fila-${id}`)).toContainText('Completado');
+  await expect(page.getByTestId('columna-completado').getByTestId(`fila-${id}`)).toBeVisible();
 });
 
 test('Pablo abre el pedido por ID: ve el estado pero no «Acme SA» ni versiones', async ({ page }) => {
@@ -118,7 +118,7 @@ test('Beto busca el ID y P-9999 y ve «No encontrado» en los dos casos', async 
   await comoIdentidad(page, 'beto');
   await pestañas(page, ['simulador', 'mis-pedidos', 'avisos']);
   await page.getByTestId('nav-mis-pedidos').click();
-  await expect(page.getByTestId('mis-pedidos-vacio')).toHaveText('Todavía no tenés pedidos');
+  await expect(page.getByTestId('mis-pedidos-vacio')).toHaveText('Sin pedidos');
   for (const buscado of [id, 'P-9999']) {
     await page.getByTestId('buscar-id').fill(buscado);
     await page.getByTestId('buscar-enviar').click();

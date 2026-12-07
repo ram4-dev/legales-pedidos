@@ -98,7 +98,7 @@ export function App(): React.ReactElement {
       return (
         <div data-testid="sin-identidad" className="text-muted-foreground flex flex-col items-center gap-3 rounded-2xl border border-dashed px-6 py-16 text-center">
           <Activity className="size-8" aria-hidden="true" />
-          <p className="text-base">Elegí una identidad para empezar.</p>
+          <p className="text-base">Elegí una identidad.</p>
         </div>
       );
     }
@@ -119,18 +119,16 @@ export function App(): React.ReactElement {
         Saltar al contenido
       </a>
       <header className="bg-background z-40 border-b md:sticky md:top-0">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="bg-primary text-primary-foreground grid size-9 shrink-0 place-items-center rounded-xl">
-              <Scale className="size-5" aria-hidden="true" />
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="bg-primary text-primary-foreground grid size-8 shrink-0 place-items-center rounded-lg">
+              <Scale className="size-4" aria-hidden="true" />
             </span>
-            <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold tracking-tight">Pedidos a Legales</h1>
-              <p className="text-muted-foreground truncate text-xs">Demo local con datos ficticios</p>
-            </div>
+            <h1 className="truncate text-base font-semibold tracking-tight">Pedidos a Legales</h1>
+            <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs font-medium">Demo</span>
           </div>
           <div className="flex w-full items-center gap-2 sm:w-auto">
-            <label htmlFor="identidad" className="text-muted-foreground shrink-0 text-sm">Quién sos</label>
+            <label htmlFor="identidad" className="sr-only">Identidad</label>
             <SelectNativo
               id="identidad"
               data-testid="identidad"
@@ -143,34 +141,32 @@ export function App(): React.ReactElement {
             </SelectNativo>
           </div>
         </div>
+        {yo === undefined ? null : (
+          <nav aria-label="Secciones" className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-2 sm:px-4">
+            {vistasDe(yo.rol).map((v) => {
+              const Icono = ICONOS[v] ?? Inbox;
+              const activa = vista === v;
+              return (
+                <a
+                  key={v}
+                  href={`#${v}`}
+                  data-testid={`nav-${v}`}
+                  aria-current={activa ? 'page' : undefined}
+                  className={cn(
+                    'flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-[color,border-color] duration-150 ease-out',
+                    activa ? 'border-primary text-foreground' : 'text-muted-foreground hover:text-foreground border-transparent',
+                  )}
+                >
+                  <Icono className="size-4" aria-hidden="true" />
+                  {VISTAS[v] ?? v}
+                </a>
+              );
+            })}
+          </nav>
+        )}
       </header>
 
-      <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:px-6 md:grid-cols-[13rem_minmax(0,1fr)]">
-        <aside className="md:sticky md:top-24 md:self-start">
-          {yo === undefined ? null : (
-            <nav aria-label="Secciones" className="flex flex-wrap gap-2 md:flex-col">
-              {vistasDe(yo.rol).map((v) => {
-                const Icono = ICONOS[v] ?? Inbox;
-                const activa = vista === v;
-                return (
-                  <a
-                    key={v}
-                    href={`#${v}`}
-                    data-testid={`nav-${v}`}
-                    aria-current={activa ? 'page' : undefined}
-                    className={cn(
-                      'flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-[color,background-color,scale] duration-150 ease-out motion-safe:active:scale-[0.97]',
-                      activa ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
-                    )}
-                  >
-                    <Icono className="size-4" aria-hidden="true" />
-                    {VISTAS[v] ?? v}
-                  </a>
-                );
-              })}
-            </nav>
-          )}
-        </aside>
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         <main id="contenido" tabIndex={-1} data-inicio="" className="grid min-w-0 content-start gap-4">
           <MensajeGlobal />
           {contenido()}

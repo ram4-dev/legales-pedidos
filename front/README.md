@@ -51,7 +51,7 @@ Cuerpos JSON de hasta 16 KiB (1,5 MiB en versiones). Cualquier otra ruta o méto
 
 ## Qué ve cada rol
 
-- **Solicitante** (`laura`, `ana`, `sofia`, `martin`, `diego`): Simulador, Mis pedidos (con «Buscar por ID») y Avisos propios. Ve estado, responsable y qué falta, nunca contenido. Si a un pedido le faltan datos, el aviso es un mensaje (`titulo` y `mensaje`, redactados por `redactarAviso` de Notificaciones) que pide cada dato y se responde en el mismo hilo. En «Mis pedidos», «Responder el mensaje» muestra ese mensaje y abre una respuesta libre, con una línea «Etiqueta: » por dato que falta, que se manda en el mismo hilo (`POST /api/simulador/mensajes` con `respondeA`). No es un formulario: es contestar el correo o el chat. En «Avisos», los más nuevos van primero y los pedidos de datos ya respondidos dicen «Respondido».
+- **Solicitante** (`laura`, `ana`, `sofia`, `martin`, `diego`): Simulador, Mis pedidos (con «Buscar por ID») y Avisos propios. Ve estado, responsable y qué falta, nunca contenido. Si a un pedido le faltan datos, el aviso es un mensaje (`titulo` y `mensaje`, redactados por `redactarAviso` de Notificaciones) que pide cada dato y se responde en el mismo hilo. En «Mis pedidos», «Responder» muestra ese mensaje y abre una respuesta libre, con una línea «Etiqueta: » por dato que falta, que se manda en el mismo hilo (`POST /api/simulador/mensajes` con `respondeA`). No es un formulario: es contestar el correo o el chat. En «Avisos», los más nuevos van primero y los pedidos de datos ya respondidos dicen «Respondido».
 - **Legales** (`carla`, `pablo`, `julia`, `tomas`): además, el tablero: «Asignados a mí» (lo que el despacho le asignó) e incompletos con lo que les falta. No ven colas ni eligen pedidos. «Ver» abre el detalle en un diálogo encima de todo, que se cierra con Escape o con la cruz. Solo quien tomó un pedido ve su contenido y adjuntos.
 - **Empleado** (`beto`): ve lo propio; el pedido de otro da «No encontrado».
 - **Admin** (`irene`): Auditoría, Métricas y todos los avisos. Sobre un pedido es otro empleado: 404 y nunca contenido. No manda mensajes, pero puede cargar la bandeja de demo.
@@ -68,7 +68,9 @@ Tokens de color en `web/src/styles.css` (claro y oscuro según el sistema), sobr
 - Acción primaria azul (`--primary`), superficies blancas sobre fondo gris muy claro, bordes suaves y radio de 12 px.
 - Estados con su tono (`TONOS` en `web/src/components/comunes.tsx`): incompleto ámbar, en ruta azul, listo y completado verde, recibido y en Triage gris. El texto del estado siempre va escrito, nunca solo el color.
 - Tipografía Geist (servida desde `publico/assets`, sin CDN).
-- Una columna en teléfono; desde 768 px, navegación por rol a la izquierda y contenido a la derecha.
+- Navegación por rol en pestañas bajo el encabezado (en teléfono se desplaza de costado), y el contenido usa todo el ancho.
+- «Asignados a mí» es un kanban de tres columnas: En curso, Listo para entrega y Completado. Cada tarjeta muestra solo ID, tipo y las acciones de su columna; «Versión» abre el selector y sube el archivo apenas se elige.
+- Copy mínimo: sin descripciones bajo los títulos ni textos de ayuda; el título y la etiqueta alcanzan.
 - Objetivos táctiles de 44 px como mínimo y foco visible con el teclado: contorno de 2 px `#1971c2`, sin transición.
 - Los selects son nativos con el estilo de los componentes: se usan con teclado y lector de pantalla, y se automatizan con `selectOption`.
 - Nada por debajo de 13 px. Etiquetas sin mayúsculas espaciadas y títulos con `text-wrap: balance`.

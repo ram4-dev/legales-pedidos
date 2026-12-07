@@ -26,7 +26,7 @@ export function VistaAvisos(): React.ReactElement {
 
   return (
     <section data-testid="vista-avisos" className="grid gap-6">
-      <Encabezado titulo="Avisos" descripcion="Los correos o chats que el circuito te mandó. Para sumar datos se responde ese mismo mensaje." />
+      <Encabezado titulo="Avisos" />
       <div data-testid="avisos">
         {avisos === null ? null : avisos.length === 0 ? (
           <Empty className="border border-dashed">
@@ -59,7 +59,7 @@ export function VistaAvisos(): React.ReactElement {
                     {typeof n['para'] === 'string' ? <p className="text-muted-foreground truncate text-xs">Para: <span data-campo="para">{n['para']}</span></p> : null}
                     {typeof n['mensaje'] === 'string' ? (
                       <details className="group mt-1">
-                        <summary className="text-primary flex min-h-11 cursor-pointer items-center text-sm font-medium">Ver el mensaje enviado</summary>
+                        <summary className="text-primary flex min-h-11 cursor-pointer items-center text-sm font-medium">Ver mensaje</summary>
                         <div data-campo="mensaje" className="bg-muted/60 grid gap-2 rounded-xl p-3 text-sm">
                           <p className="font-medium">{texto(n['titulo'])}</p>
                           <p className="whitespace-pre-line">{n['mensaje']}</p>
@@ -97,18 +97,18 @@ export function VistaAuditoria({ usuarios }: { usuarios: readonly UsuarioPublico
 
   return (
     <section data-testid="vista-auditoria" className="grid gap-6">
-      <Encabezado titulo="Auditoría" descripcion="Cada paso del circuito y cada acceso, sin contenido de contratos." />
+      <Encabezado titulo="Auditoría" />
       <Card className="gap-4">
         <CardContent>
           <form className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={(ev) => { ev.preventDefault(); }}>
-            <Campo id="auditoria-filtro" etiqueta="Filtrar por ID de pedido">
+            <Campo id="auditoria-filtro" etiqueta="ID del pedido">
               <Input id="auditoria-filtro" data-testid="auditoria-filtro" placeholder="P-0007…" autoComplete="off" spellCheck={false} value={filtro} onChange={(ev) => { setFiltro(ev.target.value); }} />
             </Campo>
             <BotonAccion type="submit" variant="secondary" data-testid="auditoria-aplicar" alClic={() => cargar(filtro.trim())}><Filter aria-hidden="true" />Filtrar</BotonAccion>
           </form>
         </CardContent>
         <CardContent data-testid="auditoria">
-          {entradas === null ? null : entradas.length === 0 ? <p className="text-muted-foreground text-sm">No hay entradas</p> : (
+          {entradas === null ? null : entradas.length === 0 ? <p className="text-muted-foreground text-sm">Sin entradas</p> : (
             <Table className="max-md:block">
               <TableHeader className="max-md:hidden">
                 <TableRow>
@@ -147,15 +147,15 @@ const resumen = (r: unknown): string => (esObjeto(r) ? `${String(r['n'])} pedido
 type Valor = string | readonly (readonly [string, string])[];
 const RUTAS: Readonly<Record<string, string>> = { plantilla: 'Plantilla', redaccion: 'Redacción', revision_especializada: 'Revisión especializada' };
 
-const INDICADORES: readonly (readonly [string, string, string])[] = [
-  ['completadosPorPersonaSemana', 'Completados por persona', 'Por semana'],
-  ['resueltosPorPlantilla', 'Resueltos por plantilla', 'Sobre los completados'],
-  ['incompletosAlIngresar', 'Incompletos al ingresar', 'Llegaron sin los datos mínimos'],
-  ['escalamientos', 'Escalamientos', 'De plantilla a revisión'],
-  ['accesosDenegados', 'Accesos denegados', 'Consultas de estado rechazadas'],
-  ['duplicadosDetectados', 'Duplicados detectados', 'Fusionados por el Intake'],
-  ['cicloPorRuta', 'Ciclo por ruta', 'De ingreso a completado'],
-  ['colaPorRuta', 'Espera en cola', 'Hasta que alguien lo toma'],
+const INDICADORES: readonly (readonly [string, string])[] = [
+  ['completadosPorPersonaSemana', 'Completados por persona y semana'],
+  ['resueltosPorPlantilla', 'Resueltos por plantilla'],
+  ['incompletosAlIngresar', 'Incompletos al ingresar'],
+  ['escalamientos', 'Escalamientos'],
+  ['accesosDenegados', 'Accesos denegados'],
+  ['duplicadosDetectados', 'Duplicados'],
+  ['cicloPorRuta', 'Ciclo por ruta'],
+  ['colaPorRuta', 'Espera hasta asignar'],
 ];
 
 export function VistaMetricas({ usuarios }: { usuarios: readonly UsuarioPublico[] }): React.ReactElement {
@@ -182,9 +182,9 @@ export function VistaMetricas({ usuarios }: { usuarios: readonly UsuarioPublico[
 
   return (
     <section data-testid="vista-metricas" className="grid gap-6">
-      <Encabezado titulo="Métricas" descripcion="Indicadores del circuito calculados sobre los hechos de cada módulo." />
+      <Encabezado titulo="Métricas" />
       <div data-testid="metricas" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {valores === null ? null : INDICADORES.map(([clave, titulo, ayuda]) => {
+        {valores === null ? null : INDICADORES.map(([clave, titulo]) => {
           const valor = valores[clave] ?? '';
           const lista = typeof valor !== 'string';
           return (
@@ -201,7 +201,6 @@ export function VistaMetricas({ usuarios }: { usuarios: readonly UsuarioPublico[
                     ))}
                   </ul>
                 ) : <p className="text-2xl leading-tight font-semibold tracking-tight tabular-nums">{valor}</p>}
-                <p className="text-muted-foreground text-xs">{ayuda}</p>
               </CardContent>
             </Card>
           );

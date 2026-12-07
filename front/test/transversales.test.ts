@@ -31,8 +31,8 @@ test('CA-F26: Laura tiene faltan_datos, tomado y completado de su pedido y nada 
     assert.deepEqual(claves[1], ['en', 'estado', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
     assert.deepEqual(claves[2], ['en', 'estado', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
     // El aviso de datos faltantes es un mensaje que pide cada dato y se responde en el mismo hilo.
-    assert.equal(r.cuerpo[0]?.['titulo'], `${id}: Legales necesita más datos`);
-    assert.match(String(r.cuerpo[0]?.['mensaje']), /- Contraparte: la empresa o persona con quien se firma\.\n- Propósito: para qué se necesita\./);
+    assert.equal(r.cuerpo[0]?.['titulo'], `${id}: faltan datos`);
+    assert.match(String(r.cuerpo[0]?.['mensaje']), /- Contraparte:\n- Propósito:/);
     assert.match(String(r.cuerpo[0]?.['mensaje']), /Respondé este mensaje/);
     // Laura ya respondió en el hilo: el pedido de datos queda respondido.
     assert.equal(r.cuerpo[0]?.['respondido'], true);

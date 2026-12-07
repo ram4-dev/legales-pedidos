@@ -11,9 +11,8 @@ const base = { hechoId: 'intake:1', pedidoId: 'P-0015', para: 'laura.gomez@empre
 test('aviso de faltan_datos: un mensaje que pide cada dato, en orden, y se responde en el hilo', () => {
   const n: Notificacion = { ...base, motivo: 'faltan_datos', estado: 'incompleto', faltan: ['tipo'] };
   const m = redactarAviso(n);
-  assert.equal(m.titulo, 'P-0015: Legales necesita más datos');
-  assert.match(m.mensaje, /^Hola\. Recibimos tu pedido P-0015\./);
-  assert.match(m.mensaje, /- Qué necesitás: un NDA \(acuerdo de confidencialidad\), un contrato con un proveedor o la revisión de un documento/);
+  assert.equal(m.titulo, 'P-0015: faltan datos');
+  assert.equal(m.mensaje, 'Para avanzar con P-0015 nos falta:\n- Qué es: NDA, contrato con proveedor o revisión de documento.\n\nRespondé este mensaje.\n\nLegales');
   assert.match(m.mensaje, /Respondé este mensaje/);
   assert.doesNotMatch(m.mensaje, /@|Acme/);
 });
@@ -34,8 +33,8 @@ test('una respuesta con las etiquetas del aviso la lee el Intake', () => {
 
 test('avisos de tomado y completado', () => {
   assert.deepEqual(redactarAviso({ ...base, motivo: 'tomado', estado: 'en_plantilla' }), {
-    titulo: 'P-0015: Legales ya lo está trabajando',
-    mensaje: 'Hola. Tu pedido P-0015 ya lo tomó alguien de Legales y está con la plantilla estándar. Te avisamos cuando esté listo.\n\nLegales',
+    titulo: 'P-0015: en curso',
+    mensaje: 'P-0015 está en plantilla.\n\nLegales',
   });
   assert.equal(redactarAviso({ ...base, motivo: 'completado', estado: 'completado' }).titulo, 'P-0015: listo');
 });
