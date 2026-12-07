@@ -1,20 +1,21 @@
 import type { AddressInfo } from 'node:net';
-import { FICHAS } from '../../app/src/contrato/index.ts';
+import { lecturasHttp } from './app-http.ts';
+import { leerEntorno } from './entorno.ts';
 import { escuchar } from './http.ts';
-import { lecturaEnMemoria } from './lectura-memoria.ts';
 import { RegistroAccesos } from './registro.ts';
 
-const texto = process.env['PUERTO'] ?? '8022';
-if (!/^\d{1,5}$/.test(texto) || Number(texto) > 65535) {
-  process.stderr.write('api-permisos: PUERTO inválido\n');
+const e = leerEntorno(process.env);
+if (e.clase === 'error') {
+  process.stderr.write(`${e.mensaje}\n`);
   process.exitCode = 1;
 } else {
-  const puerto = Number(texto);
+  const registro = new RegistroAccesos();
+  const { lectura, contenido } = lecturasHttp(e.app);
   try {
-    const server = await escuchar({ lectura: lecturaEnMemoria(Object.values(FICHAS)), registro: new RegistroAccesos() }, puerto);
+    const server = await escuchar({ lectura, contenido, registro, interno: { secreto: e.app.secreto, hechos: registro } }, e.puerto);
     process.stdout.write(`api-permisos escuchando en http://127.0.0.1:${(server.address() as AddressInfo).port}\n`);
   } catch {
-    process.stderr.write(`api-permisos: no se pudo escuchar en el puerto ${puerto}\n`);
+    process.stderr.write(`api-permisos: no se pudo escuchar en el puerto ${e.puerto}\n`);
     process.exitCode = 1;
   }
 }

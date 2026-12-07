@@ -61,3 +61,10 @@ test('CA-H19: http.ts compara el secreto con sha256 y timingSafeEqual, y src no 
   const comparacion = /\.secreto\s*[!=]==|[!=]==\s*[\w.]*\.secreto\b|\.secreto\)?\.includes\(|includes\([\w.]*\.secreto\b/;
   for (const { nombre, texto } of fuentes()) assert.ok(!comparacion.test(texto), nombre);
 });
+
+test('CA-H24: main.ts usa leerEntorno y lecturasHttp, y no menciona FICHAS ni lectura-memoria', () => {
+  const main = fuentes().find((f) => f.nombre === 'main.ts')?.texto ?? '';
+  assert.ok(main.includes('leerEntorno'));
+  assert.ok(main.includes('lecturasHttp'));
+  assert.ok(!/FICHAS|lectura-memoria/.test(main));
+});

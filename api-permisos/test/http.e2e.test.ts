@@ -7,6 +7,7 @@ import type { FichaEstado, LecturaEstado } from '../../app/src/contrato/index.ts
 import { AVISO_INESPERADO } from '../src/http.ts';
 import { AVISO_LECTURA } from '../src/consulta.ts';
 import { lecturaEnMemoria } from '../src/lectura-memoria.ts';
+import { SECRETO_TEST, levantarAppFalso } from './app-falso.ts';
 import { DETALLE_P0004, TRAMPAS, contenidoFicticio, depsFicticias, levantar, pedir, sinDate } from './ayudas.ts';
 
 const PRUEBA_A = '{"id":"P-0003","estado":"en_triage","responsable":null,"falta":[]}';
@@ -40,8 +41,10 @@ function igualA404(r: Awaited<ReturnType<typeof pedir>>, ref: Awaited<ReturnType
   assert.ok(r.crudos.some(([n]) => n.toLowerCase() === 'date'), msg);
 }
 
-test('CA-P4: npm start levanta el servidor con datos ficticios, imprime la URL y responde la Prueba A', async () => {
-  const hijo = spawn(process.execPath, [MAIN], { env: { ...process.env, PUERTO: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+test('CA-H16: npm start con entorno arranca contra app, imprime la URL y responde la Prueba A', async () => {
+  const app = await levantarAppFalso(SECRETO_TEST);
+  cierres.push(app.cerrar);
+  const hijo = spawn(process.execPath, [MAIN], { env: { ...process.env, PUERTO: '0', URL_APP: app.url, SECRETO_SERVICIOS: SECRETO_TEST }, stdio: ['ignore', 'pipe', 'pipe'] });
   const salio = new Promise<void>((resolver) => { hijo.once('exit', () => { resolver(); }); });
   try {
     const linea = await new Promise<string>((resolver, rechazar) => {
