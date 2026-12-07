@@ -112,7 +112,7 @@ text(0, -395, "Objetivo: 2x pedidos con las mismas 4 personas, sin perder seguim
 
 # ---------------- Zona 1: arquitectura ----------------
 OX = 160  # desplazamiento horizontal de la zona
-zone(-60, -330, 2620, 1330, "1 · Arquitectura de alto nivel: piezas, quién las usa y qué información pasa")
+zone(-60, -330, 2620, 1530, "1 · Arquitectura: tres procesos (front, servicio app, API de permisos), quién los usa y qué información pasa")
 
 def group(x, y, w, h, title, color):
     e = base("rectangle", x, y, w, h, stroke=color, style="dashed", sw=1, roundness={"type": 3})
@@ -120,9 +120,8 @@ def group(x, y, w, h, title, color):
     text(x + 12, y + 8, title, 15, color=color)
 
 # grupos (dibujados primero, quedan detrás)
-group(OX + 615, -40, 1185, 330, "APLICACIÓN DE PEDIDOS (módulos)", "#1971c2")
-group(OX + 1880, -40, 520, 400, "LEGALES  ·  4 personas", "#7048e8")
-group(OX + 250, 770, 1560, 190, "MÓDULOS TRANSVERSALES  ·  reciben eventos de Intake, Gestor, Repositorio y API  ·  nunca el contenido del contrato", "#1971c2")
+group(775, -40, 1105, 800, "SERVICIO APP  ·  un proceso con módulos  ·  127.0.0.1:8023  ·  estado en memoria", "#1971c2")
+group(2040, 150, 480, 390, "LEGALES  ·  4 personas", "#7048e8")
 
 box("sol", OX - 20, 60, "SOLICITANTES\nCompras · Comercial\n\nNDA, contratos con\nproveedores, revisiones", w=230, bg=PERSON)
 
@@ -133,36 +132,45 @@ box(None, OX + 260, -250,
 box("mail", OX + 270, -10, "Buzón dedicado\nlegales@empresa\n[canal existente]", w=270, bg=SIM, style="dashed")
 box("chat", OX + 270, 130, "Canal de chat de Legales\n(el bot lee solo ese canal)\n[canal existente]", w=270, bg=SIM, style="dashed")
 
-box("intake", OX + 640, 20,
-    "INTAKE  ·  módulo  ·  pieza a construir (2)\n\n• normaliza correo y chat a un pedido\n• identifica el tipo: NDA / proveedor /\n  revisión de documento\n"
+box("intake", 795, 20,
+    "INTAKE  ·  módulo  ·  pieza elegida (2)\n\n• normaliza correo y chat a un pedido\n• identifica el tipo: NDA / proveedor /\n  revisión de documento\n"
     "• valida campos mínimos de ese tipo\n• detecta duplicados (mismo pedido por\n  los 2 canales) y los fusiona\n• asigna ID único de pedido",
-    w=340, bg=PIECE, align="left", stroke="#e67700", fs=15)
-box("triage", OX + 1070, 40,
-    "TRIAGE  ·  módulo\nentrada: pedido + tipo\n\n• ¿encaja en plantilla aprobada?\n• ¿la contraparte propone\n  cambios importantes?\n• ¿requiere revisión especializada?\n→ ruta inicial",
-    w=290, bg=SYS, fs=15)
-box("gestor", OX + 1430, 10,
-    "GESTOR DE PEDIDOS  ·  módulo\nfuente única de verdad\n\n• estado del pedido\n• quién lo tomó\n• qué falta / bloqueos\n"
-    "• una cola por ruta\n• link al documento vigente\n• quiénes pueden ver el contenido",
-    w=340, bg=SYS, align="left", fs=15)
+    w=330, bg=PIECE, align="left", stroke="#e67700", fs=14)
+box("triage", 1190, 40,
+    "TRIAGE  ·  módulo  ·  mock sin estado\nentrada: pedido + tipo\n\n• ¿encaja en plantilla aprobada?\n• ¿la contraparte propone\n  cambios importantes?\n• ¿requiere revisión especializada?\n→ ruta inicial",
+    w=300, bg=SYS, fs=14)
+box("gestor", 1530, 10,
+    "GESTOR DE PEDIDOS  ·  módulo\nfuente única de verdad\n\n• estado del pedido\n• responsable (lo asigna Despacho)\n• qué falta / bloqueos\n"
+    "• link al documento vigente\n• quiénes pueden ver el contenido",
+    w=330, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
+box("desp", 1530, 300,
+    "DESPACHO  ·  módulo  ·  mínimo, sin estado\n\npedido en una ruta sin responsable →\nla persona de esa tarea con menos\npedidos activos\nLegales no elige ni toma pedidos",
+    w=330, bg=SYS, align="left", fs=14)
+box("notif", 800, 300, "NOTIFICACIONES\nID + estado + link interno\n(sin contenido ni adjuntos)", w=330, bg=BUILT, fs=14, stroke="#2b8a3e")
+box("http", 800, 560,
+    "HTTP DE APP\n/api/*  → pantallas (llegan por el front)\n/interno/pedidos/{id}/ficha | detalle\n  firmado con HMAC · si no, 404\n  responde desde el Gestor",
+    w=400, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
+box("metrics", 1240, 560, "MÉTRICAS\nvolumen, tiempos, retrabajo,\ncalidad (ver zona 5)\n+ hechos de acceso", w=280, bg=BUILT, fs=14, stroke="#2b8a3e")
+box("audit", 1560, 560, "AUDITORÍA (solo agregar)\nquién · qué · cuándo · pedido\n+ accesos y denegaciones\n(sin contenido)", w=290, bg=BUILT, fs=14, stroke="#2b8a3e")
 
-box("tpl", OX + 1900, -210, "Biblioteca de plantillas aprobadas\n[sistema existente]", w=330, bg=SYS, fs=15)
-box("op", OX + 1900, 10, "Operador/a de plantillas\n(pedidos habituales)", w=330, bg=PERSON, fs=15)
-box("red", OX + 1900, 130, "Redactor/a\n(contratos desde cero)", w=330, bg=PERSON, fs=15)
-box("rev", OX + 1900, 250, "Revisor/a especializado/a\n(casos complejos)", w=330, bg=PERSON, fs=15)
-
-box("repo", OX + 1900, 470,
+box("tpl", 2060, -100, "Biblioteca de plantillas aprobadas\n[sistema existente]", w=330, bg=SYS, fs=15)
+box("op", 2060, 190, "Operador/a de plantillas\n(pedidos habituales)", w=330, bg=PERSON, fs=15)
+box("red", 2060, 310, "Redactor/a\n(contratos desde cero)", w=330, bg=PERSON, fs=15)
+box("rev", 2060, 430, "Revisor/a especializado/a\n(casos complejos)", w=330, bg=PERSON, fs=15)
+box("repo", 2060, 650,
     "REPOSITORIO DE DOCUMENTOS\n[sistema existente aprobado]\n\n• una sola versión vigente por pedido\n• historial de versiones\n"
     "• acceso por pedido, sin links públicos",
     w=330, bg=SYS, align="left", fs=15)
-box("api", OX + 1360, 470,
-    "API DE PERMISOS  ·  servicio aparte (021)\nobligatoria (3)\n\nGET /pedidos/{id}/estado\n"
-    "• decide del lado del servidor\n• devuelve solo campos permitidos\n• no autorizado → 404",
-    w=340, bg=BUILT, align="left", stroke="#2b8a3e", fs=15)
-box("portal", OX + 300, 490, "CONSULTA DE ESTADO\n«¿en qué quedó mi contrato?»\nportal o bot · solo muestra", w=270, bg=SYS, fs=15)
 
-box("notif", OX + 290, 830, "NOTIFICACIONES\nID + estado + link interno\n(sin contenido ni adjuntos)", w=380, bg=SYS, fs=15)
-box("metrics", OX + 820, 830, "MÉTRICAS\nvolumen, tiempos, retrabajo,\ncalidad (ver zona 5)", w=380, bg=SYS, fs=15)
-box("audit", OX + 1350, 830, "AUDITORÍA (solo agregar)\nquién · qué · cuándo · pedido\n(sin contenido)", w=420, bg=SYS, fs=15)
+box("front", 410, 560,
+    "FRONT  ·  proceso propio  ·  127.0.0.1:8024\npantallas por rol: solicitante,\nLegales («Asignados a mí»), admin\n"
+    "proxy del mismo origen:\n  /api/*  → servicio app\n  /pedidos/*  → API de permisos\nsin estado ni reglas de negocio",
+    w=340, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
+box("api", 410, 900,
+    "API DE PERMISOS  ·  servicio aparte (021)\n127.0.0.1:8022  ·  obligatoria (3)\n\nGET /pedidos/{id}/estado\n"
+    "GET /pedidos/{id}  (contenido: solo el responsable)\n• decide del lado del servidor · no autorizado → 404\n"
+    "• lee ficha y detalle de app (firmado)\n• expone GET /interno/permisos/hechos",
+    w=450, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
 
 # flechas zona 1 (todas sin cruces)
 arrow("sol", "mail", "pedido", sa="r", sb="l", fa=0.25, fs=14)
@@ -173,46 +181,51 @@ I, S = BOXES["intake"], BOXES["sol"]
 arrow("intake", "sol", "falta info → pide los datos (mismo ID)", sa="t", sb="t", fa=0.85, fb=0.5,
       via=[(I["x"] + I["width"] * 0.85, -60), (S["x"] + S["width"] / 2, -60)], dashed=True, color="#e03131",
       lpos=(OX + 140, -78), fs=14)
-arrow("intake", "triage", "pedido\n+ ID + tipo", sa="r", sb="l", fs=14)
+arrow("intake", "triage", "pedido\ncon ID\ny tipo", sa="r", sb="l", fs=13)
 arrow("triage", "gestor", "ruta\ninicial", sa="r", sb="l", fs=14)
-G = BOXES["gestor"]
-for k, f, lab in (("op", 0.18, "cola plantilla"), ("red", 0.5, "cola redacción"), ("rev", 0.82, "cola revisión")):
-    arrow("gestor", k, lab, sa="r", sb="l", fa=f, fs=13)
+G, D = BOXES["gestor"], BOXES["desp"]
+arrow("gestor", "desp", "", sa="b", sb="t", fa=0.3, fb=0.3)
+text(G["x"] + G["width"] * 0.3 - 135, 215, "en ruta sin\nresponsable", 14, color="#495057")
+arrow("desp", "gestor", "", sa="t", sb="b", fa=0.7, fb=0.7)
+text(G["x"] + G["width"] * 0.7 + 10, 215, "asigna\nresponsable", 14, color="#495057")
+for k, f, lab in (("op", 0.2, "asigna\n(plantilla)"), ("red", 0.5, "asigna\n(redacción)"), ("rev", 0.8, "asigna\n(revisión)")):
+    arrow("desp", k, lab, sa="r", sb="l", fa=f, fs=13)
 T, O, R, RP = BOXES["tpl"], BOXES["op"], BOXES["rev"], BOXES["repo"]
 arrow("tpl", "op", "", sa="b", sb="t", fa=0.75, fb=0.75)
-text(OX + 1900 + 258, -110, "plantilla aprobada", 14, color="#495057")
+text(T["x"] + 258, 40, "plantilla aprobada", 14, color="#495057")
 xr = O["x"] + O["width"] + 40
 arrow("op", "rev", "ESCALA\ncondiciones\nfuera de lo\ncomún", sa="r", sb="r",
       via=[(xr, O["y"] + O["height"] / 2), (xr, R["y"] + R["height"] / 2)], color="#e03131",
-      lpos=(xr + 55, (O["y"] + R["y"]) / 2 + 36), fs=14)
+      lpos=(xr + 50, (O["y"] + R["y"]) / 2 + 36), fs=14)
 arrow("rev", "repo", "", sa="b", sb="t", fa=0.6, fb=0.6)
-text(R["x"] + R["width"] * 0.6 + 10, 400, "Legales trabaja sobre\nla versión vigente", 14, color="#495057")
-gx = G["x"] + G["width"] * 0.85
-arrow("gestor", "repo", "", sa="b", sb="t", fa=0.85, fb=0.15,
-      via=[(gx, 420), (RP["x"] + RP["width"] * 0.15, 420)])
-text(gx - 140, 330, "link al doc\nvigente", 14, color="#495057")
-A, P = BOXES["api"], BOXES["portal"]
-ax = OX + 1500
-arrow("api", "gestor", "", sa="t", sb="b", fa=(ax - A["x"]) / A["width"], fb=(ax - G["x"]) / G["width"])
-text(ax - 135, 330, "lee estado y\nmetadatos", 14, color="#495057")
-arrow("api", "repo", "contenido solo\nsi autorizado", sa="r", sb="l", fa=0.5, fb=0.6, dashed=True, fs=14)
-arrow("sol", "portal", "", sa="b", sb="l", fa=0.5, fb=0.5,
-      via=[(S["x"] + S["width"] / 2, P["y"] + P["height"] / 2)])
-text(S["x"] + S["width"] / 2 + 10, 330, "consulta", 14, color="#495057")
-y1, y2 = P["y"] + P["height"] * 0.25, P["y"] + P["height"] * 0.8
-arrow("portal", "api", "GET /pedidos/{id}/estado + identidad", sa="r", sb="l",
-      fa=0.25, fb=(y1 - A["y"]) / A["height"], fs=14)
-arrow("api", "portal", "solo campos permitidos  ·  o 404", sa="l", sb="r",
-      fa=(y2 - A["y"]) / A["height"], fb=0.8, color="#2b8a3e", fs=14)
-N = BOXES["notif"]
-arrow("api", "audit", "accesos y\ndenegaciones", sa="b", sb="t", fa=(ax - A["x"]) / A["width"],
-      fb=(ax - BOXES["audit"]["x"]) / BOXES["audit"]["width"], fs=14)
-arrow("notif", "sol", "", sa="l", sb="l", fa=0.5, fb=0.5,
-      via=[(-30, N["y"] + N["height"] / 2), (-30, S["y"] + S["height"] / 2)], dashed=True)
-text(-20, 600, "aviso\n(sin\ncontenido)", 14, color="#495057")
+text(R["x"] + R["width"] * 0.6 + 10, 570, "Legales trabaja sobre\nla versión vigente", 14, color="#495057")
+
+F, A, N = BOXES["front"], BOXES["api"], BOXES["notif"]
+fy = F["y"] + F["height"] / 2
+arrow("sol", "front", "", sa="b", sb="l", fa=0.3, fb=0.5, via=[(S["x"] + S["width"] * 0.3, fy)])
+text(S["x"] + S["width"] * 0.3 + 10, 420, "consulta\n«¿en qué quedó?»", 14, color="#495057")
+arrow("front", "http", "", sa="r", sb="l", fb=(fy - BOXES["http"]["y"]) / BOXES["http"]["height"])
+arrow("front", "api", "", sa="b", sb="t", fa=0.3, fb=0.3 * F["width"] / A["width"])
+text(F["x"] + F["width"] * 0.3 - 215, 780, "GET /pedidos/{id}/estado\nGET /pedidos/{id}  + X-User", 14, color="#495057")
+arrow("api", "front", "", sa="t", sb="b", fa=0.7 * F["width"] / A["width"], fb=0.7, color="#2b8a3e")
+text(F["x"] + F["width"] * 0.7 + 10, 790, "solo campos permitidos\no 404", 14, color="#2b8a3e")
+ny = N["y"] + N["height"] / 2
+arrow("notif", "sol", "", sa="l", sb="b", fb=0.78, via=[(S["x"] + S["width"] * 0.78, ny)], dashed=True)
+text(440, ny - 40, "aviso por el mismo hilo (sin contenido)", 14, color="#495057")
+
+H, M, AU = BOXES["http"], BOXES["metrics"], BOXES["audit"]
+hx = H["x"] + H["width"] * 0.475
+ay = 980
+arrow("api", "http", "", sa="r", sb="b", fa=(ay - A["y"]) / A["height"], fb=0.475, via=[(hx, ay)])
+text(hx + 12, 790, "GET /interno/pedidos/{id}/ficha | detalle\nfirmado (HMAC)", 14, color="#495057")
+mx, aux = M["x"] + M["width"] * 0.5, AU["x"] + AU["width"] * 0.5
+ab = A["y"] + A["height"]
+arrow("api", "metrics", "", sa="b", sb="b", fa=0.4, via=[(A["x"] + A["width"] * 0.4, ab + 30), (mx, ab + 30)])
+arrow("api", "audit", "", sa="b", sb="b", fa=0.8, via=[(A["x"] + A["width"] * 0.8, ab + 60), (aux, ab + 60)])
+text(880, ab + 68, "hechos de acceso  ·  app los lee con GET /interno/permisos/hechos (firmado)", 14, color="#495057")
 
 # ---------------- Zona 2: máquina de estados ----------------
-Y2 = 1080
+Y2 = 1280
 zone(-60, Y2, 1500, 590, "2 · Ciclo de vida de un pedido (estados en el Gestor)")
 sy = Y2 + 130
 X = 180  # desplazamiento
@@ -247,7 +260,7 @@ arrow("s_tpl", "s_ok", "", sa="r", sb="t", via=[(ox, BOXES["s_tpl"]["y"] + BOXES
 arrow("s_rev", "s_ok", "")
 arrow("s_red", "s_ok", "", sa="r", sb="b", via=[(ox, BOXES["s_red"]["y"] + BOXES["s_red"]["height"] / 2)])
 arrow("s_ok", "s_done", "entregado", fs=14)
-text(-20, Y2 + 540, "Cada transición = evento en auditoría (quién, cuándo, de → a). «Qué falta» y «quién lo tomó» viven en el pedido, no en el mail.", 15, color="#495057")
+text(-20, Y2 + 540, "Cada transición = evento en auditoría (quién, cuándo, de → a). «Qué falta» y el responsable viven en el pedido. Al entrar a una ruta sin responsable, Despacho asigna uno.", 15, color="#495057")
 
 # ---------------- Zona 3: permisos ----------------
 X3 = 1500
@@ -257,7 +270,7 @@ matrix = (
     "─────────────────────────────────────────────────────────────────────────────\n"
     "Solicitante de P                   ✔         ✔           ✔         ✘          ✘\n"
     "Otro empleado (no es de P)         ✘         ✘           ✘         ✘          ✘   → 404\n"
-    "Legales que tomó P                 ✔         ✔           ✔         ✔          ✔\n"
+    "Legales responsable de P           ✔         ✔           ✔         ✔          ✔\n"
     "Otro de Legales                    ✔         ✔           ✔         ✘          ✘   (supuesto)"
 )
 box(None, X3 + 30, Y2 + 70, matrix, bg="#ffffff", fs=13, align="left", family=3)
@@ -270,7 +283,7 @@ box(None, X3 + 30, Y2 + 330,
 text(X3 + 30, Y2 + 500, "Regla: ver el estado NO da acceso al contrato. Deny by default. Decisión en servidor, nunca en UI ni agente.", 15, color="#495057")
 
 # ---------------- Zona 4: problemas → solución ----------------
-Y4 = 1740
+Y4 = 1940
 zone(-60, Y4, 1240, 560, "4 · Problema del caso → cómo lo resuelve el diseño")
 probs = [
     ("Pedidos por correo y chat, sin un lugar único", "Intake unifica todo en un pedido con ID; el Gestor es la fuente de verdad"),
@@ -293,7 +306,7 @@ zone(1260, Y4, 1300, 560, "5 · ¿Cómo sabemos si funciona?")
 box(None, 1300, Y4 + 70,
     "CAPACIDAD (más pedidos, mismo equipo)\n"
     "• pedidos completados / persona / semana\n"
-    "• tiempo de ciclo por ruta (p50 / p90) y tiempo en cola\n"
+    "• tiempo de ciclo por ruta (p50 / p90) y hasta asignar responsable\n"
     "• % pedidos resueltos por plantilla\n"
     "• % pedidos incompletos al ingresar (meta ↓)\n"
     "• duplicados detectados vs. trabajo duplicado real\n"
@@ -320,11 +333,11 @@ box(None, 1300, Y4 + 300,
     w=1160, bg=NOTE, fs=14, align="left")
 
 # ---------------- Zona 6: alcance, supuestos, leyenda ----------------
-Y6 = 2380
+Y6 = 2580
 zone(-60, Y6, 2620, 520, "6 · Alcance v1, supuestos y leyenda")
 box(None, -20, Y6 + 70,
     "DENTRO DE V1\n• Intake del buzón legales@ y del canal\n• Validación de campos mínimos\n• Dedupe + ID único\n"
-    "• Triage por reglas simples\n• Gestor con estados y responsable\n• Repositorio único versionado\n"
+    "• Triage por reglas simples\n• Gestor con estados y responsable\n• Despacho automático (mínimo)\n• Repositorio único versionado\n"
     "• API de permisos (lectura de estado)\n• Auditoría de eventos\n• Notificaciones sin contenido",
     w=380, bg=BUILT, fs=14, align="left")
 box(None, 400, Y6 + 70,
@@ -333,25 +346,25 @@ box(None, 400, Y6 + 70,
     "• SSO / login real, base de datos, despliegue\n• Tablero de métricas avanzado",
     w=420, bg=SIM, fs=14, align="left", style="dashed")
 box(None, 860, Y6 + 70,
-    "SUPUESTOS (validar con Legales)\n• Las 4 personas se reparten entre plantillas, redacción y revisión (proporción a validar)\n• Cada persona toma pedidos de la cola de su tarea; nadie asigna centralmente\n"
+    "SUPUESTOS (validar con Legales)\n• Las 4 personas se reparten entre plantillas, redacción y revisión (proporción a validar)\n• Despacho asigna a quien tiene menos carga en su tarea; el dispatcher real suma más criterios\n"
     "• ~60% de pedidos encajan en plantilla (NDA, proveedor estándar)\n"
     "• El solicitante NO necesita ver el borrador por esta API (se le comparte por otro flujo)\n"
     "• Los pedidos llegan al buzón dedicado legales@ o al canal de chat de Legales\n"
     "• El proveedor de correo permite dar lectura sobre un solo buzón (validar con IT)\n"
-    "• Autorizados al contenido = persona de Legales que tomó el pedido (validar)\n"
+    "• Autorizados al contenido = la persona de Legales responsable del pedido (validar)\n"
     "• Documentos solo en infraestructura aprobada; nada a servicios externos\n"
     "• Si el % plantilla es bajo, la palanca principal pasa a ser triage + escalamiento temprano",
     w=820, bg=NOTE, fs=14, align="left")
 box(None, 1720, Y6 + 70, "Persona / rol", w=200, bg=PERSON, fs=14)
-box(None, 1720, Y6 + 130, "Sistema de v1 (pendiente)", w=200, bg=SYS, fs=14)
-box(None, 1720, Y6 + 190, "Construido: API permisos", w=200, bg=BUILT, fs=14, stroke="#2b8a3e")
+box(None, 1720, Y6 + 130, "Mínimo o pendiente", w=200, bg=SYS, fs=14)
+box(None, 1720, Y6 + 190, "Construido (en memoria)", w=200, bg=BUILT, fs=14, stroke="#2b8a3e")
 box(None, 1720, Y6 + 250, "Pieza elegida (2): Intake", w=200, bg=PIECE, fs=14, stroke="#e67700")
 box(None, 1720, Y6 + 310, "Simulado / externo", w=200, bg=SIM, fs=14, style="dashed")
 box(None, 1720, Y6 + 370, "Problema / riesgo", w=200, bg=PROB, fs=14)
 box(None, 1960, Y6 + 70,
     "CONTROLES DE PRIVACIDAD\n✔ construido  ○ pendiente\n\n✔ autorización por pedido (API)\n✔ 404 indistinguible\n"
-    "✔ estado ≠ contenido\n○ auditoría append-only real\n○ cifrado en repositorio\n○ links internos con sesión\n"
-    "○ logs/notifs sin contenido (lint)\n○ lectura acotada a legales@ y al canal\n○ DLP hacia servicios externos",
+    "✔ estado ≠ contenido\n✔ auditoría solo agregar (en memoria)\n○ cifrado en repositorio\n○ links internos con sesión\n"
+    "✔ logs/notifs sin contenido (en memoria)\n○ lectura acotada a legales@ y al canal\n○ DLP hacia servicios externos",
     w=500, bg="#ffffff", fs=14, align="left")
 
 doc = {"type": "excalidraw", "version": 2, "source": "https://excalidraw.com", "elements": els,
