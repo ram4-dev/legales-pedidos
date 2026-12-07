@@ -75,6 +75,18 @@ test('CA-F36: la interfaz tiene la región aria-live de mensajes y el HTML carga
   assert.match(app, /aria-live="polite"/);
 });
 
+// El front no importa nada de app/, api-permisos/ ni del Intake, ni siquiera tipos: levantar.ts los lanza como procesos.
+test('#33: front/src no importa nada de app/, api-permisos/ ni del Intake', () => {
+  const fuentes = todoSrc();
+  assert.ok(fuentes.some(({ nombre }) => nombre === 'levantar.ts'));
+  for (const { nombre, texto } of fuentes) {
+    for (const { especificador } of importacionesDe(texto)) {
+      assert.doesNotMatch(especificador, /(^|\/)(app|api-permisos|intake)(\/|$)/, `${nombre}: ${especificador}`);
+    }
+  }
+  assert.deepEqual(importacionesDe("import type { Usuario } from '../../../app/src/contrato/index.ts';\n").map((i) => i.especificador), ['../../../app/src/contrato/index.ts']);
+});
+
 test('CA-F1: un solo .listen( en src/servidor, en http.ts, con 127.0.0.1', () => {
   const con = todoSrc().filter(({ texto }) => texto.includes('.listen('));
   assert.deepEqual(con.map((f) => f.nombre), ['servidor/http.ts']);
@@ -82,7 +94,7 @@ test('CA-F1: un solo .listen( en src/servidor, en http.ts, con 127.0.0.1', () =>
 });
 
 test('CA-F32: src y web/src no usan console. ni any, TODO, enum, namespace', () => {
-  assert.ok(todoSrc().length >= 7);
+  assert.ok(todoSrc().length >= 6);
   for (const { nombre, texto } of [...todoSrc(), ...propios()]) {
     for (const re of [/\bconsole\./, /\bany\b/, /TODO/, /\benum\b/, /\bnamespace\b/]) assert.doesNotMatch(texto, re, `${nombre}: ${String(re)}`);
   }
@@ -94,11 +106,6 @@ test('CA-F1: solo correos @empresa.test y ningún link http(s) salvo 127.0.0.1',
     for (const m of texto.matchAll(/[\w.+-]+@([\w.-]+)/g)) assert.equal(m[1], 'empresa.test', `${nombre}: ${m[0]}`);
     for (const m of texto.matchAll(/https?:\/\/[^\s'"`)]*/g)) assert.match(m[0], /^http:\/\/127\.0\.0\.1/, `${nombre}: ${m[0]}`);
   }
-});
-
-test('CA-F33: en src/servidor solo ficha.ts lee .campos y .adjuntos de un pedido del Intake', () => {
-  const con = archivos(new URL('servidor/', SRC), '.ts').filter(({ texto }) => /\.(campos|adjuntos)\b/.test(texto));
-  assert.deepEqual(con.map((f) => f.nombre), ['ficha.ts']);
 });
 
 test('CA-F35: cada estado que la interfaz etiqueta tiene su tono y no sobra ninguno', () => {

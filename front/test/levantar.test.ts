@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { connect, createServer } from 'node:net';
+import type { AddressInfo } from 'node:net';
+import { networkInterfaces } from 'node:os';
+import { lanzar, pedir, puertoLibre } from './ayudas.ts';
+
+const LEVANTAR = 'levantar.ts';
+
+// true si algo acepta conexiones en host:puerto.
+const escucha = (host: string, puerto: number): Promise<boolean> => new Promise((resolver) => {
+  const s = connect({ host, port: puerto });
+  s.once('connect', () => { s.destroy(); resolver(true); });
+  s.once('error', () => { resolver(false); });
+});
+const ipExterna = Object.values(networkInterfaces()).flat().find((i) => i !== undefined && i.family === 'IPv4' && !i.internal)?.address;
+
+test('#33: un comando levanta app, permisos y front; el navegador ve las mismas rutas por el front y los tres escuchan solo en 127.0.0.1', async () => {
+  const [front, app, permisos] = [await puertoLibre(), await puertoLibre(), await puertoLibre()];
+  const p = lanzar(LEVANTAR, { PUERTO: String(front), PUERTO_APP: String(app), PUERTO_PERMISOS: String(permisos), SECRETO_SERVICIOS: undefined });
+  let terminado = false;
+  try {
+    const salida = await p.lineas(3);
+    assert.deepEqual(salida.split('\n').filter((l) => l !== '').sort(), [
+      `api-permisos escuchando en http://127.0.0.1:${permisos}`, `app escuchando en http://127.0.0.1:${app}`, `front escuchando en http://127.0.0.1:${front}`,
+    ]);
+    assert.match(salida, new RegExp(`front escuchando en http://127\\.0\\.0\\.1:${front}\\n$`), 'el front arranca último');
+    assert.equal((await pedir(front, { ruta: '/' })).status, 200);
+    const m = await pedir(front, { metodo: 'POST', ruta: '/api/simulador/mensajes', xUser: 'laura', cuerpo: { canal: 'chat', cuerpo: 'Necesito un NDA' } });
+    assert.equal(m.texto, '{"pedidoId":"P-0001","mensaje":"m-1"}');
+    const estado = await pedir(front, { ruta: '/pedidos/P-0001/estado', xUser: 'laura' });
+    assert.equal(estado.texto, '{"id":"P-0001","estado":"incompleto","responsable":null,"falta":["contraparte","proposito"]}');
+    assert.equal((await pedir(front, { ruta: '/pedidos/P-0001/estado', xUser: 'beto' })).status, 404);
+    const auditoria = JSON.parse((await pedir(front, { ruta: '/api/auditoria?pedidoId=P-0001', xUser: 'irene' })).texto) as { origen: string; accion: string }[];
+    assert.deepEqual(auditoria.filter((e) => e.origen === 'permisos').map((e) => e.accion), ['acceso_permitido', 'acceso_denegado']);
+    if (ipExterna !== undefined) for (const puerto of [front, app, permisos]) assert.equal(await escucha(ipExterna, puerto), false, `${ipExterna}:${puerto}`);
+    const fin = await p.terminar('SIGTERM');
+    terminado = true;
+    assert.equal(fin.codigo, 0);
+    assert.equal(fin.stdout.split('\n').filter((l) => l !== '').length, 3);
+    assert.doesNotMatch(fin.stdout + fin.stderr, /[0-9a-f]{64}/, 'el secreto generado no se imprime');
+    for (const puerto of [front, app, permisos]) assert.equal(await escucha('127.0.0.1', puerto), false, `sigue escuchando ${puerto}`);
+  } finally { if (!terminado) await p.terminar(); }
+});
+
+test('#33: si un servicio termina, levantar baja a los demás y sale con código 1 y la línea fija', async () => {
+  const ocupado = createServer();
+  await new Promise<void>((r) => ocupado.listen(0, '127.0.0.1', r));
+  const app = (ocupado.address() as AddressInfo).port;
+  const [front, permisos] = [await puertoLibre(), await puertoLibre()];
+  try {
+    const fin = await lanzar(LEVANTAR, { PUERTO: String(front), PUERTO_APP: String(app), PUERTO_PERMISOS: String(permisos) }).terminar(null);
+    assert.equal(fin.codigo, 1);
+    assert.match(fin.stderr, /^app: no se pudo escuchar en el puerto \d+\nlevantar: terminó app\n$/);
+    assert.doesNotMatch(fin.stdout, /front escuchando/);
+    assert.equal(await escucha('127.0.0.1', permisos), false);
+    assert.equal(await escucha('127.0.0.1', front), false);
+  } finally { await new Promise<void>((r) => ocupado.close(() => r())); }
+});
