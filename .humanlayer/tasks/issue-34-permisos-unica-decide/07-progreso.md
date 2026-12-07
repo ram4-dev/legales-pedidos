@@ -7,6 +7,6 @@ Perfil: docs/issue-workflow.md (sin `modelos por etapa`: modelos por defecto; re
 |---|---|---|
 | 0 Preparar | hecho | autor ram4-dev, sin bloqueos, `npm ci` en app, api-permisos, front |
 | 1 Research | hecho | 01 y 02 escritos |
-| 2 Diseño | en curso | architect modo discusión |
+| 2 Diseño | discusión hecha | 03 sin Design Questions abiertas; specs en curso |
 
-Próximo: 03-design-discussion.
+Próximo: 04, 05, 06 (architect modo specs).
