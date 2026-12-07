@@ -87,7 +87,7 @@ app/             aplicación de pedidos: un paquete, un módulo por carpeta
   src/intake/        Intake (2): lee correo y chat, valida, detecta duplicados y asigna ID
   src/triage/        ruta de cada pedido derivado, reglas en una tabla, mock sin estado (#21)
   src/despacho/      asigna responsable a lo que queda en una ruta sin nadie: menor carga de la tarea
-  src/gestor/        estado, colas, responsable, qué falta y documento vigente: en memoria con decidir (#24) y mocks sin estado (#21)
+  src/gestor/        estado, responsable (lo asigna el Despacho), qué falta y documento vigente: en memoria con decidir (#24) y mocks sin estado (#21)
   src/lectura/       lector común de hechos (#23)
   src/notificaciones/   bandeja de salida ficticia (#23)
   src/auditoria/     solo agregar (#23)

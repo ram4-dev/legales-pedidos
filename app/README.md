@@ -100,6 +100,8 @@ metricas.calcular();                  // los indicadores
 
 Un servidor HTTP con el circuito y su estado (#33). `crearCircuito` (`circuito.ts`) arma el Intake en `:memory:`, el Gestor y el repositorio en memoria, Triage, Despacho, Notificaciones, Auditoría y Métricas, y guarda lo que no es de ningún módulo: el buzón simulado, los bytes de los adjuntos y las repreguntas. Todas sus operaciones corren de a una, en una sola cadena de promesas (`enSerie`), también la ficha y el detalle que pide la API de permisos.
 
+**Límite conocido: la cola de `enSerie` bajo carga muy alta.** La API de permisos espera cada ficha o detalle 2 s como máximo (`TIEMPO_MAXIMO_MS` del contrato). Como esos pedidos hacen fila con el resto, con cientos de pedidos a la vez (se reprodujo con 200 recargas de la demo, 200 de auditoría y 200 de estado juntas) una ficha puede esperar más que eso: permisos contesta el 404 de siempre y escribe `api-permisos: app tardó de más`. Con unos 40 pedidos simultáneos no pasa. No se cambia acá: correr de a una lo pide el issue y el tiempo es del contrato.
+
 `http.ts` atiende:
 
 - `/api/*`: las rutas de la interfaz, con `X-User` (ver la tabla de [`front/README.md`](../front/README.md)). Hasta la autorización por lote, el tablero, los adjuntos, la entrega y «mis pedidos» se siguen decidiendo acá con `camposVisibles` y `rolSobre`.
