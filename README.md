@@ -4,7 +4,7 @@ Propuesta para ordenar cómo el equipo de Legales recibe y gestiona pedidos de c
 
 **Objetivo:** atender el doble de pedidos con las mismas cuatro personas, sin perder el seguimiento ni bajar la calidad de la revisión, y sin exponer contratos a quien no corresponde.
 
-> Estado: **primera revisión del modelo** (diagrama y decisiones). El código de las piezas todavía no está.
+> Estado: **modelo y primera versión ejecutable**. El Intake, el Gestor en memoria, la API de permisos y el front con servidor local están construidos y se recorren de punta a punta con datos ficticios (ver [Cómo levantarlo](#cómo-levantarlo)).
 
 ![Diagrama del circuito](docs/diagrama/legales-circuito.png)
 
@@ -23,12 +23,50 @@ Propuesta para ordenar cómo el equipo de Legales recibe y gestiona pedidos de c
 
 | Pieza | Qué es | Estado |
 |---|---|---|
-| Intake | Módulo de la aplicación de pedidos. Lee **solo** el buzón dedicado `legales@` y el canal de chat de Legales, normaliza, identifica el tipo, valida campos mínimos, detecta duplicados y asigna ID | Pieza elegida para construir · pendiente ([`intake/`](intake/)) |
+| Intake | Módulo de la aplicación de pedidos. Lee **solo** el buzón dedicado `legales@` y el canal de chat de Legales, normaliza, identifica el tipo, valida campos mínimos, detecta duplicados y asigna ID | Hecho: `cd intake && npm start` ([`intake/`](intake/)) |
 | Triage | Módulo. Con el pedido y su tipo decide la ruta: plantilla, redacción o revisión especializada | Mock sin estado en [app/src/triage/](app/src/triage/) (#21) |
-| Gestor de pedidos | Módulo. Estado, quién lo tomó, qué falta, una cola por ruta, link al documento vigente | Mock sin estado en [app/src/gestor/](app/src/gestor/) (#21) |
-| API de permisos | Servicio aparte, gestionado por 021. `GET /pedidos/{id}/estado` con autorización del lado del servidor | Obligatoria · hecha: `cd api-permisos && npm start` ([`api-permisos/`](api-permisos/)) |
+| Gestor de pedidos | Módulo. Estado, quién lo tomó, qué falta, una cola por ruta, link al documento vigente | En memoria en [app/src/gestor/](app/src/gestor/) (`crearGestorEnMemoria`, #24); mocks sin estado de #21 para tests |
+| API de permisos | Servicio aparte, gestionado por 021. `GET /pedidos/{id}/estado` y `GET /pedidos/{id}` (contenido solo para quien tomó el pedido) con autorización del lado del servidor | Obligatoria · hecha: `cd api-permisos && npm start` ([`api-permisos/`](api-permisos/)) |
+| Front y servidor local | Un solo proceso que conecta Intake, Triage, Gestor, API de permisos, avisos, auditoría y métricas, con una pantalla por rol e identidades ficticias | Hecho: `cd front && npm start` ([`front/`](front/)) |
 | Repositorio de documentos | Sistema existente y aprobado. Una versión vigente por pedido, sin enlaces públicos | Se integra, no se construye |
 | Notificaciones, auditoría, métricas | Módulos transversales. Reciben eventos, nunca el contenido del contrato | Hecho en la app, en memoria ([`metricas/`](metricas/)) |
+
+## Cómo levantarlo
+
+Hace falta Node 26 o más nuevo. Una vez, en cada paquete:
+
+```bash
+cd intake && npm ci && cd ..
+cd app && npm ci && cd ..
+cd api-permisos && npm ci && cd ..
+cd front && npm ci && cd ..
+```
+
+Después, desde la raíz:
+
+```bash
+cd front && npm start
+```
+
+Abrí `http://127.0.0.1:8024` (otro puerto con la variable `PUERTO`). Escucha solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar. Para el E2E en navegador (`npm test` en `front/`) hace falta el Chromium de Playwright; desde la raíz: `cd front && npx playwright install chromium`.
+
+## Cómo recorrer el flujo
+
+Arriba de la pantalla elegís quién sos (identidades ficticias `@empresa.test`, sin contraseña). Los pasos:
+
+1. **laura** (solicitante), en «Simulador»: mandá por chat «Necesito un NDA» (`T-INC`). Sale «Pedido P-NNNN». En «Mis pedidos» queda «Incompleto» y falta «contraparte, propósito»; en «Avisos» hay un aviso «Faltan datos».
+2. **laura**: elegí ese mensaje en «Responder a» y mandá «Es con Acme SA para evaluar integracion» (`T-RESP`). El pedido queda «En plantilla» y entra a la cola «Plantilla».
+3. **julia** (Legales, redacción), en «Legales»: ve el pedido en la cola «Plantilla» pero sin «Tomar»: cada persona toma solo de la cola de su tarea (si lo intenta por la API, el servidor responde «Es de otra tarea»).
+4. **carla** (Legales, plantilla): tomá el pedido. Pasa a «Tomados por mí».
+5. **pablo** (Legales, plantilla): el pedido ya no está en la cola «Plantilla», porque lo tomó Carla.
+6. **carla**: usá «Subir versión» con un archivo, «Marcar listo» y «Completar». Solo ella ve el detalle con el contenido.
+7. **pablo**: abrí el pedido por ID. Ve estado, responsable y qué falta, pero no el contenido.
+8. **laura**: en «Mis pedidos» ve «Completado».
+9. **beto** (otro empleado): buscá ese ID en «Buscar por ID» y ves «No encontrado», igual que con un ID que no existe.
+10. **irene** (admin): mirá «Auditoría», «Métricas» y todos los «Avisos». Sobre un pedido es otro empleado: no ve su contenido y no manda mensajes.
+11. **diego** (solicitante): mandá por correo «Necesito un NDA con Beta SRL para evaluar distribucion» (asunto «NDA Beta SRL», `T-DUP-1`) y por chat el mismo texto con «por favor» (`T-DUP-2`). Los dos dan el mismo ID y «Mis pedidos» tiene una sola fila.
+
+También podés cargar la bandeja de demo del Intake desde el simulador («Cargar todo»): `19 procesados, 0 repetidos, 1 error de lectura`.
 
 ## Estructura del repo
 
@@ -43,14 +81,14 @@ docs/
 app/             aplicación de pedidos: un paquete, un módulo por carpeta
   src/contrato/      tipos, reglas y datos ficticios que importan todos los módulos (#20)
   src/triage/        ruta de cada pedido derivado, reglas en una tabla, mock sin estado (#21)
-  src/gestor/        estado, colas, responsable, qué falta y documento vigente, mock sin estado (#21)
+  src/gestor/        estado, colas, responsable, qué falta y documento vigente: en memoria con decidir (#24) y mocks sin estado (#21)
   src/lectura/       lector común de hechos (#23)
   src/notificaciones/   bandeja de salida ficticia (#23)
   src/auditoria/     solo agregar (#23)
   src/metricas/      indicadores (#23)
-intake/          pieza a construir (2)
+intake/          Intake (2): lee correo y chat, valida, detecta duplicados y asigna ID
 api-permisos/    API de permisos obligatoria (3): paquete aparte que importa app/src/contrato (#22)
-front/           front de pedidos: paquete aparte (#24, pendiente)
+front/           front y servidor local que conecta los módulos (#24)
 metricas/        cómo sabemos si funciona (4)
 ```
 
@@ -74,6 +112,5 @@ Los issues se parten y se resuelven con [rstack](https://github.com/ram4-dev/pst
 
 ## Próximos pasos
 
-1. API de permisos: endpoint de lectura con usuarios, pedidos y permisos ficticios en memoria, y las dos pruebas (autorizada y no autorizada).
-2. Intake: set de mensajes ficticios de correo y chat con duplicados y faltantes, y una medición de qué tan bien los detecta.
-3. Métricas: tomar la línea de base con el circuito actual y revisar los indicadores pendientes de [`metricas/README.md`](metricas/README.md).
+1. Intake: conector real de Gmail (ver [`intake/README.md`](intake/README.md)) y una medición de qué tan bien detecta duplicados y faltantes.
+2. Métricas: tomar la línea de base con el circuito actual y revisar los indicadores pendientes de [`metricas/README.md`](metricas/README.md).

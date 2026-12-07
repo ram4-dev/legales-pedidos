@@ -41,13 +41,17 @@ test('CA-P3: el README de api-permisos documenta comandos, PUERTO, las pruebas A
   for (const s of [
     '`npm ci`', '`npm run typecheck`', '`npm test`', '`npm start`', 'PUERTO', '8022', 'P-0003', 'P-9999', '`ana`', '`beto`', 'X-User',
     'FuenteHechos<HechoPermisos>', 'leerDesde', 'cursor_invalido', '127.0.0.1',
-    'Se niega por defecto', 'solo en memoria', 'No se sirven contenido ni adjuntos, ni siquiera al responsable',
+    'Se niega por defecto', 'solo en memoria', '`GET /pedidos/{id}/estado` nunca sirve contenido ni adjuntos',
+    'Solo el responsable recibe `contenido` y `adjuntos`, por `GET /pedidos/{id}`', 'Nunca se sirven los bytes del documento',
+    "curl -i -H 'X-User: carla' http://127.0.0.1:8022/pedidos/P-0004",
   ]) {
     assert.ok(md.includes(s), `falta «${s}»`);
   }
   for (const [u, p, rol] of [['ana', 'P-0003', 'solicitante'], ['beto', 'P-0003', 'otro_empleado'], ['carla', 'P-0004', 'legales_responsable'], ['julia', 'P-0004', 'legales_otro']]) {
     assert.ok(md.includes(`| \`${u}\` | \`${p}\` | ${rol} |`), `falta la fila de ${u} en la tabla de claves por rol`);
   }
+  assert.ok(md.includes('| `carla` | `P-0004` | legales_responsable | 200 | `adjuntos, contenido, estado, falta, id, responsable` |'));
+  assert.ok(!md.includes('No se sirven contenido ni adjuntos, ni siquiera al responsable'));
   assert.ok(!/P-001\b/.test(md), 'no debe quedar P-001');
   assert.ok(!md.includes('## Pendiente'), 'no debe quedar la sección Pendiente');
 });

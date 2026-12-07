@@ -1,0 +1,209 @@
+import { createServer } from 'node:http';
+import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { CANALES, USUARIOS, esDeLegales, usuarioPorId } from '../../../app/src/contrato/index.ts';
+import type { Usuario } from '../../../app/src/contrato/index.ts';
+import { crearManejador } from '../../../api-permisos/src/http.ts';
+import { crearCircuito } from './circuito.ts';
+import type { AccionLegales, Circuito, MensajeSimulado, ResultadoAccion } from './circuito.ts';
+import { servirEstatico } from './estaticos.ts';
+import { crearReloj } from './reloj.ts';
+
+export interface OpcionesServidor {
+  readonly puerto: number;
+  readonly reloj?: () => string;
+  readonly bandejaDemo?: string;
+  readonly avisar?: (linea: string) => void;
+}
+export interface Servidor { readonly puerto: number; cerrar(): Promise<void> }
+
+export const AVISO_INESPERADO = 'front: error inesperado';
+export const LIMITE_JSON = 16 * 1024;
+export const LIMITE_VERSIONES = 1_500_000;
+
+const CUERPO_404 = Buffer.from(JSON.stringify({ error: 'no encontrado' }));
+const CUERPO_500 = Buffer.from(JSON.stringify({ error: 'error interno' }));
+
+function json(res: ServerResponse, status: number, cuerpo: Buffer): void {
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': String(cuerpo.length),
+    'cache-control': 'no-store',
+  });
+  res.end(cuerpo);
+}
+export const responderJson = (res: ServerResponse, status: number, valor: unknown): void => { json(res, status, Buffer.from(JSON.stringify(valor))); };
+
+// La única respuesta de denegación: todas las ramas pasan por acá.
+export const noEncontrado = (res: ServerResponse): void => { json(res, 404, CUERPO_404); };
+
+// Cuerpo JSON con tope: más del límite -> 'muy_grande' sin parsear; inválido -> 'json_invalido'.
+export async function leerJson(req: IncomingMessage, limite: number = LIMITE_JSON): Promise<{ ok: true; valor: unknown } | { ok: false; error: 'muy_grande' | 'json_invalido' }> {
+  const trozos: Buffer[] = [];
+  let total = 0;
+  for await (const t of req) {
+    const b = t as Buffer;
+    total += b.length;
+    // Pasado el tope se sigue leyendo sin guardar: cortar la conexión a mitad de la subida le llega al cliente como ECONNRESET.
+    if (total <= limite) trozos.push(b);
+  }
+  if (total > limite) return { ok: false, error: 'muy_grande' };
+  try {
+    return { ok: true, valor: JSON.parse(Buffer.concat(trozos).toString('utf8')) as unknown };
+  } catch {
+    return { ok: false, error: 'json_invalido' };
+  }
+}
+
+// `X-User` es el id exacto; repetido, en mayúsculas o desconocido no resuelve.
+export function identidad(req: IncomingMessage): Usuario | undefined {
+  const x = req.headers['x-user'];
+  return typeof x === 'string' ? usuarioPorId(x) : undefined;
+}
+
+const publico = (u: Usuario): Record<string, string> =>
+  esDeLegales(u) ? { id: u.id, nombre: u.nombre, rol: u.rol, tarea: u.tarea } : { id: u.id, nombre: u.nombre, rol: u.rol };
+
+const ACCIONES: readonly string[] = ['tomar', 'escalar', 'marcar_listo', 'completar'];
+const ID_PEDIDO = /^P-\d{4,}$/;
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const requestIdValido = (v: unknown): v is string => typeof v === 'string' && v.length >= 1 && v.length <= 100;
+
+function resultadoAccion(res: ServerResponse, r: ResultadoAccion): void {
+  if (r.clase === 'no_encontrado') noEncontrado(res);
+  else if (r.clase === 'error') {
+    const status = r.error === 'contenido_vacio' ? 400 : r.error === 'muy_grande' ? 413 : 409;
+    responderJson(res, status, r);
+  } else responderJson(res, 200, r);
+}
+
+async function cargarDemo(req: IncomingMessage, res: ServerResponse, circuito: Circuito): Promise<void> {
+  const l = await leerJson(req);
+  if (!l.ok) { responderJson(res, l.error === 'muy_grande' ? 413 : 400, { clase: 'error', error: l.error }); return; }
+  if (!esObjeto(l.valor) || (l.valor['archivo'] !== undefined && typeof l.valor['archivo'] !== 'string')) { error400(res, 'json_invalido'); return; }
+  const r = await circuito.cargarDemo(l.valor['archivo']);
+  if (r.clase === 'no_encontrado') noEncontrado(res);
+  else responderJson(res, 200, { procesados: r.procesados, repetidos: r.repetidos, errores: r.errores });
+}
+
+async function accionLegales(req: IncomingMessage, res: ServerResponse, u: Usuario, circuito: Circuito): Promise<void> {
+  if (!esDeLegales(u)) { noEncontrado(res); return; }
+  const l = await leerJson(req);
+  if (!l.ok) { responderJson(res, l.error === 'muy_grande' ? 413 : 400, { clase: 'error', error: l.error }); return; }
+  const b = l.valor;
+  if (!esObjeto(b) || !requestIdValido(b['requestId']) || typeof b['tipo'] !== 'string' || !ACCIONES.includes(b['tipo'])
+    || typeof b['pedidoId'] !== 'string' || !ID_PEDIDO.test(b['pedidoId'])) { error400(res, 'json_invalido'); return; }
+  resultadoAccion(res, await circuito.accion(u, { requestId: b['requestId'], tipo: b['tipo'] as AccionLegales, pedidoId: b['pedidoId'] }));
+}
+
+async function versionLegales(req: IncomingMessage, res: ServerResponse, u: Usuario, circuito: Circuito): Promise<void> {
+  if (!esDeLegales(u)) { noEncontrado(res); return; }
+  const l = await leerJson(req, LIMITE_VERSIONES);
+  if (!l.ok) { responderJson(res, l.error === 'muy_grande' ? 413 : 400, { clase: 'error', error: l.error }); return; }
+  const b = l.valor;
+  if (!esObjeto(b) || !requestIdValido(b['requestId']) || typeof b['pedidoId'] !== 'string' || !ID_PEDIDO.test(b['pedidoId'])
+    || typeof b['contenidoBase64'] !== 'string' || !BASE64.test(b['contenidoBase64'])) { error400(res, 'json_invalido'); return; }
+  resultadoAccion(res, await circuito.subirVersion(u, {
+    requestId: b['requestId'], pedidoId: b['pedidoId'], contenido: Buffer.from(b['contenidoBase64'], 'base64'),
+  }));
+}
+
+const error400 = (res: ServerResponse, error: string): void => { responderJson(res, 400, { clase: 'error', error }); };
+
+async function enviarMensaje(req: IncomingMessage, res: ServerResponse, u: Usuario, circuito: Circuito): Promise<void> {
+  if (u.rol === 'admin') { noEncontrado(res); return; }
+  const l = await leerJson(req);
+  if (!l.ok) {
+    if (l.error === 'muy_grande') responderJson(res, 413, { clase: 'error', error: 'muy_grande' });
+    else error400(res, 'json_invalido');
+    return;
+  }
+  const b = l.valor;
+  if (typeof b !== 'object' || b === null || Array.isArray(b)) { error400(res, 'json_invalido'); return; }
+  const { canal, asunto, cuerpo, respondeA } = b as Record<string, unknown>;
+  if (typeof canal !== 'string' || !(CANALES as readonly string[]).includes(canal)) { error400(res, 'canal_invalido'); return; }
+  if (typeof cuerpo !== 'string' || (asunto !== undefined && (typeof asunto !== 'string' || asunto.length > 200))
+    || (respondeA !== undefined && typeof respondeA !== 'string')) { error400(res, 'json_invalido'); return; }
+  const m: MensajeSimulado = {
+    canal: canal as MensajeSimulado['canal'], cuerpo,
+    ...(asunto === undefined ? {} : { asunto: asunto as string }),
+    ...(respondeA === undefined ? {} : { respondeA: respondeA as string }),
+  };
+  const r = await circuito.recibir(u, m);
+  if (r.clase === 'no_encontrado') noEncontrado(res);
+  else if (r.clase === 'error') error400(res, r.error);
+  else responderJson(res, 200, { pedidoId: r.pedidoId, mensaje: r.mensaje });
+}
+
+async function responder(
+  req: IncomingMessage, res: ServerResponse, circuito: Circuito, permisos: RequestListener, avisar: (linea: string) => void,
+): Promise<void> {
+  try {
+    const ruta = (req.url ?? '').split('?', 1)[0] ?? '';
+    const consulta = new URLSearchParams((req.url ?? '').split('?').slice(1).join('?'));
+    if (ruta.startsWith('/pedidos/')) { permisos(req, res); return; }
+    if (req.method === 'GET' && ruta === '/api/usuarios') {
+      responderJson(res, 200, USUARIOS.map(publico));
+      return;
+    }
+    if (ruta.startsWith('/api/')) {
+      const u = identidad(req);
+      if (u === undefined) { noEncontrado(res); return; }
+      if (req.method === 'POST' && ruta === '/api/simulador/mensajes') { await enviarMensaje(req, res, u, circuito); return; }
+      if (req.method === 'GET' && ruta === '/api/simulador/enviados') { responderJson(res, 200, await circuito.enviados(u)); return; }
+      if (req.method === 'GET' && ruta === '/api/simulador/demo') { responderJson(res, 200, await circuito.archivosDemo()); return; }
+      if (req.method === 'POST' && ruta === '/api/simulador/demo') { await cargarDemo(req, res, circuito); return; }
+      if (req.method === 'GET' && ruta === '/api/notificaciones') { responderJson(res, 200, await circuito.notificaciones(u)); return; }
+      if (req.method === 'GET' && ruta === '/api/auditoria') {
+        const a = await circuito.auditoria(u, consulta.get('pedidoId') ?? undefined);
+        if (a === undefined) noEncontrado(res); else responderJson(res, 200, a);
+        return;
+      }
+      if (req.method === 'GET' && ruta === '/api/metricas') {
+        const m = await circuito.metricas(u);
+        if (m === undefined) noEncontrado(res); else responderJson(res, 200, m);
+        return;
+      }
+      if (req.method === 'GET' && ruta === '/api/legales/tablero') {
+        const t = await circuito.tablero(u);
+        if (t === undefined) noEncontrado(res); else responderJson(res, 200, t);
+        return;
+      }
+      if (req.method === 'POST' && ruta === '/api/legales/acciones') { await accionLegales(req, res, u, circuito); return; }
+      if (req.method === 'POST' && ruta === '/api/legales/versiones') { await versionLegales(req, res, u, circuito); return; }
+      if (req.method === 'GET' && ruta === '/api/mis-pedidos') { responderJson(res, 200, await circuito.misPedidos(u)); return; }
+      noEncontrado(res);
+      return;
+    }
+    if (req.method === 'GET' && (await servirEstatico(ruta, res))) return;
+    noEncontrado(res);
+  } catch {
+    avisar(AVISO_INESPERADO);
+    if (!res.headersSent) json(res, 500, CUERPO_500);
+  }
+}
+
+const avisarPorDefecto = (linea: string): void => { process.stderr.write(`${linea}\n`); };
+
+export function iniciar(o: OpcionesServidor): Promise<Servidor> {
+  const avisar = o.avisar ?? avisarPorDefecto;
+  const circuito = crearCircuito({
+    reloj: o.reloj ?? crearReloj(),
+    bandejaDemo: o.bandejaDemo ?? fileURLToPath(new URL('../../../intake/fixtures/bandeja-demo', import.meta.url)),
+    avisar,
+  });
+  const permisos = crearManejador(circuito.permisos);
+  const server = createServer((req, res) => { void responder(req, res, circuito, permisos, avisar); });
+  return new Promise((resolver, rechazar) => {
+    server.once('error', rechazar);
+    server.listen(o.puerto, '127.0.0.1', () => {
+      server.off('error', rechazar);
+      resolver({
+        puerto: (server.address() as AddressInfo).port,
+        cerrar: () => new Promise<void>((r) => { server.close(() => { r(); }); server.closeAllConnections(); }),
+      });
+    });
+  });
+}

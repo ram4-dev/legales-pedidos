@@ -15,6 +15,7 @@ export const USUARIOS: readonly Usuario[] = [
   { id: 'julia', email: 'julia.vega@empresa.test', nombre: 'Julia Vega', rol: 'legales', tarea: 'redaccion' },
   { id: 'tomas', email: 'tomas.leiva@empresa.test', nombre: 'Tomás Leiva', rol: 'legales', tarea: 'revision_especializada' },
   { id: 'beto', email: 'beto.sosa@empresa.test', nombre: 'Beto Sosa', rol: 'empleado', area: 'otra' },
+  { id: 'irene', email: 'irene.blanco@empresa.test', nombre: 'Irene Blanco', rol: 'admin' },
 ];
 
 export function usuarioPorId(id: UsuarioId): Usuario | undefined {

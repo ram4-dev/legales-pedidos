@@ -89,3 +89,10 @@ test('CA-C29: sin responsable nadie de Legales ve contenido; después de escalar
   assert.deepEqual(camposVisibles(u('tomas'), tomadaPorTomas), TODOS);
   assert.equal(camposVisibles(u('carla'), tomadaPorTomas).includes('contenido'), false);
 });
+
+test('CA-F5: irene (admin) es otro_empleado aunque su email esté entre los solicitantes y no ve campos', () => {
+  const ficha: FichaEstado = { ...FICHAS.en_plantilla, solicitantes: ['irene.blanco@empresa.test'] };
+  assert.equal(rolSobre(u('irene'), ficha), 'otro_empleado');
+  assert.deepEqual(camposVisibles(u('irene'), ficha), []);
+  for (const f of Object.values(FICHAS)) assert.equal(rolSobre(u('irene'), f), 'otro_empleado');
+});

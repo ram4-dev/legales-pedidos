@@ -1,0 +1,14 @@
+{
+  "name": "front",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "start": "node src/servidor/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test 'test/**/*.test.ts' && playwright test",
+    "test:unit": "node --test 'test/**/*.test.ts'",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": { "typescript": "7.0.2", "@types/node": "26.6.11", "@playwright/test": "1.64.1" }
+}

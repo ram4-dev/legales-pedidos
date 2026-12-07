@@ -12,6 +12,7 @@ Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de L
 - **Criterios del Triage, todos tomados del caso:** si el pedido encaja en una plantilla aprobada, si la contraparte propone cambios importantes y si requiere revisión especializada.
 - **Sin asignación central.** El Gestor arma una cola por ruta y cada persona toma pedidos de la cola de su tarea.
 - **Ver el estado no da acceso al contrato.** Quien no tiene permiso recibe 404, igual que si el pedido no existiera.
+- **Admin de la demo.** Ve la auditoría, las métricas y todos los avisos. Sobre un pedido es otro empleado: 404 y nunca contenido.
 - **Notificaciones, logs y auditoría nunca llevan contenido del contrato.** Solo ID, estado, quién, qué acción y cuándo.
 
 ## Qué ve cada uno de un pedido
@@ -43,7 +44,7 @@ Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de L
 - Triage por reglas simples
 - Gestor con estados y quién tomó cada pedido
 - Integración con el repositorio único versionado
-- API de permisos (lectura de estado)
+- API de permisos (lectura de estado y, para quien tomó el pedido, de su contenido)
 - Auditoría de eventos
 - Notificaciones sin contenido
 
