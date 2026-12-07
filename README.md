@@ -48,18 +48,18 @@ Después, desde la raíz:
 cd front && npm start
 ```
 
-Abrí `http://127.0.0.1:8024` (otro puerto con la variable `PUERTO`). Escucha solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar. Para el E2E en navegador (`npm test` en `front/`) hace falta el Chromium de Playwright; desde la raíz: `cd front && npx playwright install chromium`.
+`npm start` compila la interfaz (React y componentes de Obsidian UI, con Vite) y arranca el servidor. Abrí `http://127.0.0.1:8024` (otro puerto con la variable `PUERTO`). Escucha solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar. Para el E2E en navegador (`npm test` en `front/`) hace falta el Chromium de Playwright; desde la raíz: `cd front && npx playwright install chromium`.
 
 ## Cómo recorrer el flujo
 
 Arriba de la pantalla elegís quién sos (identidades ficticias `@empresa.test`, sin contraseña). Los pasos:
 
 1. **laura** (solicitante), en «Simulador»: mandá por chat «Necesito un NDA» (`T-INC`). Sale «Pedido P-NNNN». En «Mis pedidos» queda «Incompleto» y falta «contraparte, propósito»; en «Avisos» hay un aviso «Faltan datos».
-2. **laura**: elegí ese mensaje en «Responder a» y mandá «Es con Acme SA para evaluar integracion» (`T-RESP`). El pedido queda «En plantilla» y entra a la cola «Plantilla».
+2. **laura**: en «Mis pedidos», la tarjeta dice qué necesita Legales. «Completar datos» abre un formulario con un campo por dato que falta: cargá «Acme SA» y «evaluar integracion». También se puede responder en el hilo desde el simulador: elegí ese mensaje en «Responder a» y mandá «Es con Acme SA para evaluar integracion» (`T-RESP`). El pedido queda «En plantilla» y entra a la cola «Plantilla».
 3. **julia** (Legales, redacción), en «Legales»: ve el pedido en la cola «Plantilla» pero sin «Tomar»: cada persona toma solo de la cola de su tarea (si lo intenta por la API, el servidor responde «Es de otra tarea»).
 4. **carla** (Legales, plantilla): tomá el pedido. Pasa a «Tomados por mí».
 5. **pablo** (Legales, plantilla): el pedido ya no está en la cola «Plantilla», porque lo tomó Carla.
-6. **carla**: usá «Subir versión» con un archivo, «Marcar listo» y «Completar». Solo ella ve el detalle con el contenido.
+6. **carla**: usá «Subir versión» con un archivo, «Marcar listo» y «Completar». «Ver» abre el detalle en un diálogo encima del tablero (se cierra con Escape). Solo ella ve el contenido.
 7. **pablo**: abrí el pedido por ID. Ve estado, responsable y qué falta, pero no el contenido.
 8. **laura**: en «Mis pedidos» ve «Completado».
 9. **beto** (otro empleado): buscá ese ID en «Buscar por ID» y ves «No encontrado», igual que con un ID que no existe.

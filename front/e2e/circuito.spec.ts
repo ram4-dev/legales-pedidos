@@ -77,6 +77,9 @@ test('Carla toma, sube un archivo ficticio, ve «Acme SA» en el detalle, marca 
   const fuera = await textoFueraDelDetalle(page);
   expect(fuera).not.toContain('Acme SA');
   expect(fuera).not.toContain('evaluar integracion');
+  // El detalle se abre encima de todo y se cierra con Escape.
+  await page.keyboard.press('Escape');
+  await expect(detalle).toHaveCount(0);
 
   await page.getByTestId('legales-mios').getByTestId(`fila-${id}`).locator('[data-accion="marcar_listo"]').click();
   await expect(page.getByTestId('legales-mios').getByTestId(`fila-${id}`)).toContainText('Listo para entrega');

@@ -12,6 +12,7 @@ const ERRORES: Readonly<Record<string, string>> = {
   contenido_vacio: 'El archivo está vacío',
   muy_grande: 'El archivo supera 1 MB',
   cuerpo_vacio: 'El mensaje está vacío',
+  sin_datos: 'Completá al menos un dato',
 };
 
 export const ESTADOS: Readonly<Record<string, string>> = {
@@ -63,3 +64,21 @@ export function textoStatus(status: number): string {
   if (status === 404) return NO_ENCONTRADO;
   return 'No se pudo completar la acción';
 }
+
+export const TIPOS: Readonly<Record<string, string>> = {
+  nda: 'NDA',
+  proveedor: 'Contrato con proveedor',
+  revision_documento: 'Revisión de documento',
+  desconocido: 'Sin tipo',
+};
+
+// Etiqueta de cada dato que el solicitante puede completar desde la pantalla, con su ayuda.
+export const CAMPOS_FORMULARIO: Readonly<Record<string, { readonly etiqueta: string; readonly ayuda: string }>> = {
+  tipo: { etiqueta: 'Tipo de pedido', ayuda: 'Qué necesitás de Legales' },
+  contraparte: { etiqueta: 'Contraparte', ayuda: 'La empresa o persona con quien se firma' },
+  proposito: { etiqueta: 'Propósito', ayuda: 'Para qué se necesita el contrato' },
+  objeto_servicio: { etiqueta: 'Objeto del servicio', ayuda: 'Qué servicio o suministro se contrata' },
+  plazo: { etiqueta: 'Plazo', ayuda: 'Por ejemplo, 12 meses' },
+};
+
+export const ESTADOS_ABIERTOS = ['incompleto'];
