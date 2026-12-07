@@ -5,7 +5,7 @@ import { vistaLegales } from './legales.ts';
 import { vistaMisPedidos } from './pedidos.ts';
 import { vistaSimulador } from './simulador.ts';
 import { vistaAuditoria, vistaAvisos, vistaMetricas } from './transversales.ts';
-import { ROLES, SIN_CONEXION, VISTAS } from './textos.ts';
+import { NO_ENCONTRADO, ROLES, SIN_CONEXION, VISTAS } from './textos.ts';
 
 interface Estado { usuario: string | null; usuarios: readonly UsuarioPublico[]; vista: string | null }
 export const estado: Estado = { usuario: null, usuarios: [], vista: null };
@@ -47,15 +47,15 @@ function navegacion(u: UsuarioPublico): HTMLElement {
 }
 
 function contenidoDe(vista: string, u: UsuarioPublico): HTMLElement {
-  if (vista === 'avisos') return vistaAvisos();
-  if (vista === 'auditoria') return vistaAuditoria(estado.usuarios);
-  if (vista === 'metricas') return vistaMetricas(estado.usuarios);
-  if (vista === 'legales') return vistaLegales(estado.usuarios, u);
-  if (vista === 'simulador') return vistaSimulador();
-  if (vista === 'mis-pedidos') return vistaMisPedidos(estado.usuarios);
-  return el('section', { class: 'vista', 'data-testid': `vista-${vista}` },
-    el('h2', {}, VISTAS[vista] ?? vista),
-    el('p', { class: 'secundario' }, 'Esta pantalla todavía no está disponible.'));
+  const vistas: Readonly<Record<string, () => HTMLElement>> = {
+    simulador: vistaSimulador,
+    'mis-pedidos': () => vistaMisPedidos(estado.usuarios),
+    legales: () => vistaLegales(estado.usuarios, u),
+    avisos: vistaAvisos,
+    auditoria: () => vistaAuditoria(estado.usuarios),
+    metricas: () => vistaMetricas(estado.usuarios),
+  };
+  return (vistas[vista] ?? (() => el('p', {}, NO_ENCONTRADO)))();
 }
 
 export function dibujar(): void {

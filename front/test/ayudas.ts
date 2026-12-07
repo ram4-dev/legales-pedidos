@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { request } from 'node:http';
+import { createServer } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import { crearReloj } from '../src/servidor/reloj.ts';
 import { iniciar } from '../src/servidor/http.ts';
 import type { Servidor } from '../src/servidor/http.ts';
@@ -85,3 +88,31 @@ export async function flujoBasico(puerto: number): Promise<string> {
   }
   return id;
 }
+
+// Proceso hijo `node src/servidor/main.ts`.
+export const MAIN = new URL('../src/servidor/main.ts', import.meta.url).pathname;
+export const CWD = new URL('../', import.meta.url).pathname;
+
+export interface Salida { readonly codigo: number | null; readonly stdout: string; readonly stderr: string }
+
+export async function puertoLibre(): Promise<number> {
+  const s = createServer();
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+  const { port } = s.address() as AddressInfo;
+  await new Promise<void>((r) => s.close(() => r()));
+  return port;
+}
+
+// Lanza main.ts; si `hastaLinea`, espera la primera línea de stdout y devuelve el proceso vivo.
+export function lanzar(env: Record<string, string>): { terminar: (matar?: boolean) => Promise<Salida>; linea: Promise<string> } {
+  const hijo = spawn(process.execPath, [MAIN], { cwd: CWD, env: { ...process.env, ...env } });
+  let stdout = ''; let stderr = '';
+  hijo.stderr.on('data', (t: Buffer) => { stderr += t.toString('utf8'); });
+  const linea = new Promise<string>((resolver) => {
+    hijo.stdout.on('data', (t: Buffer) => { stdout += t.toString('utf8'); if (stdout.includes('\n')) resolver(stdout); });
+    hijo.on('close', () => { resolver(stdout); });
+  });
+  const cerrado = new Promise<Salida>((resolver) => { hijo.on('close', (codigo) => { resolver({ codigo, stdout, stderr }); }); });
+  return { linea, terminar: (matar = true) => { if (matar && hijo.exitCode === null) hijo.kill(); return cerrado; } };
+}
+
