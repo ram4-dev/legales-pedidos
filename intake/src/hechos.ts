@@ -45,8 +45,8 @@ export function aHecho(orden: number, e: EventoAuditoria, ruta: string): HechoIn
       if (!en<Canal>(CANALES, canal) || !en<TipoPedido>(TIPOS_PEDIDO, tipo) || !esEmail(solicitante)) throw ilegible();
       return { ...base, accion: 'pedido_creado', canal, tipo, solicitante };
     case 'mensaje_asociado':
-      if (!en<Canal>(CANALES, canal) || !en<MotivoFusion>(MOTIVOS_FUSION, motivo) || !esNumero(confianza)) throw ilegible();
-      return { ...base, accion: 'mensaje_asociado', canal, motivo, confianza };
+      if (!en<Canal>(CANALES, canal) || !esEmail(solicitante) || !en<MotivoFusion>(MOTIVOS_FUSION, motivo) || !esNumero(confianza)) throw ilegible();
+      return { ...base, accion: 'mensaje_asociado', canal, solicitante, motivo, confianza };
     case 'solicitante_agregado':
       if (!esEmail(solicitante) || !en<MotivoFusion>(MOTIVOS_FUSION, motivo) || !esNumero(confianza)) throw ilegible();
       return { ...base, accion: 'solicitante_agregado', solicitante, motivo, confianza };

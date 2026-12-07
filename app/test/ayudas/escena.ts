@@ -186,7 +186,7 @@ export const escenaMetricas: readonly Hecho[] = numerar([
 // --- Escena trampa: 27 hechos que cubren todas las acciones, cada uno con claves de contenido de más ---------------
 
 const MAS: readonly Hecho[] = [
-  { id: 'intake:9', origen: 'intake', en: en1(24), pedidoId: 'P-0201', accion: 'mensaje_asociado', canal: 'correo', motivo: 'hilo', confianza: 0.9 },
+  { id: 'intake:9', origen: 'intake', en: en1(24), pedidoId: 'P-0201', accion: 'mensaje_asociado', canal: 'correo', solicitante: 'laura.gomez@empresa.test', motivo: 'hilo', confianza: 0.9 },
   { id: 'intake:10', origen: 'intake', en: en1(25), pedidoId: 'P-0201', accion: 'posible_duplicado', candidato: 'P-0004', confianza: 0.8 },
   {
     id: 'gestor:13', origen: 'gestor', en: en1(26), pedidoId: 'P-0202', requestId: 'escalar-0202',

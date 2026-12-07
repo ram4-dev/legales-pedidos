@@ -63,7 +63,8 @@ Arriba de la pantalla elegís quién sos (identidades ficticias `@empresa.test`,
 6. **carla**: en el kanban de «Asignados a mí», usá «Versión» con un archivo, «Listo» y «Entregar». Sin versión, «Listo» no avanza. «Ver» abre el detalle en un diálogo encima del tablero (se cierra con Escape). Solo ella ve el contenido.
 7. **pablo**: abrí el pedido por ID. Ve estado, responsable y qué falta, pero no el contenido.
 8. **laura**: en «Mis pedidos» ve «Completado». En «Avisos», la respuesta de Legales llega por el mismo chat con el documento adjunto (`P-NNNN-v1`); «Descargar» lo baja, desde el aviso o desde la tarjeta.
-9. **beto** (otro empleado): buscá ese ID en «Buscar por ID» y ves «No encontrado», igual que con un ID que no existe.
+9. **diego**: mandá dos veces el mismo pedido, una por correo y otra por chat. Queda un solo ID, y en «Avisos» el segundo mensaje recibe «Ya existía» con ese ID.
+10. **beto** (otro empleado): buscá ese ID en «Buscar por ID» y ves «No encontrado», igual que con un ID que no existe.
 10. **irene** (admin): mirá «Auditoría», «Métricas» y todos los «Avisos». Sobre un pedido es otro empleado: no ve su contenido y no manda mensajes.
 11. **diego** (solicitante): mandá por correo «Necesito un NDA con Beta SRL para evaluar distribucion» (asunto «NDA Beta SRL», `T-DUP-1`) y por chat el mismo texto con «por favor» (`T-DUP-2`). Los dos dan el mismo ID y «Mis pedidos» tiene una sola fila.
 

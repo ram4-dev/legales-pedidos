@@ -8,7 +8,9 @@ export type { Adjunto, MensajeAviso } from './mensaje.ts';
 export type Notificacion = Readonly<{ hechoId: Cursor; pedidoId: string; para: string; en: string }> & (
   | { readonly motivo: 'faltan_datos'; readonly estado: 'incompleto'; readonly faltan: readonly NombreCampo[] }
   | { readonly motivo: 'tomado'; readonly estado: EstadoGestor }
-  | { readonly motivo: 'completado'; readonly estado: 'completado' });
+  | { readonly motivo: 'completado'; readonly estado: 'completado' }
+  // El mensaje repetía un pedido que ya existía: el Intake lo sumó a ese pedido, y quien lo mandó tiene que saberlo.
+  | { readonly motivo: 'duplicado'; readonly estado?: undefined });
 
 export type ResultadoNotificaciones = ResultadoSync & { readonly sinDestinatario?: number };
 
@@ -72,6 +74,8 @@ export function crearNotificaciones(fuentes: Fuentes<'intake' | 'gestor'>): Noti
       nuevos += 1;
       if (h.accion === 'pedido_creado' || h.accion === 'solicitante_agregado') {
         agregarAlta(h.pedidoId, h.solicitante, h.en);
+      } else if (h.accion === 'mensaje_asociado' && h.motivo === 'duplicado') {
+        notificaciones.push(Object.freeze({ hechoId: h.id, pedidoId: h.pedidoId, para: h.solicitante, en: h.en, motivo: 'duplicado' } as const));
       } else if (h.accion === 'pedido_incompleto') {
         const destinatarios = altas.get(h.pedidoId) ?? [];
         if (destinatarios.length === 0) sinDestinatario += 1;

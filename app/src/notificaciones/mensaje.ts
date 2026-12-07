@@ -37,6 +37,12 @@ export function redactarAviso(n: Notificacion, adjunto?: Adjunto): MensajeAviso 
       mensaje: `Para avanzar con ${n.pedidoId} nos falta:\n${lista}\n\nRespondé este mensaje.\n\nLegales`,
     };
   }
+  if (n.motivo === 'duplicado') {
+    return {
+      titulo: `${n.pedidoId}: ya lo teníamos`,
+      mensaje: `Ya teníamos este pedido como ${n.pedidoId}. Sumamos tu mensaje ahí: no hace falta mandarlo de nuevo. Para seguirlo, respondé en ese hilo o mencioná ${n.pedidoId}.\n\nLegales`,
+    };
+  }
   if (n.motivo === 'tomado') {
     return {
       titulo: `${n.pedidoId}: en curso`,

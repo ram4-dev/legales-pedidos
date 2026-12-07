@@ -177,7 +177,7 @@ test('Irene ve la subsecuencia de auditoría, las métricas y la bandeja complet
   await sinContenido(page);
 });
 
-test('Diego manda T-DUP-1 y T-DUP-2 y ve el mismo ID y una sola tarjeta', async ({ page }) => {
+test('Diego manda T-DUP-1 y T-DUP-2: el mismo ID, una sola tarjeta y el aviso de que ya existía', async ({ page }) => {
   await comoIdentidad(page, 'diego');
   const a = await mandar(page, { canal: 'correo', asunto: 'NDA Beta SRL', cuerpo: 'Necesito un NDA con Beta SRL para evaluar distribucion' });
   const b = await mandar(page, { canal: 'chat', cuerpo: 'Necesito un NDA con Beta SRL para evaluar distribucion por favor' });
@@ -186,6 +186,15 @@ test('Diego manda T-DUP-1 y T-DUP-2 y ve el mismo ID y una sola tarjeta', async 
   await expect(page.locator('[data-testid^="pedido-"]')).toHaveCount(1);
   await expect(page.getByTestId(`pedido-${a.pedidoId}`)).toBeVisible();
   await sinContenido(page);
+
+  // El segundo mensaje no queda en silencio: le avisa que ya existía y en qué pedido quedó.
+  await page.getByTestId('nav-avisos').click();
+  const dup = page.getByTestId('aviso').filter({ hasText: 'Ya existía' });
+  await expect(dup).toHaveCount(1);
+  await expect(dup.locator('[data-campo="pedido"]')).toHaveText(a.pedidoId);
+  await expect(dup.locator('[data-campo="canal"]')).toHaveText('Chat');
+  await dup.getByText('Ver mensaje').click();
+  await expect(dup.locator('[data-campo="mensaje"]')).toContainText(`Ya teníamos este pedido como ${a.pedidoId}.`);
 });
 
 test('Las rutas directas dan 404 a quien no corresponde: Laura, Beto e Irene', async ({ page }) => {

@@ -353,3 +353,26 @@ test('CA-N7: si el mismo solicitante vuelve con un alta de `en` menor, vale la m
   await n.sincronizar();
   assert.deepEqual(n.bandeja(), unaSola);
 });
+
+test('duplicado: una fusión por duplicado avisa a quien mandó el mensaje; la del hilo no avisa', async () => {
+  const f = fuentesFicticias();
+  const n = nueva(f);
+  const base = { origen: 'intake', pedidoId: 'P-0700' } as const;
+  f.intake.agregar(
+    { ...base, id: 'intake:1', en: '2026-12-01T09:00:00.000Z', accion: 'pedido_creado', canal: 'correo', tipo: 'nda', solicitante: LAURA },
+    { ...base, id: 'intake:2', en: '2026-12-01T09:05:00.000Z', accion: 'mensaje_asociado', canal: 'chat', solicitante: LAURA, motivo: 'hilo', confianza: 1 },
+    { ...base, id: 'intake:3', en: '2026-12-01T09:06:00.000Z', accion: 'mensaje_asociado', canal: 'chat', solicitante: LAURA, motivo: 'duplicado', confianza: 0.95 },
+    { ...base, id: 'intake:4', en: '2026-12-01T09:07:00.000Z', accion: 'mensaje_asociado', canal: 'correo', solicitante: SOFIA, motivo: 'duplicado', confianza: 0.9 },
+    { ...base, id: 'intake:5', en: '2026-12-01T09:07:00.000Z', accion: 'solicitante_agregado', solicitante: SOFIA, motivo: 'duplicado', confianza: 0.9 },
+  );
+  await n.sincronizar();
+  assert.deepEqual(n.bandeja().map((x) => [x.hechoId, x.motivo, x.para]), [['intake:3', 'duplicado', LAURA], ['intake:4', 'duplicado', SOFIA]]);
+});
+
+test('redactarAviso de duplicado nombra el pedido existente y cómo seguirlo, sin contenido', async () => {
+  const { redactarAviso } = await import('../../src/notificaciones/index.ts');
+  assert.deepEqual(redactarAviso({ hechoId: 'intake:3', pedidoId: 'P-0700', para: LAURA, en: '2026-12-01T09:06:00.000Z', motivo: 'duplicado' }), {
+    titulo: 'P-0700: ya lo teníamos',
+    mensaje: 'Ya teníamos este pedido como P-0700. Sumamos tu mensaje ahí: no hace falta mandarlo de nuevo. Para seguirlo, respondé en ese hilo o mencioná P-0700.\n\nLegales',
+  });
+});

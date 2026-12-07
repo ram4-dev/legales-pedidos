@@ -17,16 +17,16 @@ Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de L
 
 ## Qué ve cada uno de un pedido
 
-| Rol (sobre el pedido P) | Estado | Quién lo tomó | Qué falta | Contenido | Adjuntos | Documento entregado |
-|---|---|---|---|---|---|---|
-| Solicitante de P | ✔ | ✔ | ✔ | ✘ | ✘ | ✔ al completarse |
-| Otro empleado | ✘ | ✘ | ✘ | ✘ | ✘ (404) | ✘ |
-| Persona de Legales que tomó P | ✔ | ✔ | ✔ | ✔ | ✔ | ✘ (ya tiene las versiones) |
-| Otra persona de Legales (supuesto) | ✔ | ✔ | ✔ | ✘ | ✘ | ✘ |
+| Rol (sobre el pedido P) | Estado | Quién lo tomó | Qué falta | Contenido | Adjuntos |
+|---|---|---|---|---|---|
+| Solicitante de P | ✔ | ✔ | ✔ | ✘ | ✘ |
+| Otro empleado | ✘ | ✘ | ✘ | ✘ | ✘ (404) |
+| Persona de Legales que tomó P | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Otra persona de Legales (supuesto) | ✔ | ✔ | ✔ | ✘ | ✘ |
 
 ## Entrega
 
-Cuando Legales completa un pedido, la versión vigente del documento viaja como adjunto de la respuesta al hilo del solicitante: el mismo chat o correo por el que pidió o respondió por última vez. El solicitante no entra a la aplicación para buscarlo. Por eso «Listo» exige haber subido una versión (`sin_version`): no se puede entregar un pedido sin documento. Antes de completarse, el solicitante no recibe borradores.
+Cuando Legales completa un pedido, la versión vigente del documento viaja como adjunto de la respuesta al hilo del solicitante: el mismo chat o correo por el que pidió o respondió por última vez. El solicitante no entra a la aplicación para buscarlo. Por eso «Listo» exige haber subido una versión (`sin_version`): no se puede entregar un pedido sin documento. Antes de completarse, el solicitante no recibe borradores. La tabla de arriba no cambia: la entrega no es leer el pedido por la API de permisos, sino la versión final que le llega al solicitante en su hilo, y nadie más la recibe.
 
 ## Supuestos
 

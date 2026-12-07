@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Bell, CheckCircle2, Download, Filter, Hand, MailWarning, Paperclip } from 'lucide-react';
+import { Bell, CheckCircle2, Copy, Download, Filter, Hand, MailWarning, Paperclip } from 'lucide-react';
 import { descargarEntrega, pedir } from '@/api.ts';
 import type { UsuarioPublico } from '@/api.ts';
 import { BotonAccion, Campo, Encabezado, EstadoBadge, Fecha, esObjeto, texto } from '@/components/comunes.tsx';
@@ -10,8 +10,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { mostrarMensaje } from '@/mensaje.ts';
 import { CANALES, FALTANTES, textoStatus } from '@/textos.ts';
 
-const MOTIVOS: Readonly<Record<string, string>> = { faltan_datos: 'Faltan datos', tomado: 'Tomado', completado: 'Completado' };
-const ICONO_MOTIVO: Readonly<Record<string, React.ComponentType<{ className?: string }>>> = { faltan_datos: MailWarning, tomado: Hand, completado: CheckCircle2 };
+const MOTIVOS: Readonly<Record<string, string>> = { faltan_datos: 'Faltan datos', tomado: 'Tomado', completado: 'Completado', duplicado: 'Ya existía' };
+const ICONO_MOTIVO: Readonly<Record<string, React.ComponentType<{ className?: string }>>> = { faltan_datos: MailWarning, tomado: Hand, completado: CheckCircle2, duplicado: Copy };
 
 // Lo que dice el servidor: la pantalla no filtra avisos ni decide quién ve la bandeja completa.
 export function VistaAvisos(): React.ReactElement {
@@ -53,7 +53,7 @@ export function VistaAvisos(): React.ReactElement {
                       <span className="text-muted-foreground font-mono text-xs" data-campo="pedido">{texto(n['pedidoId'])}</span>
                       {respondido
                         ? <span data-campo="respondido" className="bg-muted text-muted-foreground ml-auto inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-medium"><CheckCircle2 className="size-3.5" aria-hidden="true" />Respondido</span>
-                        : <EstadoBadge estado={texto(n['estado'])} className="ml-auto" />}
+                        : typeof n['estado'] === 'string' ? <EstadoBadge estado={n['estado']} className="ml-auto" /> : null}
                     </div>
                     {faltan === '' ? null : <p className={respondido ? 'text-muted-foreground text-sm' : 'text-sm'}>{respondido ? 'Pedía: ' : 'Falta: '}<span data-campo="faltan" className="font-medium">{faltan}</span></p>}
                     {typeof n['para'] === 'string' ? (
