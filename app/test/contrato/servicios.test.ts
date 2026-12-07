@@ -342,10 +342,11 @@ test('CA-H26: verificarFirma acepta solo el formato exacto del mismo pedido dent
 
 test('CA-H27: llamarInterno firma la ruta tal como llega a req.url, también con barras codificadas, no ASCII, query y ..', async () => {
   await conServidor(json(200, {}), async (s) => {
-    const rutas = [rutaFicha('P-0004'), rutaFicha('a/b'), rutaDetalle('ñ x'), rutaHechos('permisos:3'), rutaFicha('..')];
+    const rutas = [rutaFicha('P-0004'), rutaFicha('a/b'), rutaDetalle('ñ x'), rutaHechos('permisos:3'), rutaFicha('..'), `${RUTA_HECHOS}?`, `${RUTA_HECHOS}?#f`];
     for (const r of rutas) assert.deepEqual(await llamarInterno({ url: s.url, secreto: SECRETO }, r), { clase: 'ok', cuerpo: {} }, r);
-    assert.deepEqual(s.recibidas.map((r) => r.verificacion), ['valida', 'valida', 'valida', 'valida', 'valida']);
+    assert.deepEqual(s.recibidas.map((r) => r.verificacion), rutas.map(() => 'valida'));
     assert.equal(s.recibidas[4]?.url, '/interno/ficha');
+    assert.equal(s.recibidas[5]?.url, `${RUTA_HECHOS}?`);   // query vacía: el ? viaja y tiene que estar firmado
   });
 });
 

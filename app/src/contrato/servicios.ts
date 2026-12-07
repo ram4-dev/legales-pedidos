@@ -188,8 +188,10 @@ export async function llamarInterno(d: DestinoInterno, ruta: string): Promise<Ll
   }
   let firma: string;
   try {
-    // new URL normaliza la ruta (por ejemplo ..): se firma la que viajará, no la pedida
-    firma = await firmarPedido(d.secreto, 'GET', u.pathname + u.search);
+    // Se firma lo que viaja (href sin origen ni fragmento), no la ruta pedida: new URL normaliza .. y un ? final sobrevive en href pero no en search
+    const viaja = new URL(u);
+    viaja.hash = '';
+    firma = await firmarPedido(d.secreto, 'GET', viaja.href.slice(viaja.origin.length));
   } catch {
     return { clase: 'falla', falla: 'rechazado' };
   }

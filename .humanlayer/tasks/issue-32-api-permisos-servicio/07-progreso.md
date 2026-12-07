@@ -14,3 +14,4 @@
 - Próximo: etapa 7, traer main, push y PR.
 - Etapa 7: merge de main (#35, Intake movido a app/src/intake) sin conflictos; tests repetidos: app 526, api-permisos 73, front 100 (+50 E2E navegador). Push y PR.
 - 2026-12-07: el dueño pidió reemplazar el secreto en el header por una firma HMAC por pedido (en esta misma PR #36). Vuelta a etapa 2: architect actualiza 03 (Q3 resuelta), 04, 05, 06.
+- HMAC: 03 (Q3, D17–D23), specs (CA-H25…H28, grupo C). C4 (8271fbd), C1–C3 (9b9770b). Review Opus: 0 bloqueantes, 1 menor (query vacía `/x?` firmada sin `?`) arreglado firmando el href. Tester: app 532, api-permisos 76, front 100 (+50 E2E), curl OK.
