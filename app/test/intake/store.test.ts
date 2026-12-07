@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { mensaje } from './ayudas.ts';
 import { TEST_INTAKE } from './rutas-de-prueba.ts';
-import type { MensajeEntrante } from '../../src/intake/tipos.ts';
+import type { MensajeEntrante, Pedido } from '../../src/intake/tipos.ts';
 import { procesarBandeja } from '../../src/intake/intake.ts';
 import {
   abrirStore, BaseIncompatible, resolverRutaBase, RutaBaseInvalida, VARIABLE_BASE,
@@ -29,7 +29,7 @@ const m01 = (extra: Partial<MensajeEntrante> = {}) =>
 const m02 = (extra: Partial<MensajeEntrante> = {}) =>
   mensaje({ remitente: L, recibidoEn: en(13, 30), cuerpo: M02, ...extra });
 
-const TABLAS = ['mensajes', 'mensaje_palabras', 'pedidos', 'pedido_adjuntos', 'fusiones', 'posibles_duplicados', 'derivaciones', 'avisos', 'eventos', 'errores_lectura', 'cursores'];
+const TABLAS = ['mensajes', 'mensaje_palabras', 'pedidos', 'pedido_adjuntos', 'fusiones', 'posibles_duplicados', 'derivaciones', 'eventos', 'errores_lectura', 'cursores'];
 
 function volcado(ruta: string): string {
   const db = new DatabaseSync(ruta);
@@ -92,12 +92,12 @@ test('CA-S2: una ruta relativa se resuelve contra el cwd', () => {
   assert.ok(existsSync(join(tmp, 'rel.sqlite')));
 });
 
-test('CA-S3: base nueva con modo 0600, user_version 2 y las 11 tablas; reabrir conserva resultado, errores y cursores', () => {
+test('CA-S3: base nueva con modo 0600, user_version 3 y las 10 tablas; reabrir conserva resultado, errores y cursores', () => {
   const ruta = nueva();
   const s = abrirStore(ruta);
   assert.equal(statSync(ruta).mode & 0o777, 0o600);
   const otra = new DatabaseSync(ruta);
-  assert.equal(otra.prepare('PRAGMA user_version').get()?.['user_version'], 2);
+  assert.equal(otra.prepare('PRAGMA user_version').get()?.['user_version'], 3);
   const nombres = otra.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map((f) => f['name']).sort();
   otra.close();
   assert.deepEqual(nombres, [...TABLAS].sort());
@@ -330,4 +330,19 @@ test('CA-S15: con otro escritor activo procesarNuevos falla sin escribir y despu
   } finally {
     s.cerrar();
   }
+});
+
+test('entregar: después del COMMIT recibe cada pedido que la tanda creó o cambió, una vez y en su estado final; lo ya procesado no se entrega', () => {
+  const store = abrirStore(':memory:');
+  const entregados: Pedido[] = [];
+  const incompleto = mensaje({ idOrigen: 'o@empresa.test', remitente: L, recibidoEn: en(9), cuerpo: 'Contrato de servicio con Limpiezas Sur S.R.L. Servicio de limpieza de oficinas. Para tener las oficinas limpias' });
+  const resp = mensaje({ idOrigen: 'r@empresa.test', remitente: L, recibidoEn: en(10), hiloOrigen: ['o@empresa.test'], cuerpo: 'Plazo: 6 meses' });
+  store.procesarNuevos({ mensajes: [incompleto, resp, m01()] }, (p) => { entregados.push(p); });
+  assert.deepEqual(entregados.map((p) => [p.id, p.estado]), [['P-0001', 'recibido'], ['P-0002', 'recibido']]);
+  assert.deepEqual(entregados[0]?.mensajes, ['o@empresa.test', 'r@empresa.test']);
+  entregados.length = 0;
+  store.procesarNuevos({ mensajes: [resp] }, (p) => { entregados.push(p); });
+  assert.deepEqual(entregados, []);
+  assert.doesNotThrow(() => store.procesarNuevos({ mensajes: [m01({ idOrigen: 'x@empresa.test' })] }));   // sin entregar, igual que antes
+  store.cerrar();
 });

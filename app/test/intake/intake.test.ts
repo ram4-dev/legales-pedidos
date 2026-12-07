@@ -34,7 +34,7 @@ test('CA-7: formatearId y entrada vacía', () => {
   assert.equal(formatearId(1), 'P-0001');
   assert.equal(formatearId(12), 'P-0012');
   assert.deepEqual(procesarBandeja([]), {
-    pedidos: [], fusiones: [], posiblesDuplicados: [], derivaciones: [], avisos: [], eventos: [],
+    pedidos: [], fusiones: [], posiblesDuplicados: [], derivaciones: [], eventos: [],
   });
 });
 
@@ -65,7 +65,7 @@ test('CA-7: orden cronológico, repetidos ignorados y entrada intacta', () => {
   assert.equal(doble.pedidos.length, 1);
 });
 
-test('CA-11: pedido incompleto emite pedido_incompleto y un aviso con claves exactas', () => {
+test('CA-11: pedido incompleto emite pedido_incompleto con lo que falta; el Intake no redacta avisos (eso es de Notificaciones)', () => {
   const r = procesarBandeja([mensaje({
     idOrigen: 'm02@empresa.test', remitente: MR, recibidoEn: en(0),
     cuerpo: 'Contrato de servicio con Limpiezas Sur S.R.L. Servicio de limpieza de oficinas. Para tener las oficinas limpias',
@@ -73,15 +73,10 @@ test('CA-11: pedido incompleto emite pedido_incompleto y un aviso con claves exa
   assert.equal(r.pedidos[0]?.estado, 'incompleto');
   const ev = r.eventos.find((x) => x.accion === 'pedido_incompleto');
   assert.deepEqual(ev?.detalle, { campos: ['plazo'] });
-  assert.equal(r.avisos.length, 1);
-  const aviso = r.avisos[0];
-  assert.ok(aviso);
-  assert.deepEqual(Object.keys(aviso).sort(), ['canal', 'en', 'faltantes', 'para', 'pedidoId', 'texto']);
-  assert.equal(aviso.para, MR);
-  assert.equal(aviso.canal, 'correo');
-  assert.deepEqual(aviso.faltantes, ['plazo']);
-  assert.equal(aviso.en, en(0));
-  assert.equal(aviso.texto, 'Pedido P-0001: faltan datos (plazo). Responda en este mismo hilo o incluya P-0001 en el asunto o el texto.');
+  assert.equal(ev?.pedidoId, 'P-0001');
+  assert.equal(ev?.en, en(0));
+  assert.equal(r.eventos.filter((x) => x.accion === 'pedido_incompleto').length, 1);
+  assert.ok(!('avisos' in r));
 });
 
 test('CA-12, CA-20: la respuesta en el hilo completa el dato y deriva una sola vez', () => {
@@ -105,7 +100,7 @@ test('CA-9, CA-15: desconocido, y la respuesta en el hilo lo reclasifica', () =>
   const inicial = procesarBandeja([c05]);
   assert.equal(inicial.pedidos[0]?.tipo, 'desconocido');
   assert.deepEqual(inicial.pedidos[0]?.faltantes, ['tipo']);
-  assert.equal(inicial.avisos.length, 1);
+  assert.equal(inicial.eventos.filter((x) => x.accion === 'pedido_incompleto').length, 1);
 
   const resp = mensaje({
     canal: 'chat', idOrigen: 'chat:c06', recibidoEn: en(10), hiloOrigen: ['chat:c05'],
@@ -131,7 +126,7 @@ test('CA-15: no pisa la contraparte ni cambia un tipo conocido', () => {
   assert.equal(p?.tipo, 'nda');
 });
 
-test('CA-15: aviso solo cuando cambian los faltantes', () => {
+test('CA-15: pedido_incompleto solo cuando cambian los faltantes', () => {
   const origen = mensaje({ idOrigen: 'o@empresa.test', remitente: MR, recibidoEn: en(0), cuerpo: T_EPSILON });
   const r1 = mensaje({ idOrigen: 'r1@empresa.test', remitente: MR, recibidoEn: en(10), hiloOrigen: ['o@empresa.test'], cuerpo: 'Plazo: 6 meses' });
   const r2 = mensaje({ idOrigen: 'r2@empresa.test', remitente: MR, recibidoEn: en(20), hiloOrigen: ['o@empresa.test'], cuerpo: 'Gracias, quedo atento' });
@@ -140,11 +135,11 @@ test('CA-15: aviso solo cuando cambian los faltantes', () => {
   const r = procesarBandeja([origen, r1, r2]);
   const e1 = r.eventos.filter((x) => x.en === en(10));
   assert.deepEqual(e1.find((x) => x.accion === 'pedido_incompleto')?.detalle, { campos: ['objeto_servicio'] });
-  assert.equal(r.avisos.length, 2);
+  assert.equal(r.eventos.filter((x) => x.accion === 'pedido_incompleto').length, 2);
   assert.equal(r.eventos.filter((x) => x.en === en(20)).map((x) => x.accion).join(), 'mensaje_asociado');
 });
 
-test('CA-14a, CA-15: quien responde en un hilo ajeno se suma y recibe avisos solo cuando cambian los faltantes', () => {
+test('CA-14a, CA-15: quien responde en un hilo ajeno se suma como solicitante y pedido_incompleto sale solo cuando cambian los faltantes', () => {
   const origen = mensaje({ idOrigen: 'o@empresa.test', remitente: MR, recibidoEn: en(0), cuerpo: T_EPSILON });
   const ana = mensaje({ canal: 'chat', idOrigen: 'chat:a', remitente: A, recibidoEn: en(10), hiloOrigen: ['o@empresa.test'], cuerpo: '¿En qué quedó el pedido?' });
   const r = procesarBandeja([origen, ana]);
@@ -154,13 +149,13 @@ test('CA-14a, CA-15: quien responde en un hilo ajeno se suma y recibe avisos sol
   assert.deepEqual(nuevos.map((x) => x.accion), ['mensaje_asociado', 'solicitante_agregado']);
   assert.deepEqual(nuevos[1]?.detalle, { solicitante: A, motivo: 'hilo', confianza: 1 });
   assert.deepEqual(r.fusiones, [{ pedidoId: 'P-0001', idOrigen: 'chat:a', motivo: 'hilo', confianza: 1 }]);
-  assert.equal(r.avisos.length, 1);
+  assert.equal(r.eventos.filter((x) => x.accion === 'pedido_incompleto').length, 1);
 
   const mar = mensaje({ idOrigen: 'r@empresa.test', remitente: MR, recibidoEn: en(20), hiloOrigen: ['o@empresa.test'], cuerpo: 'Plazo: 6 meses' });
   const r2 = procesarBandeja([origen, ana, mar]);
   assert.deepEqual(r2.eventos.filter((x) => x.en === en(20)).map((x) => x.accion), ['mensaje_asociado', 'datos_completados', 'pedido_incompleto']);
-  assert.deepEqual(r2.avisos.slice(1).map((a) => [a.para, a.canal]), [[MR, 'correo'], [A, 'chat']]);
-  assert.deepEqual(r2.avisos.slice(1).map((a) => [a.faltantes, a.en]), [[['objeto_servicio'], en(20)], [['objeto_servicio'], en(20)]]);
+  assert.deepEqual(r2.eventos.filter((x) => x.accion === 'pedido_incompleto').at(-1)?.detalle, { campos: ['objeto_servicio'] });
+  assert.deepEqual(r2.pedidos[0]?.solicitantes, [MR, A]);   // Notificaciones avisa a los dos, cada uno por su canal
 });
 
 test('CA-14a: el hilo gana sobre un duplicado exacto de otro pedido', () => {
@@ -268,8 +263,6 @@ test('CA-21: actor, fecha y claves exactas de cada evento en una corrida encaden
     for (const v of Object.values(ev.detalle)) assert.notEqual(v, undefined);
   }
   assert.deepEqual([...vistas].sort(), Object.keys(claves).sort());
-  assert.ok(r.avisos.length > 0);
-  for (const a of r.avisos) assert.deepEqual(Object.keys(a).sort(), ['canal', 'en', 'faltantes', 'para', 'pedidoId', 'texto']);
 });
 
 test('CA-S6: avanzar devuelve un paso por mensaje en orden cronológico, con pedidoId o ya_procesado', () => {

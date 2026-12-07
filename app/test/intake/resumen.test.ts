@@ -7,7 +7,7 @@ const metrica = { vp: 0, fp: 0, fn: 0, precision: 1, recall: 1 };
 
 const base: Reporte = {
   mensajesLeidos: 0, erroresLectura: [], pedidos: [], fusiones: [], posiblesDuplicados: [],
-  derivaciones: [], avisos: [], eventos: [],
+  derivaciones: [], eventos: [],
   evaluacion: {
     duplicados: metrica,
     posiblesDuplicados: { esperados: 0, marcados: 0, coinciden: 0 },

@@ -31,7 +31,6 @@ export interface Pedido {
 export interface Fusion { pedidoId: string; idOrigen: string; motivo: MotivoFusion; confianza: number }
 export interface PosibleDuplicado { pedidoId: string; candidato: string; idOrigen: string; confianza: number }
 export interface Derivacion { pedidoId: string; tipo: TipoConocido; en: string }
-export interface Aviso { pedidoId: string; para: string; canal: Canal; faltantes: NombreCampo[]; texto: string; en: string }
 
 // Lista cerrada de claves (CA-21): no hay forma de meter cuerpo, asunto ni adjuntos por tipos.
 export interface DetalleEvento {
@@ -54,7 +53,6 @@ export interface ResultadoIntake {
   fusiones: Fusion[];
   posiblesDuplicados: PosibleDuplicado[];
   derivaciones: Derivacion[];
-  avisos: Aviso[];
   eventos: EventoAuditoria[];
 }
 

@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { closeSync, lstatSync, openSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import type { ErrorLectura, MensajeEntrante, MotivoErrorLectura, ResultadoIntake } from './tipos.ts';
+import type { ErrorLectura, MensajeEntrante, MotivoErrorLectura, Pedido, ResultadoIntake } from './tipos.ts';
 import { avanzar } from './intake.ts';
 import type { Cursor, FuenteHechos, HechoIntake, LecturaHechos } from '../contrato/hechos.ts';
 import { numeroDeCursor } from '../contrato/hechos.ts';
@@ -130,16 +130,27 @@ class Store implements FuenteHechos<HechoIntake> {
     return f === undefined ? null : texto(f['valor'], 'cursores');
   }
 
-  procesarNuevos(tanda: Tanda): ResultadoEntrada[] {
+  // `entregar` recibe, después del COMMIT, cada pedido que la tanda creó o cambió, una vez y en su estado final:
+  // así el Intake le pasa el pedido a quien lo guarda (el Gestor). El Intake no responde consultas de pedidos.
+  procesarNuevos(tanda: Tanda, entregar?: (p: Pedido) => void): ResultadoEntrada[] {
     this.#db.exec('BEGIN IMMEDIATE'); // fuera del try: si está bloqueada lanza SQLITE_BUSY sin transacción abierta
+    let r: ResultadoEntrada[];
     try {
-      const r = this.#aplicar(tanda);
+      r = this.#aplicar(tanda);
       this.#db.exec('COMMIT');
-      return r;
     } catch (err) {
       if (this.#db.isTransaction) this.#db.exec('ROLLBACK');
       throw err;
     }
+    if (entregar !== undefined) {
+      const repo = new RepoSqlite(this.#db, this.#ruta);
+      const ids = [...new Set(r.flatMap((x) => (x.clase === 'procesado' ? [x.pedidoId] : [])))];
+      for (const id of ids) {
+        const p = repo.pedido(id);
+        if (p !== undefined) entregar(p);
+      }
+    }
+    return r;
   }
 
   // El siguiente ID sale del último orden: los IDs tienen que ser P-0001, P-0002, ... sin huecos.

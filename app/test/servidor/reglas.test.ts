@@ -13,9 +13,13 @@ test('#33: un solo .listen( en src/servidor, en http.ts, con 127.0.0.1', () => {
   assert.match(con[0]?.texto ?? '', /\.listen\([^)]*'127\.0\.0\.1'/);
 });
 
-test('CA-F33: en src/servidor solo ficha.ts lee .campos y .adjuntos de un pedido del Intake', () => {
-  const con = archivos(SERVIDOR).filter(({ texto }) => /\.(campos|adjuntos)\b/.test(texto));
-  assert.deepEqual(con.map((f) => f.nombre), ['ficha.ts']);
+test('CA-F33: src/servidor no lee .campos de ningún pedido y solo ficha.ts lee .adjuntos (los de un mensaje)', () => {
+  assert.deepEqual(archivos(SERVIDOR).filter(({ texto }) => /\.campos\b/.test(texto)).map((f) => f.nombre), []);
+  assert.deepEqual(archivos(SERVIDOR).filter(({ texto }) => /\.adjuntos\b/.test(texto)).map((f) => f.nombre), ['ficha.ts']);
+});
+
+test('Los pedidos se consultan al Gestor: src/servidor no lee el resultado del Intake', () => {
+  for (const { nombre, texto } of archivos(SERVIDOR)) assert.doesNotMatch(texto, /leerResultado/, nombre);
 });
 
 test('CA-F32: src/servidor no usa console. ni any, TODO, enum, namespace', () => {

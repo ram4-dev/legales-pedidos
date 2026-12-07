@@ -61,7 +61,7 @@ async function cadenasSensibles(mensajes: readonly MensajeEntrante[], resultado:
   return listas;
 }
 
-test('CA-22: ninguna cadena sensible del disco aparece en eventos, avisos, errores, evaluación ni resumen', async () => {
+test('CA-22: ninguna cadena sensible del disco aparece en eventos, errores, evaluación ni resumen', async () => {
   const { mensajes, errores, esperado } = await leerBandeja(DEMO);
   assert.ok(esperado);
   const resultado = procesarBandeja(mensajes);
@@ -76,7 +76,6 @@ test('CA-22: ninguna cadena sensible del disco aparece en eventos, avisos, error
 
   const salidas = {
     eventos: JSON.stringify(reporte.eventos),
-    avisos: JSON.stringify(reporte.avisos),
     erroresLectura: JSON.stringify(reporte.erroresLectura),
     evaluacion: JSON.stringify(reporte.evaluacion),
     resumen: resumen(reporte),
@@ -89,7 +88,7 @@ test('CA-22: ninguna cadena sensible del disco aparece en eventos, avisos, error
   }
 });
 
-test('CA-S18: las filas de eventos, avisos y errores_lectura de la base no contienen cadenas sensibles', async () => {
+test('CA-S18: las filas de eventos y errores_lectura de la base no contienen cadenas sensibles', async () => {
   const { mensajes, errores } = await leerBandeja(DEMO);
   const resultado = procesarBandeja(mensajes);
   const listas = await cadenasSensibles(mensajes, resultado);
@@ -102,7 +101,6 @@ test('CA-S18: las filas de eventos, avisos y errores_lectura de la base no conti
       store.procesarNuevos({ mensajes, errores });
       const salidas: Record<string, string> = {
         eventos: JSON.stringify(db.prepare('SELECT * FROM eventos ORDER BY orden').all()),
-        avisos: JSON.stringify(db.prepare('SELECT * FROM avisos ORDER BY orden').all()),
         errores_lectura: JSON.stringify(db.prepare('SELECT * FROM errores_lectura ORDER BY orden').all()),
         leerErroresLectura: JSON.stringify(store.leerErroresLectura()),
       };

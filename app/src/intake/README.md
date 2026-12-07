@@ -68,7 +68,7 @@ Pedidos por tipo: nda 5, proveedor 3, revision_documento 2, desconocido 1
 Fusiones: hilo 3, id_en_asunto 1, duplicado 4
 Posibles duplicados: 1
   P-0007 con P-0001
-Avisos: 6 (P-0004, P-0005, P-0006, P-0009, P-0010, P-0011)
+Pedidos de datos: 6 (P-0004, P-0005, P-0006, P-0009, P-0010, P-0011)
 Derivaciones a Triage: 9
 Incompletos al final: P-0009 [plazo], P-0011 [tipo]
 Evaluación
@@ -83,12 +83,12 @@ Evaluación
 - **Pedidos por estado y por tipo:** «incompleto» es un pedido al que todavía le faltan campos mínimos al final de la corrida.
 - **Fusiones:** mensajes que se sumaron a un pedido existente, por hilo (respuesta al mensaje), por ID en el asunto o el texto (`P-0005`) o por duplicado (mismo pedido por otro canal u otra persona).
 - **Posibles duplicados:** pedidos nuevos que se parecen a otro sin llegar a fusionarse; los decide Legales. Se indica el pedido nuevo y el candidato.
-- **Avisos:** pedidos a los que se les pidieron datos (un aviso por solicitante).
+- **Pedidos de datos:** pedidos que quedaron incompletos (un hecho `pedido_incompleto` cada vez que cambia lo que falta). El texto que recibe cada solicitante lo arma el módulo de Notificaciones a partir de ese hecho, no el Intake.
 - **Derivaciones a Triage:** pedidos completos y de tipo conocido.
 - **Incompletos al final:** cada pedido que sigue incompleto y los campos que le faltan.
 - **Evaluación:** solo si la bandeja trae `esperado.json`. Compara lo obtenido con lo esperado: duplicados detectados y falsos positivos, faltantes marcados al ingresar, pedidos con diferencias (se listan debajo de «Pedidos») y errores de lectura. Sin `esperado.json` el resumen dice `Sin esperado.json: no se evalúa`.
 
-El reporte de `--salida` es un JSON con el detalle (pedidos con sus campos, fusiones, avisos y eventos de auditoría); su forma está en la §3.4 de la spec técnica. Con la misma bandeja siempre sale el mismo JSON.
+El reporte de `--salida` es un JSON con el detalle (pedidos con sus campos, fusiones, derivaciones y eventos de auditoría); su forma está en la §3.4 de la spec técnica. Con la misma bandeja siempre sale el mismo JSON.
 
 ## Estado persistente (para conectores)
 

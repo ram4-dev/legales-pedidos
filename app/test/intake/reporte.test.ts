@@ -11,12 +11,12 @@ import { APP, DEMO } from './rutas-de-prueba.ts';
 
 const CLAVES = [
   'mensajesLeidos', 'erroresLectura', 'pedidos', 'fusiones', 'posiblesDuplicados',
-  'derivaciones', 'avisos', 'eventos', 'evaluacion',
+  'derivaciones', 'eventos', 'evaluacion',
 ];
 
 test('CA-S17: armarReporte devuelve las claves en orden y evaluacion solo si hay esperado', async () => {
   const vacio: ResultadoIntake = {
-    pedidos: [], fusiones: [], posiblesDuplicados: [], derivaciones: [], avisos: [], eventos: [],
+    pedidos: [], fusiones: [], posiblesDuplicados: [], derivaciones: [], eventos: [],
   };
   const chico = armarReporte({ mensajesLeidos: 0, erroresLectura: [], resultado: vacio, esperado: null });
   assert.deepEqual(Object.keys(chico), CLAVES);

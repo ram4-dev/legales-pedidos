@@ -129,15 +129,8 @@ test('CA-9, CA-11: 6 pedidos con faltantes al ingresar y un aviso por cada pedid
   const incompletos = r.eventos.filter((e) => e.accion === 'pedido_incompleto');
   assert.deepEqual(incompletos.map((e) => e.pedidoId), Object.keys(esperados));
   for (const [id, campos] of Object.entries(esperados)) assert.deepEqual(faltantesAlIngresar(r, id), campos, id);
-  assert.equal(r.avisos.length, 6);
-  for (const e of incompletos) {
-    const avisos = r.avisos.filter((a) => a.pedidoId === e.pedidoId);
-    assert.equal(avisos.length, 1, e.pedidoId);
-    assert.deepEqual(avisos[0]?.faltantes, e.detalle.campos);
-    assert.deepEqual(Object.keys(avisos[0] ?? {}).sort(), ['canal', 'en', 'faltantes', 'para', 'pedidoId', 'texto']);
-  }
+  for (const e of incompletos) assert.deepEqual(e.detalle.campos, esperados[e.pedidoId], e.pedidoId);
   assert.equal(pedido(r, 'P-0006').faltantes.length, 0);
-  assert.equal(r.avisos.find((a) => a.pedidoId === 'P-0006')?.canal, 'chat');
 });
 
 test('CA-12, CA-13: fusiones por hilo (m05, c06, m10) y por ID en el asunto (m06)', () => {
@@ -231,8 +224,7 @@ test('CA-21: claves de detalle válidas, sin undefined y sin asuntos, cuerpos ni
       assert.notEqual(v, undefined, `${k} undefined en ${e.accion}`);
     }
   }
-  for (const a of r.avisos) for (const v of Object.values(a)) assert.notEqual(v, undefined);
-  const salida = JSON.stringify(r.eventos) + JSON.stringify(r.avisos);
+  const salida = JSON.stringify(r.eventos);
   const prohibidos = new Set<string>();
   for (const m of entrada) {
     if (m.asunto !== undefined) prohibidos.add(m.asunto);

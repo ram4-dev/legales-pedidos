@@ -66,7 +66,7 @@ test('CA-7…CA-21: 11 pedidos P-0001..P-0011; fusiones 4 duplicado (m11 incluid
   const incompletos = r.eventos.filter((e) => e.accion === 'pedido_incompleto');
   assert.deepEqual(incompletos.map((e) => e.pedidoId), Object.keys(conFaltantes));
   for (const e of incompletos) assert.deepEqual(e.detalle.campos, conFaltantes[e.pedidoId], e.pedidoId);
-  assert.equal(r.avisos.length, 6);
+  assert.ok(!('avisos' in r));   // los pedidos de datos los redacta Notificaciones
 
   assert.equal(r.derivaciones.length, 9);
   assert.equal(new Set(r.derivaciones.map((d) => d.pedidoId)).size, 9);
