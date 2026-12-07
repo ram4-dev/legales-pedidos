@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
-import { networkInterfaces } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { lanzar, pedir, puertoLibre } from './ayudas.ts';
 
 const LEVANTAR = 'levantar.ts';
@@ -56,4 +59,24 @@ test('#33: si un servicio termina, levantar baja a los demás y sale con código
     assert.equal(await escucha('127.0.0.1', permisos), false);
     assert.equal(await escucha('127.0.0.1', front), false);
   } finally { await new Promise<void>((r) => ocupado.close(() => r())); }
+});
+
+test('#33: levantar funciona desde una carpeta con espacio y ñ en la ruta', async () => {
+  const raiz = fileURLToPath(new URL('../../', import.meta.url));
+  const copia = mkdtempSync(join(tmpdir(), 'ruta con espacio ñ '));
+  for (const pieza of ['app', 'api-permisos', 'front']) {
+    for (const parte of ['src', 'package.json']) cpSync(join(raiz, pieza, parte), join(copia, pieza, parte), { recursive: true });
+    symlinkSync(join(raiz, pieza, 'node_modules'), join(copia, pieza, 'node_modules'));
+  }
+  cpSync(join(raiz, 'front', 'publico'), join(copia, 'front', 'publico'), { recursive: true });
+  const [front, app, permisos] = [await puertoLibre(), await puertoLibre(), await puertoLibre()];
+  const p = lanzar(join(copia, 'front', 'src', LEVANTAR), { PUERTO: String(front), PUERTO_APP: String(app), PUERTO_PERMISOS: String(permisos), URL_APP: undefined, URL_PERMISOS: undefined });
+  try {
+    assert.match(await p.lineas(3), new RegExp(`front escuchando en http://127\\.0\\.0\\.1:${front}\\n$`));
+    assert.equal((await pedir(front, { ruta: '/' })).status, 200);
+    assert.equal((await pedir(front, { ruta: '/api/usuarios' })).status, 200);
+  } finally {
+    await p.terminar();
+    rmSync(copia, { recursive: true, force: true });
+  }
 });

@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
 import { fuenteHechosHttp } from '../../src/contrato/index.ts';
 import type { FuenteHechos, HechoPermisos } from '../../src/contrato/index.ts';
@@ -32,7 +33,7 @@ export async function levantar(secreto: string = nuevoSecreto()): Promise<Servid
   return iniciar({ puerto: 0, reloj: relojFijo(), avisar: () => {}, secreto, permisos: SIN_PERMISOS });
 }
 
-const MAIN_PERMISOS = new URL('../../../api-permisos/src/main.ts', import.meta.url).pathname;
+const MAIN_PERMISOS = fileURLToPath(new URL('../../../api-permisos/src/main.ts', import.meta.url));
 
 export interface ConPermisos extends Servidor { readonly permisos: number }
 
@@ -151,8 +152,8 @@ export async function flujoBasico(puerto: number): Promise<string> {
 }
 
 // Proceso hijo `node src/servidor/main.ts` de app.
-export const MAIN = new URL('../../src/servidor/main.ts', import.meta.url).pathname;
-export const CWD = new URL('../../', import.meta.url).pathname;
+export const MAIN = fileURLToPath(new URL('../../src/servidor/main.ts', import.meta.url));
+export const CWD = fileURLToPath(new URL('../../', import.meta.url));
 
 export interface Salida { readonly codigo: number | null; readonly stdout: string; readonly stderr: string }
 

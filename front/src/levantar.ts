@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 // Levanta app, la API de permisos y el front como procesos hijos. El front arranca cuando los otros dos ya escuchan.
 type Nombre = 'app' | 'api-permisos' | 'front';
@@ -32,7 +33,7 @@ function terminarTodo(codigo: number): void {
 
 // Resuelve con la línea de arranque del hijo o cuando termina; si termina sin que se lo pidan, baja a los demás.
 function lanzar(nombre: Nombre, variables: Record<string, string>): Promise<void> {
-  const hijo = spawn(process.execPath, [MAINS[nombre].pathname], { env: { ...base, ...variables }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const hijo = spawn(process.execPath, [fileURLToPath(MAINS[nombre])], { env: { ...base, ...variables }, stdio: ['ignore', 'pipe', 'inherit'] });
   hijos.set(nombre, hijo);
   return new Promise((resolver) => {
     let salida = '';

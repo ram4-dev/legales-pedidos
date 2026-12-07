@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { isAbsolute } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createServer, request } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { createServer as crearServidorTcp } from 'node:net';
@@ -75,17 +77,18 @@ export async function levantar(app: string, permisos: string, tiempoProxyMs?: nu
   return { ...s, avisos };
 }
 
-export const CWD = new URL('../', import.meta.url).pathname;
+export const CWD = fileURLToPath(new URL('../', import.meta.url));
 export interface Salida { readonly codigo: number | null; readonly stdout: string; readonly stderr: string }
 
-// Lanza un .ts de front/src sobre el entorno de este proceso (una variable en undefined se quita).
+// Lanza un .ts de front/src (o una ruta absoluta) sobre el entorno de este proceso (una variable en undefined se quita).
 // `lineas(n)` resuelve con stdout cuando llegó la n-ésima línea, o cuando el proceso terminó.
 export function lanzar(archivo: string, env: Readonly<Record<string, string | undefined>>): {
   lineas: (n: number) => Promise<string>; terminar: (senal?: NodeJS.Signals | null) => Promise<Salida>; pid: number | undefined;
 } {
   const completo: Record<string, string | undefined> = { ...process.env, ...env };
   for (const [k, v] of Object.entries(completo)) if (v === undefined) delete completo[k];
-  const hijo = spawn(process.execPath, [new URL(`../src/${archivo}`, import.meta.url).pathname], { cwd: CWD, env: completo });
+  const ruta = isAbsolute(archivo) ? archivo : fileURLToPath(new URL(`../src/${archivo}`, import.meta.url));
+  const hijo = spawn(process.execPath, [ruta], { cwd: CWD, env: completo });
   let stdout = ''; let stderr = '';
   const esperando: { n: number; resolver: (s: string) => void }[] = [];
   const revisar = (fin: boolean): void => {
