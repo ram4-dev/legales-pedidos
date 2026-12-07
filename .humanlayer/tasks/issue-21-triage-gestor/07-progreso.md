@@ -1,0 +1,16 @@
+# Progreso issue 21
+- Tamaño: completo (complexity:high → Opus high). Perfil en `docs/issue-workflow.md` (sin `modelos por etapa`: modelo por defecto de cada agente; review con Opus).
+- Etapa 0: autor `ram4-dev`, sin bloqueos, `npm ci` en intake y app, baseline verde. CodeGraph no instalado: exploración con herramientas normales.
+- Etapa 1: research hecho (01, 02, 02a-c; 3 investigadores).
+- Etapa 2: 03 escrito, sin Design Questions abiertas (forma B: un solo `crearGestor`; ruteo por tipo; contrato + `sin_documento`).
+- Etapa 2 (specs): 04 (CA-T1…CA-T32), 05 (tabla CA → test), 06 (grupo A acoplado A1–A8, grupo B independiente B1–B2, C1 verificación). Cada CA con test y tarea.
+- Etapa 3: A1–A8 (un dueño), B1 y B2 implementadas y commiteadas. app 133/133, intake 315/315.
+- Etapa 4: review Opus: 1 bloqueante (cursor retrocede con repetidos en la misma tanda) y 7 menores (version_subida duplicado, tests débiles de demo y CA-T11/12/13/17, correos fuera de USUARIOS), arreglados con test. app 135/135.
+- Etapa 5: tester todo pasa (npm ci + typecheck + tests: intake 315, app 135; npm start 11 pedidos; probar la PR ok).
+- Re-review Opus del arreglo: 0 bloqueantes; menores (reintento con sin_documento falso, pedido del ensayo devuelto, tests CA-T17/T18, specs) arreglados con test. Re-check final sin bloqueantes. app 138/138, intake 315/315.
+- Queda afuera (en la PR): contenido sin hecho que ya fue reemplazado por otra versión queda en el historial sin hecho (D8).
+- Etapa 7: main sin cambios; PR #28 abierta, issue en agent:review. Merge lo hace el dueño.
+- Cambio pedido por el dueño después de la PR: Triage y Gestor como mocks sin estado (03 Q1, spec `08-mocks.md`).
+- 08 implementado: contrato igual a main, mocks sin estado, review Opus sin bloqueantes (3 menores arreglados). app 102/102, intake 315/315, npm start ok.
+- Merge de main (#22, #23): conflictos solo en READMEs. intake 315, app 172, api-permisos 39, npm start ok.
+- Próximo: actualizar la descripción de la PR #28.

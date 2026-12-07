@@ -24,8 +24,8 @@ Propuesta para ordenar cómo el equipo de Legales recibe y gestiona pedidos de c
 | Pieza | Qué es | Estado |
 |---|---|---|
 | Intake | Módulo de la aplicación de pedidos. Lee **solo** el buzón dedicado `legales@` y el canal de chat de Legales, normaliza, identifica el tipo, valida campos mínimos, detecta duplicados y asigna ID | Pieza elegida para construir · pendiente ([`intake/`](intake/)) |
-| Triage | Módulo. Con el pedido y su tipo decide la ruta: plantilla, redacción o revisión especializada | Pendiente |
-| Gestor de pedidos | Módulo. Estado, quién lo tomó, qué falta, una cola por ruta, link al documento vigente | Pendiente |
+| Triage | Módulo. Con el pedido y su tipo decide la ruta: plantilla, redacción o revisión especializada | Mock sin estado en [app/src/triage/](app/src/triage/) (#21) |
+| Gestor de pedidos | Módulo. Estado, quién lo tomó, qué falta, una cola por ruta, link al documento vigente | Mock sin estado en [app/src/gestor/](app/src/gestor/) (#21) |
 | API de permisos | Servicio aparte, gestionado por 021. `GET /pedidos/{id}/estado` con autorización del lado del servidor | Obligatoria · hecha: `cd api-permisos && npm start` ([`api-permisos/`](api-permisos/)) |
 | Repositorio de documentos | Sistema existente y aprobado. Una versión vigente por pedido, sin enlaces públicos | Se integra, no se construye |
 | Notificaciones, auditoría, métricas | Módulos transversales. Reciben eventos, nunca el contenido del contrato | Hecho en la app, en memoria ([`metricas/`](metricas/)) |
@@ -42,8 +42,8 @@ docs/
     construir_visor.py            arma un visor HTML editable
 app/             aplicación de pedidos: un paquete, un módulo por carpeta
   src/contrato/      tipos, reglas y datos ficticios que importan todos los módulos (#20)
-  src/triage/        (#21, pendiente)
-  src/gestor/        (#21, pendiente)
+  src/triage/        ruta de cada pedido derivado, reglas en una tabla, mock sin estado (#21)
+  src/gestor/        estado, colas, responsable, qué falta y documento vigente, mock sin estado (#21)
   src/lectura/       lector común de hechos (#23)
   src/notificaciones/   bandeja de salida ficticia (#23)
   src/auditoria/     solo agregar (#23)

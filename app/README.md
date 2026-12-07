@@ -1,6 +1,6 @@
 # app
 
-`app/` es la aplicación de pedidos de Legales. Hoy tiene el contrato (`src/contrato/`: los tipos, las reglas y los datos ficticios que importan todos los módulos), el lector común de hechos (`src/lectura/`) y los módulos transversales de #23 (`src/notificaciones/`, `src/auditoria/`, `src/metricas/`). `triage/` y `gestor/` los suma #21. Cada módulo nuevo va en su carpeta de `src/`.
+`app/` es la aplicación de pedidos de Legales. Hoy tiene el contrato (`src/contrato/`: los tipos, las reglas y los datos ficticios que importan todos los módulos), el Triage (`src/triage/`) y el Gestor de pedidos (`src/gestor/`), ambos mocks sin estado, el lector común de hechos (`src/lectura/`) y los módulos transversales de #23 (`src/notificaciones/`, `src/auditoria/`, `src/metricas/`). Cada módulo nuevo va en su carpeta de `src/`.
 
 ## Comandos
 
@@ -21,6 +21,32 @@ npm test
 - **Permisos**: `QUE_VE`, `rolSobre`, `camposVisibles` y `LecturaEstado`.
 - **Documentos**: `RepositorioDocumentos`, `VersionDocumento` y `linkInterno`.
 - **Datos ficticios**: `USUARIOS`, `usuarioPorId`, `contextoFicticio`, `FICHAS` y `HECHOS_EJEMPLO`, todos con correos `empresa.test`.
+
+## Triage (`src/triage/`)
+
+Es un mock sin estado: una consulta a una tabla a partir del input, con datos ficticios fijos.
+
+`comandosDeTriage(hecho)` traduce un hecho `derivado_a_triage` del Intake en dos comandos del Gestor: `ingresar` y `asignar_ruta`. Cualquier otro hecho da una lista vacía. Las reglas son un supuesto a validar con Legales y se cambian en `CRITERIOS_POR_TIPO`:
+
+| Tipo | Plantilla aprobada | Cambios de la contraparte | Revisión especializada | Ruta |
+|---|---|---|---|---|
+| `nda` | sí | no | no | `plantilla` |
+| `proveedor` | no | no | no | `redaccion` |
+| `revision_documento` | no | sí | sí | `revision_especializada` |
+
+## Gestor (`src/gestor/`)
+
+El Triage y el Gestor son **mocks sin estado**: responden con el input o con datos ficticios fijos, y nada se guarda entre llamadas. La lógica real (estado, validaciones, idempotencia) queda pendiente.
+
+```ts
+const g = crearGestor({ ahora: () => new Date().toISOString() });
+```
+
+- `ejecutar(comando)` siempre devuelve `aplicado`, con el pedido y el hecho armados a partir del comando.
+- `cola(ruta)` devuelve una lista fija de pedidos ficticios por ruta.
+- `ficha(id)` devuelve la ficha de `FICHAS` con ese id, o `undefined`.
+- `leerDesde(cursor)` devuelve los hechos del Gestor de `HECHOS_EJEMPLO` con `null` y una lista vacía con otro cursor.
+- `crearRepositorioMock()` (`documentos.ts`) implementa `RepositorioDocumentos` sin guardar: sube la versión 1 con el input y lee datos ficticios fijos.
 
 ## Cómo lo importa un paquete hermano
 
