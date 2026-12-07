@@ -97,3 +97,16 @@ test('CA-P3: el README raíz marca la API de permisos como hecha con su comando'
   assert.ok(f.includes('cd api-permisos && npm start'));
   assert.ok(!f.includes('pendiente'));
 });
+
+test('CA-U32: el README de api-permisos documenta las consultas internas con ejemplos, el tope, la firma v2 y el hecho listado', () => {
+  const md = leer('../README.md');
+  for (const s of [
+    '## Consultas internas de app', 'POST /interno/permisos/visibles', 'POST /interno/permisos/acceso',
+    '{"clase":"ok","visibles":[', '{"clase":"permitido"}', '{"clase":"denegado"}', '1 MiB',
+    'v2\\n<MÉTODO>\\n<ruta>\\n<t>\\n<sha256 del cuerpo>', '`listado`', 'api-permisos: consulta interna fuera de contrato',
+  ]) {
+    assert.ok(md.includes(s), `falta «${s}»`);
+  }
+  const fuera = md.split('## Fuera de la v1')[1] ?? '';
+  assert.ok(fuera.length > 0 && !fuera.includes('consultas por lote'));
+});

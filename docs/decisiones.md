@@ -6,6 +6,7 @@ Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de L
 
 - **Una aplicación de pedidos con módulos, no un servicio por pieza.** Intake, Triage, Gestor, Notificaciones, Auditoría y Métricas comparten el mismo dato (el pedido) y los mismos cambios de estado. Separarlos en servicios obliga a sincronizarlos y no aporta nada con este volumen. Corren juntos en un solo servicio, app (`app/src/servidor/`), que atiende `/api/*`.
 - **La API de permisos es un servicio aparte, gestionado por 021.** Es un límite de seguridad: la autorización se decide en el servidor, nunca en la interfaz ni en un agente. Ya no va embebida en el front: es su propio proceso y lee la ficha y el detalle de cada pedido de app por HTTP, con pedidos firmados con un secreto entre servicios. app lee de ella los hechos de acceso para la auditoría y las métricas.
+- **La API de permisos decide qué ve cada uno de cada pedido.** app elige los candidatos, compone las pantallas y controla el acceso a pantallas por rol (`esDeLegales`, `esAdmin`). Para saber qué ve cada usuario le manda a la API las fichas en la pregunta: una **consulta por lote** (`POST /interno/permisos/visibles`, una por carga de pantalla) o una puntual (`POST /interno/permisos/acceso`, para adjuntos y entrega). La API responde solo decisiones, nunca datos del pedido. app manda las fichas (**B3**) porque con **B2** la API igual tenía que confiar en los datos de app y costaba una ida y vuelta, un endpoint de lista y el riesgo de bloqueo mutuo entre los dos servicios; **A** dejaba la decisión en app y **B1** eran N llamadas por pantalla. Si la API no responde o responde fuera de contrato, app niega.
 - **El front es solo interfaz y proxy.** Sirve la interfaz y, en el mismo origen y sin CORS, reenvía `/api/*` a app y `/pedidos/*` a la API de permisos. No tiene estado, reglas ni el secreto entre servicios, y no importa nada de app ni de la API de permisos. `cd front && npm start` levanta los tres procesos, que escuchan solo en `127.0.0.1`.
 - **Un solo escritor por base del Intake.** El Intake de app vive en memoria y nadie más puede abrirlo; `recibir` de Gmail corre aparte con su propia base. Cuando app tenga base persistente, `recibir` corre dentro de app, no al lado, porque no hay lock entre procesos.
 - **El repositorio de documentos es un sistema existente y aprobado.** Se integra; no se construye. Una sola versión vigente por pedido y sin enlaces públicos.
@@ -28,7 +29,7 @@ Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de L
 
 ## Entrega
 
-Cuando Legales completa un pedido, la versión vigente del documento viaja como adjunto de la respuesta al hilo del solicitante: el mismo chat o correo por el que pidió o respondió por última vez. El solicitante no entra a la aplicación para buscarlo. Por eso «Listo» exige haber subido una versión (`sin_version`): no se puede entregar un pedido sin documento. Antes de completarse, el solicitante no recibe borradores. La tabla de arriba no cambia: la entrega no es leer el pedido por la API de permisos, sino la versión final que le llega al solicitante en su hilo, y nadie más la recibe.
+Cuando Legales completa un pedido, la versión vigente del documento viaja como adjunto de la respuesta al hilo del solicitante: el mismo chat o correo por el que pidió o respondió por última vez. El solicitante no entra a la aplicación para buscarlo. Por eso «Listo» exige haber subido una versión (`sin_version`): no se puede entregar un pedido sin documento. Antes de completarse, el solicitante no recibe borradores. La tabla de arriba no cambia: la entrega no es leer el pedido por la API de permisos, sino la versión final que le llega al solicitante en su hilo, y nadie más la recibe. La regla vive en `puedeAcceder` de `app/src/contrato/permisos.ts` y la aplica la API de permisos.
 
 ## Buzón simulado del solicitante
 
@@ -72,9 +73,9 @@ El solicitante no usa la plataforma: le responden al correo o al chat. El simula
 
 | Control | Estado |
 |---|---|
-| Autorización por pedido en la API | A construir |
-| 404 indistinguible para no autorizados | A construir |
-| Ver estado ≠ ver contenido | A construir |
+| Autorización por pedido en la API | Hecho en la API de permisos |
+| 404 indistinguible para no autorizados | Hecho en la API de permisos y en app |
+| Ver estado ≠ ver contenido | Hecho en la API de permisos |
 | Auditoría de solo agregar | Hecho en la app (en memoria) |
 | Cifrado en el repositorio | Pendiente (lo da el sistema existente) |
 | Links internos que piden sesión | Pendiente |
