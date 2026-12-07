@@ -23,7 +23,7 @@ function crudas(raw: readonly string[], pasa: (nombre: string) => boolean): stri
 }
 
 // Reenvía método, req.url crudo, cada copia de X-User, content-type, content-length y el cuerpo; devuelve status, cabeceras y cuerpo tal cual.
-// Sin conexión o sin cabeceras a tiempo: 502 fijo y una línea fija. Cortado a mitad del cuerpo: se corta la respuesta.
+// Sin conexión o sin cabeceras a tiempo: 502 fijo y una línea fija. Cortado a mitad del cuerpo: se corta la respuesta. Si corta el cliente: nada.
 export function reenviar(req: IncomingMessage, res: ServerResponse, d: Destino, avisar: (linea: string) => void, tiempoMs: number = TIEMPO_PROXY_MS): void {
   const u = new URL(d.origen);
   const pedir = u.protocol === 'https:' ? requestHttps : requestHttp;
@@ -52,6 +52,12 @@ export function reenviar(req: IncomingMessage, res: ServerResponse, d: Destino, 
   });
   const reloj = setTimeout(fallar, tiempoMs);
   salida.on('error', fallar);
-  res.on('close', () => { if (!res.writableFinished) salida.destroy(); });
+  // Si cerró el cliente, el servicio no falló: se corta la salida sin línea ni 502.
+  res.on('close', () => {
+    if (res.writableFinished) return;
+    resuelto = true;
+    clearTimeout(reloj);
+    salida.destroy();
+  });
   req.pipe(salida);
 }

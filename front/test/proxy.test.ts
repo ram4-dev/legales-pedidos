@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { request } from 'node:http';
+import { connect } from 'node:net';
 import type { ServerResponse } from 'node:http';
 import { levantar, pedir, puertoLibre, servicioFalso } from './ayudas.ts';
 import type { Falso, Recibido } from './ayudas.ts';
@@ -128,4 +129,21 @@ test('#33: si el servicio no manda cabeceras a tiempo, el mismo 502; si corta a 
     assert.deepEqual(s.avisos, ['front: app no responde']);
     await assert.rejects(pedir(s.puerto, { ruta: '/api/cortado', xUser: 'laura' }));
   } finally { await s.cerrar(); await colgado.cerrar(); }
+});
+
+test('#33: si el cliente corta a mitad del cuerpo, el front no escribe ninguna línea ni culpa al servicio', async () => {
+  const llego = Promise.withResolvers<void>();
+  const app = await servicioFalso((_r, res) => { res.end('{}'); });
+  const s = await levantar(app.url, app.url, 200);
+  try {
+    const sock = connect(s.puerto, '127.0.0.1');
+    sock.on('error', () => {});
+    sock.write('POST /api/simulador/mensajes HTTP/1.1\r\nhost: x\r\ncontent-type: application/json\r\ncontent-length: 100\r\n\r\nabc', () => { llego.resolve(); });
+    await llego.promise;
+    await new Promise((r) => setTimeout(r, 50));
+    sock.destroy();
+    await new Promise((r) => setTimeout(r, 400));   // más que el tiempo del proxy
+    assert.deepEqual(s.avisos, []);
+    assert.equal((await pedir(s.puerto, { ruta: '/api/x', xUser: 'laura' })).status, 200, 'el front sigue atendiendo');
+  } finally { await s.cerrar(); await app.cerrar(); }
 });
