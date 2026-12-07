@@ -24,6 +24,8 @@ export type ResultadoEnvio =
   | { readonly clase: 'procesado'; readonly pedidoId: string; readonly mensaje: string }
   | { readonly clase: 'no_encontrado' }
   | { readonly clase: 'error'; readonly error: 'cuerpo_vacio' };
+// `respondido` solo en faltan_datos: el solicitante ya contestó o el pedido ya no espera datos.
+export type AvisoConTexto = Notificacion & MensajeAviso & { readonly respondido?: boolean };
 export interface Enviado { readonly mensaje: string; readonly canal: CanalSimulado; readonly pedidoId: string; readonly en: string }
 
 export interface ArchivoDemo { readonly archivo: string; readonly canal: CanalSimulado }
@@ -57,7 +59,7 @@ export interface Circuito {
   accion(por: Usuario, p: PedidoAccion): Promise<ResultadoAccion>;
   subirVersion(por: Usuario, p: PedidoVersion): Promise<ResultadoAccion>;
   tablero(u: Usuario): Promise<Tablero | undefined>;
-  notificaciones(u: Usuario): Promise<readonly (Notificacion & MensajeAviso)[]>;
+  notificaciones(u: Usuario): Promise<readonly AvisoConTexto[]>;
   auditoria(u: Usuario, pedidoId?: string): Promise<readonly EntradaAuditoria[] | undefined>;
   metricas(u: Usuario): Promise<Indicadores | undefined>;
 }
@@ -194,8 +196,18 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
       sincronizado(await avisosDeLegales.sincronizar());
       const email = u.email.toLowerCase();
       const propias = esAdmin(u) ? avisosDeLegales.bandeja() : avisosDeLegales.bandeja().filter((n) => n.para === email);
+      // Un pedido de datos queda respondido si después hubo otro para el mismo pedido y destinatario, o si ya no falta nada.
+      const faltanAhora = new Map<string, boolean>();
+      for (const n of propias) {
+        if (n.motivo !== 'faltan_datos' || faltanAhora.has(n.pedidoId)) continue;
+        faltanAhora.set(n.pedidoId, ((await fichaPorId(n.pedidoId))?.falta.length ?? 0) > 0);
+      }
+      const ultimo = new Map<string, number>();
+      propias.forEach((n, i) => { if (n.motivo === 'faltan_datos') ultimo.set(`${n.pedidoId}>${n.para}`, i); });
       // Con el texto que recibe el solicitante: un correo o chat, nunca un formulario.
-      return propias.map((n) => ({ ...n, ...redactarAviso(n) }));
+      return propias.map((n, i): AvisoConTexto => (n.motivo === 'faltan_datos'
+        ? { ...n, ...redactarAviso(n), respondido: ultimo.get(`${n.pedidoId}>${n.para}`) !== i || faltanAhora.get(n.pedidoId) !== true }
+        : { ...n, ...redactarAviso(n) }));
     }),
     auditoria: (u, pedidoId) => enSerie(async () => {
       if (!esAdmin(u)) return undefined;

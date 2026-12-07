@@ -27,13 +27,15 @@ test('CA-F26: Laura tiene faltan_datos, tomado y completado de su pedido y nada 
     assert.equal(r.status, 200);
     assert.deepEqual(r.cuerpo.map((n) => n['motivo']), ['faltan_datos', 'tomado', 'completado']);
     const claves = r.cuerpo.map((n) => Object.keys(n).sort());
-    assert.deepEqual(claves[0], ['en', 'estado', 'faltan', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
+    assert.deepEqual(claves[0], ['en', 'estado', 'faltan', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'respondido', 'titulo']);
     assert.deepEqual(claves[1], ['en', 'estado', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
     assert.deepEqual(claves[2], ['en', 'estado', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
     // El aviso de datos faltantes es un mensaje que pide cada dato y se responde en el mismo hilo.
     assert.equal(r.cuerpo[0]?.['titulo'], `${id}: Legales necesita más datos`);
     assert.match(String(r.cuerpo[0]?.['mensaje']), /- Contraparte: la empresa o persona con quien se firma\.\n- Propósito: para qué se necesita\./);
     assert.match(String(r.cuerpo[0]?.['mensaje']), /Respondé este mensaje/);
+    // Laura ya respondió en el hilo: el pedido de datos queda respondido.
+    assert.equal(r.cuerpo[0]?.['respondido'], true);
     for (const n of r.cuerpo) {
       assert.equal(n['pedidoId'], id);
       assert.equal(n['para'], 'laura.gomez@empresa.test');
@@ -158,5 +160,22 @@ test('CA-F28: otro método en auditoría, métricas y avisos da el 404 único', 
       assert.equal(r.status, 404, ruta);
       assert.equal(r.texto, NO_ENCONTRADO);
     }
+  } finally { await s.cerrar(); }
+});
+
+test('CA-F26: un pedido de datos sigue pendiente hasta que el solicitante responde lo que falta', async () => {
+  const s = await levantar();
+  try {
+    const r1 = await pedir(s.puerto, { metodo: 'POST', ruta: '/api/simulador/mensajes', xUser: 'sofia', cuerpo: { canal: 'chat', cuerpo: 'Hola, necesito ayuda con un contrato' } });
+    const { pedidoId, mensaje } = JSON.parse(r1.texto) as { pedidoId: string; mensaje: string };
+    const antes = await leer(s.puerto, 'sofia', '/api/notificaciones');
+    assert.deepEqual(antes.cuerpo.map((n) => [n['pedidoId'], n['faltan'], n['respondido']]), [[pedidoId, ['tipo'], false]]);
+    // Responde solo el tipo: el primer pedido queda respondido y llega otro con lo que falta del NDA.
+    await pedir(s.puerto, { metodo: 'POST', ruta: '/api/simulador/mensajes', xUser: 'sofia', cuerpo: { canal: 'chat', cuerpo: 'Es un NDA', respondeA: mensaje } });
+    const medio = await leer(s.puerto, 'sofia', '/api/notificaciones');
+    assert.deepEqual(medio.cuerpo.map((n) => [n['faltan'], n['respondido']]), [[['tipo'], true], [['contraparte', 'proposito'], false]]);
+    await pedir(s.puerto, { metodo: 'POST', ruta: '/api/simulador/mensajes', xUser: 'sofia', cuerpo: { canal: 'chat', cuerpo: 'Contraparte: Beta SRL\nPropósito: evaluar una alianza', respondeA: mensaje } });
+    const fin = await leer(s.puerto, 'sofia', '/api/notificaciones');
+    assert.ok(fin.cuerpo.filter((n) => n['motivo'] === 'faltan_datos').every((n) => n['respondido'] === true));
   } finally { await s.cerrar(); }
 });

@@ -43,7 +43,7 @@ Es simulada: el selector de arriba elige uno de los 11 usuarios ficticios y el n
 | `GET /api/legales/tablero` | Incompletos, colas por ruta y «Tomados por mí» (solo Legales) |
 | `POST /api/legales/acciones` | `tomar`, `escalar`, `marcar_listo` y `completar`, con `requestId` (solo Legales) |
 | `POST /api/legales/versiones` | Sube una versión del documento, hasta 1 MB (solo Legales) |
-| `GET /api/notificaciones` | Avisos, sin contenido del pedido, cada uno con el texto que recibe el solicitante (`titulo` y `mensaje`) |
+| `GET /api/notificaciones` | Avisos, sin contenido del pedido, cada uno con el texto que recibe el solicitante (`titulo` y `mensaje`). Los de `faltan_datos` traen `respondido`: `true` si después llegó otro pedido de datos para el mismo pedido o si ya no falta nada |
 | `GET /api/auditoria` | Auditoría, con `?pedidoId=` opcional (solo admin) |
 | `GET /api/metricas` | Indicadores (solo admin) |
 
@@ -51,7 +51,7 @@ Cuerpos JSON de hasta 16 KiB (1,5 MiB en versiones). Cualquier otra ruta o méto
 
 ## Qué ve cada rol
 
-- **Solicitante** (`laura`, `ana`, `sofia`, `martin`, `diego`): Simulador, Mis pedidos (con «Buscar por ID») y Avisos propios. Ve estado, responsable y qué falta, nunca contenido. Si a un pedido le faltan datos, el aviso es un mensaje (`titulo` y `mensaje`, redactados por `redactarAviso` de Notificaciones) que pide cada dato y se responde en el mismo hilo; en la demo, con «Responder a» del simulador. No hay formulario: el solicitante no usa la aplicación.
+- **Solicitante** (`laura`, `ana`, `sofia`, `martin`, `diego`): Simulador, Mis pedidos (con «Buscar por ID») y Avisos propios. Ve estado, responsable y qué falta, nunca contenido. Si a un pedido le faltan datos, el aviso es un mensaje (`titulo` y `mensaje`, redactados por `redactarAviso` de Notificaciones) que pide cada dato y se responde en el mismo hilo. En «Mis pedidos», «Responder el mensaje» muestra ese mensaje y abre una respuesta libre, con una línea «Etiqueta: » por dato que falta, que se manda en el mismo hilo (`POST /api/simulador/mensajes` con `respondeA`). No es un formulario: es contestar el correo o el chat. En «Avisos», los más nuevos van primero y los pedidos de datos ya respondidos dicen «Respondido».
 - **Legales** (`carla`, `pablo`, `julia`, `tomas`): además, el tablero: resumen, «Tomados por mí», una columna por cola con «Tomar» solo en la de su tarea, e incompletos con lo que les falta. «Ver» abre el detalle en un diálogo encima de todo, que se cierra con Escape o con la cruz. Solo quien tomó un pedido ve su contenido y adjuntos.
 - **Empleado** (`beto`): ve lo propio; el pedido de otro da «No encontrado».
 - **Admin** (`irene`): Auditoría, Métricas y todos los avisos. Sobre un pedido es otro empleado: 404 y nunca contenido. No manda mensajes, pero puede cargar la bandeja de demo.

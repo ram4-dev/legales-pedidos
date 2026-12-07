@@ -20,7 +20,7 @@ export function VistaAvisos(): React.ReactElement {
     void (async () => {
       const r = await pedir('GET', '/api/notificaciones');
       if (r.status !== 200 || !Array.isArray(r.cuerpo)) { mostrarMensaje(textoStatus(r.status), true); return; }
-      setAvisos((r.cuerpo as unknown[]).filter(esObjeto));
+      setAvisos((r.cuerpo as unknown[]).filter(esObjeto).reverse());   // el más nuevo primero
     })();
   }, []);
 
@@ -40,19 +40,22 @@ export function VistaAvisos(): React.ReactElement {
             {avisos.map((n, i) => {
               const motivo = texto(n['motivo']);
               const Icono = ICONO_MOTIVO[motivo] ?? Bell;
+              const respondido = n['respondido'] === true;
               const faltan = Array.isArray(n['faltan']) ? (n['faltan'] as string[]).map((f) => FALTANTES[f] ?? f).join(', ') : '';
               return (
-                <li key={i} data-testid="aviso" className="bg-card border-border/70 flex gap-3 rounded-2xl border p-4 shadow-[0_1px_2px_0_oklch(0.2_0.02_262/0.05)]">
-                  <span className={motivo === 'faltan_datos' ? 'bg-amber-soft text-amber grid size-10 shrink-0 place-items-center rounded-xl' : 'bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl'}>
+                <li key={i} data-testid="aviso" data-respondido={respondido ? '' : undefined} className="bg-card border-border/70 flex gap-3 rounded-2xl border p-4 shadow-[0_1px_2px_0_oklch(0.2_0.02_262/0.05)]">
+                  <span className={motivo === 'faltan_datos' && !respondido ? 'bg-amber-soft text-amber grid size-10 shrink-0 place-items-center rounded-xl' : 'bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl'}>
                     <Icono className="size-5" />
                   </span>
                   <div className="grid min-w-0 flex-1 gap-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <strong data-campo="motivo" className="text-sm">{MOTIVOS[motivo] ?? motivo}</strong>
                       <span className="text-muted-foreground font-mono text-xs" data-campo="pedido">{texto(n['pedidoId'])}</span>
-                      <EstadoBadge estado={texto(n['estado'])} className="ml-auto" />
+                      {respondido
+                        ? <span data-campo="respondido" className="bg-muted text-muted-foreground ml-auto inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-medium"><CheckCircle2 className="size-3.5" aria-hidden="true" />Respondido</span>
+                        : <EstadoBadge estado={texto(n['estado'])} className="ml-auto" />}
                     </div>
-                    {faltan === '' ? null : <p className="text-sm">Falta: <span data-campo="faltan" className="font-medium">{faltan}</span></p>}
+                    {faltan === '' ? null : <p className={respondido ? 'text-muted-foreground text-sm' : 'text-sm'}>{respondido ? 'Pedía: ' : 'Falta: '}<span data-campo="faltan" className="font-medium">{faltan}</span></p>}
                     {typeof n['para'] === 'string' ? <p className="text-muted-foreground truncate text-xs">Para: <span data-campo="para">{n['para']}</span></p> : null}
                     {typeof n['mensaje'] === 'string' ? (
                       <details className="group mt-1">
