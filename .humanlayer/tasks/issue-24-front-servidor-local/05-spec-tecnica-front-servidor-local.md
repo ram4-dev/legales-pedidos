@@ -85,7 +85,7 @@ Gestor:
 - Los mocks de `gestor.ts` y `documentos.ts` no cambian.
 
 Repositorio:
-- `subirVersion({requestId, pedidoId, por, contenido})`: vacío → `{clase:'error', error:'contenido_vacio'}`. Si `requestId` ya se usó (en cualquier pedido): mismo pedido y mismo sha256 → `{clase:'sin_cambio', motivo:'repetido', version}` con la versión de entonces; si no → `request_id_reusado`. Si no: versión `n+1` del pedido con `sha256` (hex de `node:crypto`), `bytes = contenido.length`, `subidoPor = por`, `en = ahora()`, `link = linkInterno(pedidoId, n+1)`; guarda una copia de los bytes.
+- `subirVersion({requestId, pedidoId, por, contenido})`: vacío → `{clase:'error', error:'contenido_vacio'}`. Si `requestId` ya se usó **en ese pedido** (clave `pedidoId` + `requestId`, igual que `decidir`; corregido tras el review): mismo sha256 → `{clase:'sin_cambio', motivo:'repetido', version}` con la versión de entonces; si no → `request_id_reusado`. El mismo `requestId` en otro pedido es una subida nueva. Si no: versión `n+1` del pedido con `sha256` (hex de `node:crypto`), `bytes = contenido.length`, `subidoPor = por`, `en = ahora()`, `link = linkInterno(pedidoId, n+1)`; guarda una copia de los bytes.
 - `vigente` = última versión o `undefined`; `historial` = copia del array en orden; `contenido(id, v)` = copia de los bytes o `undefined`.
 - No autoriza: autoriza quien llama (el `Circuito` después de `decidir`).
 

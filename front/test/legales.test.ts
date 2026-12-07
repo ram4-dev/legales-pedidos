@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import { T_INC, T_RESP, accion, flujoBasico, json, levantar, mandar, pedir, subir, tablero } from './ayudas.ts';
 
 const NO_ENCONTRADO = '{"error":"no encontrado"}';
+// Entradas de auditoría del Gestor sobre un pedido, vistas como Irene.
+async function delGestor(puerto: number, pedidoId: string): Promise<{ accion: string; quien: { id?: string } }[]> {
+  const r = await pedir(puerto, { ruta: `/api/auditoria?pedidoId=${pedidoId}`, xUser: 'irene' });
+  return (JSON.parse(r.texto) as { origen: string; accion: string; quien: { id?: string } }[]).filter((e) => e.origen === 'gestor');
+}
+
 const COMPLETO = 'Necesito un NDA con Zeta SA para evaluar compras';
 
 async function pedidoEnPlantilla(puerto: number): Promise<string> {
@@ -62,6 +68,10 @@ test('CA-F14: Julia da otra_tarea, Carla toma, Pablo da ya_tomado y el mismo req
     const otro = await accion(s.puerto, 'carla', 'r-2', 'escalar', id);
     assert.equal(otro.status, 409);
     assert.equal(json(otro)['error'], 'request_id_reusado');
+    // Un solo «tomado» en la auditoría: el reintento no sumó nada.
+    const tomados = (await delGestor(s.puerto, id)).filter((e) => e.accion === 'tomado');
+    assert.equal(tomados.length, 1);
+    assert.equal(tomados[0]?.quien.id, 'carla');
   } finally { await s.cerrar(); }
 });
 
@@ -158,6 +168,7 @@ test('CA-F18: Laura, Beto e Irene reciben el 404 único en las tres rutas, con I
   const s = await levantar();
   try {
     const id = await pedidoEnPlantilla(s.puerto);
+    const antesDelGestor = (await delGestor(s.puerto, id)).map((e) => e.accion);
     for (const u of ['laura', 'beto', 'irene']) {
       for (const pid of [id, 'P-9999']) {
         const rs = [
@@ -175,6 +186,9 @@ test('CA-F18: Laura, Beto e Irene reciben el 404 único en las tres rutas, con I
     const t = await tablero(s.puerto, 'carla');
     assert.equal(t.colas['plantilla']?.length, 1);
     assert.deepEqual(t.mios, []);
+    // Los 404 no sumaron entradas del Gestor: solo el ingreso y la ruta.
+    assert.deepEqual((await delGestor(s.puerto, id)).map((e) => e.accion), antesDelGestor);
+    assert.deepEqual(antesDelGestor, ['ingresado', 'ruta_asignada']);
     assert.equal(json(await pedir(s.puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' }))['responsable'], null);
   } finally { await s.cerrar(); }
 });
@@ -222,5 +236,43 @@ test('CA-F13: otro método en las rutas de Legales da el 404 único', async () =
       assert.equal(r.status, 404, `${metodo} ${ruta}`);
       assert.equal(r.texto, NO_ENCONTRADO);
     }
+  } finally { await s.cerrar(); }
+});
+
+test('CA-F16: tras cualquier respuesta, cada version_subida de la auditoría tiene su versión en el repositorio y viceversa', async () => {
+  const s = await levantar();
+  try {
+    const a = await pedidoEnPlantilla(s.puerto);
+    const b = (await mandar(s.puerto, 'ana', { canal: 'chat', cuerpo: COMPLETO })).json['pedidoId'] ?? '';
+    for (const p of [a, b]) assert.equal((await accion(s.puerto, 'carla', `t-${p}`, 'tomar', p)).status, 200);
+
+    const versiones = async (p: string): Promise<number> =>
+      ((json(await pedir(s.puerto, { ruta: `/pedidos/${p}`, xUser: 'carla' }))['contenido'] as { versiones: unknown[] }).versiones).length;
+    const coherente = async (paso: string): Promise<void> => {
+      for (const p of [a, b]) {
+        const subidas = (await delGestor(s.puerto, p)).filter((e) => e.accion === 'version_subida').length;
+        assert.equal(await versiones(p), subidas, `${paso}: ${p}`);
+      }
+    };
+    const pasos: [string, string, string, string, number][] = [
+      // [descripción, usuario, requestId, pedido, status esperado]
+      ['R en el primero', 'carla', 'R', a, 200],
+      ['el mismo R en el segundo con otro contenido', 'carla', 'R', b, 200],
+      ['R repetido en el segundo con otro contenido', 'carla', 'R', b, 409],
+      ['un no responsable', 'pablo', 'R2', a, 409],
+      ['R repetido en el primero', 'carla', 'R', a, 200],
+    ];
+    const contenidos: Record<string, string> = { [a]: 'uno', [b]: 'dos' };
+    for (const [paso, usuario, requestId, p, status] of pasos) {
+      const cuerpo = paso.includes('otro contenido') && status === 409 ? 'distinto' : (contenidos[p] ?? '');
+      const r = await subir(s.puerto, usuario, requestId, p, cuerpo);
+      assert.equal(r.status, status, `${paso}: ${r.texto}`);
+      await coherente(paso);
+    }
+    const vacio = await subir(s.puerto, 'carla', 'R3', a, '');
+    assert.equal(vacio.status, 400);
+    await coherente('vacío');
+    assert.equal(await versiones(a), 1);
+    assert.equal(await versiones(b), 1);
   } finally { await s.cerrar(); }
 });

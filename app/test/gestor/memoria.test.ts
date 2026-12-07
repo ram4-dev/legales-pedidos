@@ -148,6 +148,20 @@ test('repositorio: mismo requestId y contenido es sin_cambio; con otro contenido
   assert.ok(s.clase === 'subida');
   if (s.clase === 'subida') assert.deepEqual(dup, { clase: 'sin_cambio', motivo: 'repetido', version: s.version });
   assert.deepEqual(await r.subirVersion({ requestId: 'v1', pedidoId: ID, por: 'carla', contenido: new Uint8Array([2]) }), { clase: 'error', error: 'request_id_reusado' });
-  assert.deepEqual(await r.subirVersion({ requestId: 'v1', pedidoId: 'P-0043', por: 'carla', contenido: new Uint8Array([1]) }), { clase: 'error', error: 'request_id_reusado' });
   assert.equal((await r.historial(ID)).length, 1);
+});
+
+test('repositorio: el requestId se revisa por pedido, igual que en el Gestor: el mismo en dos pedidos da dos versiones subida', async () => {
+  const r = crearRepositorioEnMemoria();
+  const a = await r.subirVersion({ requestId: 'R', pedidoId: ID, por: 'carla', contenido: new Uint8Array([1]) });
+  const b = await r.subirVersion({ requestId: 'R', pedidoId: 'P-0043', por: 'carla', contenido: new Uint8Array([2]) });
+  assert.ok(a.clase === 'subida' && b.clase === 'subida', JSON.stringify([a, b]));
+  assert.equal((await r.historial(ID)).length, 1);
+  assert.equal((await r.historial('P-0043')).length, 1);
+  assert.deepEqual([...((await r.contenido('P-0043', 1)) ?? [])], [2]);
+  // En cada pedido sigue valiendo: mismo contenido es sin_cambio y otro contenido es request_id_reusado.
+  assert.equal((await r.subirVersion({ requestId: 'R', pedidoId: 'P-0043', por: 'carla', contenido: new Uint8Array([2]) })).clase, 'sin_cambio');
+  assert.deepEqual(await r.subirVersion({ requestId: 'R', pedidoId: 'P-0043', por: 'carla', contenido: new Uint8Array([3]) }), { clase: 'error', error: 'request_id_reusado' });
+  assert.deepEqual(await r.subirVersion({ requestId: 'R', pedidoId: ID, por: 'carla', contenido: new Uint8Array([9]) }), { clase: 'error', error: 'request_id_reusado' });
+  assert.equal((await r.historial('P-0043')).length, 1);
 });

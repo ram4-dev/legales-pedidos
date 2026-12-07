@@ -45,14 +45,16 @@ export function crearRepositorioEnMemoria(o: { readonly ahora?: () => string } =
   const ahora = o.ahora ?? ahoraReal;
   const versiones = new Map<string, VersionDocumento[]>();
   const bytes = new Map<string, Uint8Array>();
-  const usados = new Map<string, { readonly pedidoId: string; readonly sha256: string; readonly version: VersionDocumento }>();
+  // Clave pedidoId + requestId: el requestId se revisa por pedido, igual que en el Gestor.
+  const usados = new Map<string, { readonly sha256: string; readonly version: VersionDocumento }>();
+  const claveDe = (pedidoId: string, requestId: string): string => JSON.stringify([pedidoId, requestId]);
   return {
     async subirVersion({ requestId, pedidoId, por, contenido }): Promise<ResultadoSubida> {
       if (contenido.length === 0) return { clase: 'error', error: 'contenido_vacio' };
       const sha256 = createHash('sha256').update(contenido).digest('hex');
-      const previo = usados.get(requestId);
+      const previo = usados.get(claveDe(pedidoId, requestId));
       if (previo !== undefined) {
-        return previo.pedidoId === pedidoId && previo.sha256 === sha256
+        return previo.sha256 === sha256
           ? { clase: 'sin_cambio', motivo: 'repetido', version: previo.version }
           : { clase: 'error', error: 'request_id_reusado' };
       }
@@ -63,7 +65,7 @@ export function crearRepositorioEnMemoria(o: { readonly ahora?: () => string } =
       };
       versiones.set(pedidoId, [...lista, version]);
       bytes.set(`${pedidoId}/${n}`, Uint8Array.from(contenido));
-      usados.set(requestId, { pedidoId, sha256, version });
+      usados.set(claveDe(pedidoId, requestId), { sha256, version });
       return { clase: 'subida', version };
     },
     async vigente(pedidoId) { return versiones.get(pedidoId)?.at(-1); },

@@ -21,7 +21,7 @@ export function vistaAvisos(): HTMLElement {
         return el('article', { class: 'tarjeta', 'data-testid': 'aviso' },
           el('strong', { 'data-campo': 'motivo' }, MOTIVOS[texto(n['motivo'])] ?? texto(n['motivo'])),
           ' · ', el('span', { 'data-campo': 'pedido' }, texto(n['pedidoId'])),
-          ' · ', el('span', { 'data-campo': 'estado' }, ESTADOS[texto(n['estado'])] ?? texto(n['estado'])),
+          ' · ', el('span', { class: `estado estado-${texto(n['estado'])}`, 'data-campo': 'estado' }, ESTADOS[texto(n['estado'])] ?? texto(n['estado'])),
           faltan === '' ? null : el('span', {}, ' · Falta: ', el('span', { 'data-campo': 'faltan' }, faltan)),
           typeof n['para'] === 'string' ? el('span', {}, ' · Para: ', el('span', { 'data-campo': 'para' }, n['para'])) : null);
       })));

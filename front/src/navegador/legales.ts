@@ -69,14 +69,14 @@ export function vistaLegales(usuarios: readonly UsuarioPublico[], yo: UsuarioPub
     const falta = f.falta === undefined || f.falta.length === 0 ? '' : `Falta: ${f.falta.map((x) => FALTANTES[x] ?? x).join(', ')}`;
     return el('li', { class: 'tarjeta', 'data-testid': `fila-${f.id}` },
       el('strong', {}, f.id), ` · ${f.tipo} · `,
-      el('span', { class: 'estado', 'data-campo': 'estado' }, f.estado === undefined ? '' : (ESTADOS[f.estado] ?? f.estado)),
+      el('span', { class: `estado estado-${f.estado ?? ''}`, 'data-campo': 'estado' }, f.estado === undefined ? '' : (ESTADOS[f.estado] ?? f.estado)),
       f.responsable === undefined ? null : el('span', { 'data-campo': 'responsable' }, ` · ${nombreDe(f.responsable)}`),
       falta === '' ? null : el('span', { 'data-campo': 'falta' }, ` · ${falta}`),
       el('div', { class: 'acciones' }, boton('Ver', 'ver', () => abrirDetalle(f.id)), ...acciones));
   }
 
   function seccion(titulo: string, testid: string, vacio: string, filas: readonly HTMLElement[]): HTMLElement {
-    return el('section', { 'data-testid': testid },
+    return el('section', { class: 'seccion', 'data-testid': testid },
       el('h3', {}, titulo),
       filas.length === 0 ? el('p', { class: 'secundario', 'data-testid': `vacio-${vacio}` }, 'No hay pedidos') : el('ul', { class: 'lista-filas' }, ...filas));
   }
@@ -116,7 +116,7 @@ export function vistaLegales(usuarios: readonly UsuarioPublico[], yo: UsuarioPub
     const d = r.cuerpo as unknown as Detalle;
     const partes: HTMLElement[] = [
       el('h3', {}, d.id),
-      el('p', {}, 'Estado: ', el('span', { 'data-campo': 'estado' }, d.estado === undefined ? '' : (ESTADOS[d.estado] ?? d.estado))),
+      el('p', {}, 'Estado: ', el('span', { class: `estado estado-${d.estado ?? ''}`, 'data-campo': 'estado' }, d.estado === undefined ? '' : (ESTADOS[d.estado] ?? d.estado))),
       el('p', {}, 'Responsable: ', el('span', { 'data-campo': 'responsable' }, nombreDe(d.responsable))),
       el('p', {}, 'Falta: ', el('span', { 'data-campo': 'falta' }, d.falta === undefined || d.falta.length === 0 ? 'Nada' : d.falta.map((x) => FALTANTES[x] ?? x).join(', '))),
     ];

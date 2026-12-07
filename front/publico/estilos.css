@@ -25,7 +25,7 @@ html { font-size: 16px; }
 body { margin: 0; padding: var(--e4); background: var(--fondo); color: var(--texto); font-family: var(--fuente); line-height: 1.4; }
 h1 { margin: 0; font-size: 20px; }
 h2 { margin: 0 0 var(--e3); font-size: 20px; }
-h3 { margin: 0 0 var(--e2); font-size: 16px; }
+h3 { margin: var(--e4) 0 var(--e2); font-size: 16px; }
 .secundario { margin: var(--e1) 0 0; color: var(--secundario); font-size: 14px; }
 .barra { margin-bottom: var(--e4); }
 
@@ -51,10 +51,10 @@ button.secundario { background: var(--superficie); color: var(--accion); }
 .mensaje:not(:empty) { padding: var(--e3); border: 1px solid var(--borde); border-radius: var(--radio); background: var(--aviso); }
 .mensaje.error { border-color: var(--error); color: var(--error); }
 
-.estado { display: inline-block; padding: var(--e1) var(--e2); border-radius: var(--radio); background: var(--estado-triage); font-size: 14px; }
+.estado { display: inline-block; padding: var(--e1) var(--e2); border-radius: var(--radio); background: var(--estado-triage); color: var(--texto); font-size: 14px; }
 .estado-incompleto { background: var(--estado-incompleto); }
-.estado-ruta { background: var(--estado-ruta); }
-.estado-listo { background: var(--estado-listo); }
+.estado-en_plantilla, .estado-en_redaccion, .estado-en_revision_especializada { background: var(--estado-ruta); }
+.estado-listo_para_entrega { background: var(--estado-listo); }
 .estado-completado { background: var(--estado-completado); }
 
 /* Tablas: en teléfono cada fila es una tarjeta. */
@@ -78,3 +78,9 @@ td { display: block; padding: var(--e1) 0; }
 .tarjeta { margin-bottom: var(--e3); padding: var(--e3); border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
 .tarjeta p { margin: var(--e1) 0; }
 th[scope="row"] { text-align: left; }
+
+/* Legales: filas con aire, sin viñetas y con los botones separados */
+.lista-filas { margin: 0; padding: 0; list-style: none; }
+.seccion { margin-bottom: var(--e5); }
+.seccion h3 { margin-top: 0; }
+.acciones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); margin-top: var(--e2); }

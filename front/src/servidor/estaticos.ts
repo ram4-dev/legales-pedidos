@@ -7,7 +7,6 @@ const NAVEGADOR = new URL('../navegador/', import.meta.url);
 const NOMBRE_NAVEGADOR = /^\/navegador\/([a-z]+\.ts)$/;
 
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
-const CUERPO_404 = Buffer.from(JSON.stringify({ error: 'no encontrado' }));
 
 function enviar(res: ServerResponse, status: number, tipo: string, cuerpo: Buffer): void {
   res.writeHead(status, {
