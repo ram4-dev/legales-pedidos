@@ -1,9 +1,10 @@
 import { crearGestorEnMemoria, crearRepositorioEnMemoria } from '../../../app/src/gestor/memoria.ts';
 import { comandosDeTriage } from '../../../app/src/triage/triage.ts';
-import { rolSobre } from '../../../app/src/contrato/index.ts';
-import type { Cursor, Usuario } from '../../../app/src/contrato/index.ts';
+import { RUTAS, camposVisibles, esDeLegales, rolSobre } from '../../../app/src/contrato/index.ts';
+import type { Cursor, ErrorGestor, EstadoPedido, Faltante, Ruta, TipoPedido, Usuario, UsuarioId } from '../../../app/src/contrato/index.ts';
 import type { Dependencias } from '../../../api-permisos/src/consulta.ts';
 import { RegistroAccesos } from '../../../api-permisos/src/registro.ts';
+import { createHash } from 'node:crypto';
 import { abrirStore } from '../../../intake/src/store.ts';
 import type { MensajeEntrante } from '../../../intake/src/tipos.ts';
 import { detalleDe, fichaDe } from './ficha.ts';
@@ -17,11 +18,30 @@ export type ResultadoEnvio =
   | { readonly clase: 'error'; readonly error: 'cuerpo_vacio' };
 export interface Enviado { readonly mensaje: string; readonly canal: CanalSimulado; readonly pedidoId: string; readonly en: string }
 
+export type AccionLegales = 'tomar' | 'escalar' | 'marcar_listo' | 'completar';
+export interface PedidoAccion { readonly requestId: string; readonly tipo: AccionLegales; readonly pedidoId: string }
+export interface PedidoVersion { readonly requestId: string; readonly pedidoId: string; readonly contenido: Uint8Array }
+export type ResultadoAccion =
+  | { readonly clase: 'aplicado'; readonly version?: number }
+  | { readonly clase: 'sin_cambio' }
+  | ({ readonly clase: 'error' } & ErrorGestor)
+  | { readonly clase: 'error'; readonly error: 'contenido_vacio' | 'muy_grande' | 'request_id_reusado' }
+  | { readonly clase: 'no_encontrado' };
+export interface FilaPedido {
+  readonly id: string; readonly tipo: TipoPedido;
+  readonly estado?: EstadoPedido; readonly responsable?: UsuarioId | null; readonly falta?: readonly Faltante[];   // según camposVisibles, nunca contenido
+}
+export interface Tablero { readonly incompletos: readonly FilaPedido[]; readonly colas: Readonly<Record<Ruta, readonly FilaPedido[]>>; readonly mios: readonly FilaPedido[] }
+export const TOPE_VERSION = 1024 * 1024;   // bytes decodificados
+
 export interface Circuito {
   readonly permisos: Dependencias;
   recibir(por: Usuario, m: MensajeSimulado): Promise<ResultadoEnvio>;
   enviados(por: Usuario): Promise<readonly Enviado[]>;
   misPedidos(u: Usuario): Promise<readonly string[]>;
+  accion(por: Usuario, p: PedidoAccion): Promise<ResultadoAccion>;
+  subirVersion(por: Usuario, p: PedidoVersion): Promise<ResultadoAccion>;
+  tablero(u: Usuario): Promise<Tablero | undefined>;
 }
 export interface OpcionesCircuito { readonly reloj?: () => string; readonly bandejaDemo: string; readonly avisar?: (linea: string) => void }
 
@@ -100,6 +120,53 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
     enviados: (por) => enSerie(async () =>
       [...mensajes].filter(([, r]) => r.remitente === por.email.toLowerCase())
         .map(([mensaje, r]): Enviado => ({ mensaje, canal: r.canal, pedidoId: r.pedidoId, en: r.en }))),
+    accion: (por, p) => enSerie(async (): Promise<ResultadoAccion> => {
+      if (!esDeLegales(por)) return { clase: 'no_encontrado' };
+      const d = await gestor.ejecutar({ requestId: p.requestId, pedidoId: p.pedidoId, tipo: p.tipo, por: por.id });
+      if (d.clase === 'aplicado') return { clase: 'aplicado' };
+      if (d.clase === 'sin_cambio') return { clase: 'sin_cambio' };
+      const { clase: _, ...detalle } = d;
+      return { clase: 'error', ...detalle };
+    }),
+    subirVersion: (por, p) => enSerie(async (): Promise<ResultadoAccion> => {
+      if (!esDeLegales(por)) return { clase: 'no_encontrado' };
+      if (p.contenido.length === 0) return { clase: 'error', error: 'contenido_vacio' };
+      if (p.contenido.length > TOPE_VERSION) return { clase: 'error', error: 'muy_grande' };
+      const d = await gestor.ejecutar({
+        tipo: 'subir_version', requestId: p.requestId, pedidoId: p.pedidoId, por: por.id,
+        sha256: createHash('sha256').update(p.contenido).digest('hex'), bytes: p.contenido.length,
+      });
+      if (d.clase === 'sin_cambio') return { clase: 'sin_cambio' };
+      if (d.clase === 'error') { const { clase: _, ...detalle } = d; return { clase: 'error', ...detalle }; }
+      const r = await repo.subirVersion({ requestId: p.requestId, pedidoId: p.pedidoId, por: por.id, contenido: p.contenido });
+      if (r.clase === 'subida') return { clase: 'aplicado', version: r.version.version };
+      if (r.clase === 'sin_cambio') return { clase: 'sin_cambio' };
+      return { clase: 'error', error: r.error };
+    }),
+    tablero: (u) => enSerie(async (): Promise<Tablero | undefined> => {
+      if (!esDeLegales(u)) return undefined;
+      const intake = store.leerResultado().pedidos;
+      const tipoDe = (id: string): TipoPedido => intake.find((i) => i.id === id)?.tipo ?? 'desconocido';
+      const fila = (f: ReturnType<typeof fichaDe>, tipo: TipoPedido): FilaPedido => {
+        const c = camposVisibles(u, f);
+        return {
+          id: f.id, tipo,
+          ...(c.includes('estado') ? { estado: f.estado } : {}),
+          ...(c.includes('responsable') ? { responsable: f.responsable } : {}),
+          ...(c.includes('falta') ? { falta: f.falta } : {}),
+        };
+      };
+      const delGestor = new Map((await gestor.pedidos()).map((g) => [g.id, g]));
+      const filasDe = (gs: readonly (typeof delGestor extends Map<string, infer G> ? G : never)[]): FilaPedido[] =>
+        gs.flatMap((g) => { const i = intake.find((x) => x.id === g.id); return i === undefined ? [] : [fila(fichaDe(i, g), i.tipo)]; });
+      const colas = {} as Record<Ruta, FilaPedido[]>;
+      for (const r of RUTAS) colas[r] = filasDe(await gestor.cola(r));
+      return {
+        incompletos: intake.filter((i) => i.estado === 'incompleto' && !delGestor.has(i.id)).map((i) => fila(fichaDe(i, undefined), tipoDe(i.id))),
+        colas,
+        mios: filasDe([...delGestor.values()].filter((g) => 'responsable' in g && g.responsable === u.id)),
+      };
+    }),
     misPedidos: (u) => enSerie(async () => {
       const ids: string[] = [];
       for (const i of store.leerResultado().pedidos) {

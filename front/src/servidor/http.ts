@@ -6,7 +6,7 @@ import { CANALES, USUARIOS, esDeLegales, usuarioPorId } from '../../../app/src/c
 import type { Usuario } from '../../../app/src/contrato/index.ts';
 import { crearManejador } from '../../../api-permisos/src/http.ts';
 import { crearCircuito } from './circuito.ts';
-import type { Circuito, MensajeSimulado } from './circuito.ts';
+import type { AccionLegales, Circuito, MensajeSimulado, ResultadoAccion } from './circuito.ts';
 import { servirEstatico } from './estaticos.ts';
 import { crearReloj } from './reloj.ts';
 
@@ -45,9 +45,10 @@ export async function leerJson(req: IncomingMessage, limite: number = LIMITE_JSO
   for await (const t of req) {
     const b = t as Buffer;
     total += b.length;
-    if (total > limite) return { ok: false, error: 'muy_grande' };
-    trozos.push(b);
+    // Pasado el tope se sigue leyendo sin guardar: cortar la conexión a mitad de la subida le llega al cliente como ECONNRESET.
+    if (total <= limite) trozos.push(b);
   }
+  if (total > limite) return { ok: false, error: 'muy_grande' };
   try {
     return { ok: true, valor: JSON.parse(Buffer.concat(trozos).toString('utf8')) as unknown };
   } catch {
@@ -63,6 +64,42 @@ export function identidad(req: IncomingMessage): Usuario | undefined {
 
 const publico = (u: Usuario): Record<string, string> =>
   esDeLegales(u) ? { id: u.id, nombre: u.nombre, rol: u.rol, tarea: u.tarea } : { id: u.id, nombre: u.nombre, rol: u.rol };
+
+const ACCIONES: readonly string[] = ['tomar', 'escalar', 'marcar_listo', 'completar'];
+const ID_PEDIDO = /^P-\d{4,}$/;
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const requestIdValido = (v: unknown): v is string => typeof v === 'string' && v.length >= 1 && v.length <= 100;
+
+function resultadoAccion(res: ServerResponse, r: ResultadoAccion): void {
+  if (r.clase === 'no_encontrado') noEncontrado(res);
+  else if (r.clase === 'error') {
+    const status = r.error === 'contenido_vacio' ? 400 : r.error === 'muy_grande' ? 413 : 409;
+    responderJson(res, status, r);
+  } else responderJson(res, 200, r);
+}
+
+async function accionLegales(req: IncomingMessage, res: ServerResponse, u: Usuario, circuito: Circuito): Promise<void> {
+  if (!esDeLegales(u)) { noEncontrado(res); return; }
+  const l = await leerJson(req);
+  if (!l.ok) { responderJson(res, l.error === 'muy_grande' ? 413 : 400, { clase: 'error', error: l.error }); return; }
+  const b = l.valor;
+  if (!esObjeto(b) || !requestIdValido(b['requestId']) || typeof b['tipo'] !== 'string' || !ACCIONES.includes(b['tipo'])
+    || typeof b['pedidoId'] !== 'string' || !ID_PEDIDO.test(b['pedidoId'])) { error400(res, 'json_invalido'); return; }
+  resultadoAccion(res, await circuito.accion(u, { requestId: b['requestId'], tipo: b['tipo'] as AccionLegales, pedidoId: b['pedidoId'] }));
+}
+
+async function versionLegales(req: IncomingMessage, res: ServerResponse, u: Usuario, circuito: Circuito): Promise<void> {
+  if (!esDeLegales(u)) { noEncontrado(res); return; }
+  const l = await leerJson(req, LIMITE_VERSIONES);
+  if (!l.ok) { responderJson(res, l.error === 'muy_grande' ? 413 : 400, { clase: 'error', error: l.error }); return; }
+  const b = l.valor;
+  if (!esObjeto(b) || !requestIdValido(b['requestId']) || typeof b['pedidoId'] !== 'string' || !ID_PEDIDO.test(b['pedidoId'])
+    || typeof b['contenidoBase64'] !== 'string' || !BASE64.test(b['contenidoBase64'])) { error400(res, 'json_invalido'); return; }
+  resultadoAccion(res, await circuito.subirVersion(u, {
+    requestId: b['requestId'], pedidoId: b['pedidoId'], contenido: Buffer.from(b['contenidoBase64'], 'base64'),
+  }));
+}
 
 const error400 = (res: ServerResponse, error: string): void => { responderJson(res, 400, { clase: 'error', error }); };
 
@@ -106,6 +143,13 @@ async function responder(
       if (u === undefined) { noEncontrado(res); return; }
       if (req.method === 'POST' && ruta === '/api/simulador/mensajes') { await enviarMensaje(req, res, u, circuito); return; }
       if (req.method === 'GET' && ruta === '/api/simulador/enviados') { responderJson(res, 200, await circuito.enviados(u)); return; }
+      if (req.method === 'GET' && ruta === '/api/legales/tablero') {
+        const t = await circuito.tablero(u);
+        if (t === undefined) noEncontrado(res); else responderJson(res, 200, t);
+        return;
+      }
+      if (req.method === 'POST' && ruta === '/api/legales/acciones') { await accionLegales(req, res, u, circuito); return; }
+      if (req.method === 'POST' && ruta === '/api/legales/versiones') { await versionLegales(req, res, u, circuito); return; }
       if (req.method === 'GET' && ruta === '/api/mis-pedidos') { responderJson(res, 200, await circuito.misPedidos(u)); return; }
       noEncontrado(res);
       return;

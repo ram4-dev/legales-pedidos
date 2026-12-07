@@ -1,6 +1,7 @@
 import { fijarIdentidad, pedir } from './api.ts';
 import type { UsuarioPublico } from './api.ts';
 import { el, mostrarMensaje, reemplazar } from './dom.ts';
+import { vistaLegales } from './legales.ts';
 import { vistaMisPedidos } from './pedidos.ts';
 import { vistaSimulador } from './simulador.ts';
 import { ROLES, SIN_CONEXION, VISTAS } from './textos.ts';
@@ -45,7 +46,8 @@ function navegacion(u: UsuarioPublico): HTMLElement {
 }
 
 // Las vistas de Legales, avisos, auditoría y métricas llegan en las tareas siguientes.
-function contenidoDe(vista: string): HTMLElement {
+function contenidoDe(vista: string, u: UsuarioPublico): HTMLElement {
+  if (vista === 'legales') return vistaLegales(estado.usuarios, u);
   if (vista === 'simulador') return vistaSimulador();
   if (vista === 'mis-pedidos') return vistaMisPedidos(estado.usuarios);
   return el('section', { class: 'vista', 'data-testid': `vista-${vista}` },
@@ -61,7 +63,7 @@ export function dibujar(): void {
   const principal = el('main', { class: 'principal' },
     u === undefined || estado.vista === null
       ? el('p', { class: 'secundario', 'data-testid': 'sin-identidad' }, 'Elegí una identidad para empezar.')
-      : contenidoDe(estado.vista));
+      : contenidoDe(estado.vista, u));
   reemplazar(raiz, lateral, principal);
 }
 
