@@ -66,3 +66,8 @@ test('CA-F1: solo correos @empresa.test y ningún link http(s) salvo 127.0.0.1',
     for (const m of texto.matchAll(/https?:\/\/[^\s'"`)]*/g)) assert.match(m[0], /^http:\/\/127\.0\.0\.1/, `${nombre}: ${m[0]}`);
   }
 });
+
+test('CA-F33: en src/servidor solo ficha.ts lee .campos y .adjuntos de un pedido del Intake', () => {
+  const con = archivos(new URL('servidor/', SRC), '.ts').filter(({ texto }) => /\.(campos|adjuntos)\b/.test(texto));
+  assert.deepEqual(con.map((f) => f.nombre), ['ficha.ts']);
+});

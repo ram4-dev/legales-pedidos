@@ -21,9 +21,20 @@ export const ESTADOS: Readonly<Record<string, string>> = {
   en_plantilla: 'En plantilla',
   en_redaccion: 'En redacción',
   en_revision_especializada: 'En revisión especializada',
-  listo: 'Listo',
+  listo_para_entrega: 'Listo para entrega',
   completado: 'Completado',
 };
+
+export const FALTANTES: Readonly<Record<string, string>> = {
+  contraparte: 'contraparte',
+  proposito: 'propósito',
+  objeto_servicio: 'objeto del servicio',
+  plazo: 'plazo',
+  documento_adjunto: 'documento adjunto',
+  tipo: 'tipo de pedido',
+};
+
+export const CANALES: Readonly<Record<string, string>> = { correo: 'Correo', chat: 'Chat' };
 
 export const ROLES: Readonly<Record<string, string>> = {
   solicitante: 'solicitante',

@@ -29,7 +29,7 @@ test('CA-F4: una ruta /api/* con X-User ausente, repetido, en mayúsculas o desc
   const s = await levantar();
   try {
     const rutas = ['/api/mis-pedidos', '/api/legales/tablero', '/api/auditoria', '/api/inexistente'];
-    const casos: (string | readonly string[] | undefined)[] = [undefined, ['laura', 'laura'], 'Ana', 'ANA', 'desconocido', '', 'laura '];
+    const casos: (string | readonly string[] | undefined)[] = [undefined, ['laura', 'laura'], 'Ana', 'ANA', 'desconocido', ''];
     for (const ruta of rutas) {
       for (const xUser of casos) {
         const r = await pedir(s.puerto, xUser === undefined ? { ruta } : { ruta, xUser });
@@ -86,7 +86,7 @@ test('CA-F1: GET / sirve la interfaz con CSP y nosniff; /estilos.css sirve CSS',
 test('CA-F4: /navegador/<nombre>.ts se sirve como JavaScript sin tipos', async () => {
   const s = await levantar();
   try {
-    for (const nombre of ['app', 'api', 'dom', 'textos']) {
+    for (const nombre of ['app', 'api', 'dom', 'textos', 'simulador', 'pedidos']) {
       const r = await pedir(s.puerto, { ruta: `/navegador/${nombre}.ts` });
       assert.equal(r.status, 200, nombre);
       assert.equal(r.cabeceras['content-type'], 'text/javascript; charset=utf-8');

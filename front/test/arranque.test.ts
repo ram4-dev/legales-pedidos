@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { pedir } from './ayudas.ts';
@@ -77,4 +78,30 @@ test('CA-F1: si el puerto está ocupado termina con código 1 y la línea fija',
     assert.equal(salida.stdout, '');
     assert.equal(salida.stderr, `front: no se pudo escuchar en el puerto ${port}\n`);
   } finally { await new Promise<void>((r) => ocupado.close(() => r())); }
+});
+
+const HTTP_JSON = (puerto: number, xUser: string, ruta: string, metodo = 'GET', cuerpo?: unknown): ReturnType<typeof pedir> =>
+  pedir(puerto, cuerpo === undefined ? { metodo, ruta, xUser } : { metodo, ruta, xUser, cuerpo });
+
+test('CA-F2: al reiniciar el proceso no queda ningún pedido y no hay *.sqlite ni *.db nuevos en el repo', async () => {
+  const raiz = new URL('../../', import.meta.url);
+  const bases = (): string[] => readdirSync(raiz, { recursive: true, encoding: 'utf8' })
+    .filter((n) => !n.split('/').includes('node_modules') && !n.startsWith('.git/') && /\.(sqlite|db)(-[a-z]+)?$/.test(n));
+  const antes = bases();
+  const p1 = await puertoLibre();
+  const a = lanzar({ PUERTO: String(p1) });
+  await a.linea;
+  const r = await HTTP_JSON(p1, 'laura', '/api/simulador/mensajes', 'POST', { canal: 'chat', cuerpo: 'Necesito un NDA' });
+  assert.equal(r.status, 200);
+  assert.equal((await HTTP_JSON(p1, 'laura', '/api/mis-pedidos')).texto, '["P-0001"]');
+  await a.terminar();
+  const p2 = await puertoLibre();
+  const b = lanzar({ PUERTO: String(p2) });
+  try {
+    await b.linea;
+    assert.equal((await HTTP_JSON(p2, 'laura', '/api/mis-pedidos')).texto, '[]');
+    assert.equal((await HTTP_JSON(p2, 'laura', '/pedidos/P-0001/estado')).status, 404);
+    assert.equal((await HTTP_JSON(p2, 'laura', '/api/simulador/enviados')).texto, '[]');
+  } finally { await b.terminar(); }
+  assert.deepEqual(bases(), antes);
 });

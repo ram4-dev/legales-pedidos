@@ -1,6 +1,8 @@
 import { fijarIdentidad, pedir } from './api.ts';
 import type { UsuarioPublico } from './api.ts';
 import { el, mostrarMensaje, reemplazar } from './dom.ts';
+import { vistaMisPedidos } from './pedidos.ts';
+import { vistaSimulador } from './simulador.ts';
 import { ROLES, SIN_CONEXION, VISTAS } from './textos.ts';
 
 interface Estado { usuario: string | null; usuarios: readonly UsuarioPublico[]; vista: string | null }
@@ -42,8 +44,10 @@ function navegacion(u: UsuarioPublico): HTMLElement {
   return el('nav', { class: 'navegacion', 'aria-label': 'Secciones' }, ...botones);
 }
 
-// Las vistas con datos llegan en las tareas siguientes; acá solo se nombra la sección elegida.
+// Las vistas de Legales, avisos, auditoría y métricas llegan en las tareas siguientes.
 function contenidoDe(vista: string): HTMLElement {
+  if (vista === 'simulador') return vistaSimulador();
+  if (vista === 'mis-pedidos') return vistaMisPedidos(estado.usuarios);
   return el('section', { class: 'vista', 'data-testid': `vista-${vista}` },
     el('h2', {}, VISTAS[vista] ?? vista),
     el('p', { class: 'secundario' }, 'Esta pantalla todavía no está disponible.'));

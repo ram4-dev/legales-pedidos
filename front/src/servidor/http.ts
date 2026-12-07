@@ -1,9 +1,14 @@
 import { createServer } from 'node:http';
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { USUARIOS, esDeLegales, usuarioPorId } from '../../../app/src/contrato/index.ts';
+import { fileURLToPath } from 'node:url';
+import { CANALES, USUARIOS, esDeLegales, usuarioPorId } from '../../../app/src/contrato/index.ts';
 import type { Usuario } from '../../../app/src/contrato/index.ts';
+import { crearManejador } from '../../../api-permisos/src/http.ts';
+import { crearCircuito } from './circuito.ts';
+import type { Circuito, MensajeSimulado } from './circuito.ts';
 import { servirEstatico } from './estaticos.ts';
+import { crearReloj } from './reloj.ts';
 
 export interface OpcionesServidor {
   readonly puerto: number;
@@ -59,15 +64,49 @@ export function identidad(req: IncomingMessage): Usuario | undefined {
 const publico = (u: Usuario): Record<string, string> =>
   esDeLegales(u) ? { id: u.id, nombre: u.nombre, rol: u.rol, tarea: u.tarea } : { id: u.id, nombre: u.nombre, rol: u.rol };
 
-async function responder(req: IncomingMessage, res: ServerResponse, avisar: (linea: string) => void): Promise<void> {
+const error400 = (res: ServerResponse, error: string): void => { responderJson(res, 400, { clase: 'error', error }); };
+
+async function enviarMensaje(req: IncomingMessage, res: ServerResponse, u: Usuario, circuito: Circuito): Promise<void> {
+  if (u.rol === 'admin') { noEncontrado(res); return; }
+  const l = await leerJson(req);
+  if (!l.ok) {
+    if (l.error === 'muy_grande') responderJson(res, 413, { clase: 'error', error: 'muy_grande' });
+    else error400(res, 'json_invalido');
+    return;
+  }
+  const b = l.valor;
+  if (typeof b !== 'object' || b === null || Array.isArray(b)) { error400(res, 'json_invalido'); return; }
+  const { canal, asunto, cuerpo, respondeA } = b as Record<string, unknown>;
+  if (typeof canal !== 'string' || !(CANALES as readonly string[]).includes(canal)) { error400(res, 'canal_invalido'); return; }
+  if (typeof cuerpo !== 'string' || (asunto !== undefined && (typeof asunto !== 'string' || asunto.length > 200))
+    || (respondeA !== undefined && typeof respondeA !== 'string')) { error400(res, 'json_invalido'); return; }
+  const m: MensajeSimulado = {
+    canal: canal as MensajeSimulado['canal'], cuerpo,
+    ...(asunto === undefined ? {} : { asunto: asunto as string }),
+    ...(respondeA === undefined ? {} : { respondeA: respondeA as string }),
+  };
+  const r = await circuito.recibir(u, m);
+  if (r.clase === 'no_encontrado') noEncontrado(res);
+  else if (r.clase === 'error') error400(res, r.error);
+  else responderJson(res, 200, { pedidoId: r.pedidoId, mensaje: r.mensaje });
+}
+
+async function responder(
+  req: IncomingMessage, res: ServerResponse, circuito: Circuito, permisos: RequestListener, avisar: (linea: string) => void,
+): Promise<void> {
   try {
     const ruta = (req.url ?? '').split('?', 1)[0] ?? '';
+    if (ruta.startsWith('/pedidos/')) { permisos(req, res); return; }
     if (req.method === 'GET' && ruta === '/api/usuarios') {
       responderJson(res, 200, USUARIOS.map(publico));
       return;
     }
     if (ruta.startsWith('/api/')) {
-      // El resto de /api/* llega con T5 a T8; hasta entonces toda ruta pide identidad y no existe.
+      const u = identidad(req);
+      if (u === undefined) { noEncontrado(res); return; }
+      if (req.method === 'POST' && ruta === '/api/simulador/mensajes') { await enviarMensaje(req, res, u, circuito); return; }
+      if (req.method === 'GET' && ruta === '/api/simulador/enviados') { responderJson(res, 200, await circuito.enviados(u)); return; }
+      if (req.method === 'GET' && ruta === '/api/mis-pedidos') { responderJson(res, 200, await circuito.misPedidos(u)); return; }
       noEncontrado(res);
       return;
     }
@@ -83,7 +122,13 @@ const avisarPorDefecto = (linea: string): void => { process.stderr.write(`${line
 
 export function iniciar(o: OpcionesServidor): Promise<Servidor> {
   const avisar = o.avisar ?? avisarPorDefecto;
-  const server = createServer((req, res) => { void responder(req, res, avisar); });
+  const circuito = crearCircuito({
+    reloj: o.reloj ?? crearReloj(),
+    bandejaDemo: o.bandejaDemo ?? fileURLToPath(new URL('../../../intake/fixtures/bandeja-demo', import.meta.url)),
+    avisar,
+  });
+  const permisos = crearManejador(circuito.permisos);
+  const server = createServer((req, res) => { void responder(req, res, circuito, permisos, avisar); });
   return new Promise((resolver, rechazar) => {
     server.once('error', rechazar);
     server.listen(o.puerto, '127.0.0.1', () => {
