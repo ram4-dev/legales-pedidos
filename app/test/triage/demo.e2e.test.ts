@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import type { Ruta } from '../../src/contrato/index.ts';
 import { comandosDeTriage } from '../../src/triage/triage.ts';
-import { abrirStore } from '../../../intake/src/store.ts';
-import { leerBandeja } from '../../../intake/src/bandeja.ts';
+import { abrirStore } from '../../src/intake/store.ts';
+import { leerBandeja } from '../../src/intake/bandeja.ts';
 
-const DEMO = fileURLToPath(new URL('../../../intake/fixtures/bandeja-demo', import.meta.url));
+const DEMO = fileURLToPath(new URL('../../src/intake/fixtures/bandeja-demo', import.meta.url));
 const store = abrirStore(':memory:');
 after(() => store.cerrar());
 

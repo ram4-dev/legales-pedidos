@@ -13,9 +13,9 @@ import type { Cursor, ErrorGestor, EstadoPedido, Faltante, TipoPedido, Usuario, 
 import type { Dependencias } from '../../../api-permisos/src/consulta.ts';
 import { RegistroAccesos } from '../../../api-permisos/src/registro.ts';
 import { createHash } from 'node:crypto';
-import { abrirStore } from '../../../intake/src/store.ts';
-import type { MensajeEntrante } from '../../../intake/src/tipos.ts';
-import { aAdjunto } from '../../../intake/src/lectores/adjunto.ts';
+import { abrirStore } from '../../../app/src/intake/store.ts';
+import type { MensajeEntrante } from '../../../app/src/intake/tipos.ts';
+import { aAdjunto } from '../../../app/src/intake/lectores/adjunto.ts';
 import { bytesDeAdjuntos, leerArchivoDemo, leerTodaLaDemo, listarDemo } from './demo.ts';
 import { adjuntoDelPedido, detalleDe, fichaDe, nombresDeAdjuntos } from './ficha.ts';
 import { crearReloj } from './reloj.ts';

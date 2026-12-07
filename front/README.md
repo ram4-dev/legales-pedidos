@@ -6,7 +6,7 @@ La interfaz está en `web/`: React, Tailwind v4 y componentes de [Obsidian UI](h
 
 ## Comandos
 
-Desde `front/` (hace falta Node 26 o más nuevo, y `npm ci` hecho también en `intake/`, `app/` y `api-permisos/`):
+Desde `front/` (hace falta Node 26 o más nuevo, y `npm ci` hecho también en `app/` y `api-permisos/`):
 
 - `npm ci`
 - `npm start`: compila la interfaz (`vite build`), escucha en `http://127.0.0.1:8024` e imprime `front escuchando en http://127.0.0.1:8024`.
