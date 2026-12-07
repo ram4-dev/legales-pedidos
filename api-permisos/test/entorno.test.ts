@@ -29,6 +29,12 @@ test('CA-H14: sin entorno válido, leerEntorno da el mensaje fijo en el orden PU
   }
   assert.equal(error({ URL_APP: 'http://127.0.0.1:8023' }), 'api-permisos: falta SECRETO_SERVICIOS');
   assert.equal(error({ URL_APP: 'http://127.0.0.1:8023', SECRETO_SERVICIOS: '' }), 'api-permisos: falta SECRETO_SERVICIOS');
+  for (const s of [' s', 's ', 'a b', '\t', 'sécreto', 'ñ', 's\n', '\u0000x', '日本']) {
+    const m = error({ URL_APP: 'http://127.0.0.1:8023', SECRETO_SERVICIOS: s });
+    assert.equal(m, 'api-permisos: SECRETO_SERVICIOS inválido', JSON.stringify(s));
+    assert.ok(!m.includes(s), JSON.stringify(s));
+  }
+  assert.equal(error({ PUERTO: 'abc', URL_APP: 'http://127.0.0.1:8023', SECRETO_SERVICIOS: ' s' }), 'api-permisos: PUERTO inválido');
 });
 
 test('CA-H14: node src/main.ts sin entorno válido termina con código 1, stdout vacío y la línea fija', () => {
@@ -37,6 +43,7 @@ test('CA-H14: node src/main.ts sin entorno válido termina con código 1, stdout
     [{}, 'api-permisos: falta URL_APP'],
     [{ URL_APP: 'http://app.empresa.test', SECRETO_SERVICIOS: 's' }, 'api-permisos: URL_APP inválida'],
     [{ URL_APP: 'http://127.0.0.1:8023' }, 'api-permisos: falta SECRETO_SERVICIOS'],
+    [{ URL_APP: 'http://127.0.0.1:8023', SECRETO_SERVICIOS: ' s ' }, 'api-permisos: SECRETO_SERVICIOS inválido'],
   ];
   for (const [extra, esperado] of casos) {
     const env: Record<string, string | undefined> = { ...process.env };
@@ -50,7 +57,7 @@ test('CA-H14: node src/main.ts sin entorno válido termina con código 1, stdout
   }
 });
 
-test('CA-H15: las URLs de app válidas se guardan como origen sin barra final, con cualquier secreto no vacío', () => {
+test('CA-H15: las URLs de app válidas se guardan como origen sin barra final, con cualquier secreto ASCII imprimible', () => {
   const casos: readonly (readonly [string, string])[] = [
     ['http://127.0.0.1:8023', 'http://127.0.0.1:8023'], ['http://127.0.0.1:8023/', 'http://127.0.0.1:8023'],
     ['http://localhost:8023', 'http://localhost:8023'], ['http://[::1]:8023', 'http://[::1]:8023'],

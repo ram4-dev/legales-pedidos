@@ -21,7 +21,7 @@ export type RespuestaDetalle = { readonly clase: 'ok'; readonly detalle: Detalle
 export const FALLAS_INTERNAS = ['sin_respuesta', 'tiempo_agotado', 'rechazado', 'fuera_de_contrato'] as const;
 export type FallaInterna = (typeof FALLAS_INTERNAS)[number];
 export type Llamada = { readonly clase: 'ok'; readonly cuerpo: unknown } | { readonly clase: 'falla'; readonly falla: FallaInterna };
-export interface DestinoInterno { readonly url: string; readonly secreto: string; readonly tiempoMs?: number }   // url = origen, sin path ni barra final
+export interface DestinoInterno { readonly url: string; readonly secreto: string; readonly tiempoMs?: number }   // url = origen; una barra final es tolerada (la ruta se resuelve con new URL), un path base no
 
 function objeto(x: unknown): Record<string, unknown> | undefined {
   return typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : undefined;
@@ -181,7 +181,7 @@ export async function llamarInterno(d: DestinoInterno, ruta: string): Promise<Ll
   const senal = AbortSignal.timeout(d.tiempoMs ?? TIEMPO_MAXIMO_MS);
   let r: Response;
   try {
-    r = await fetch(`${d.url}${ruta}`, { method: 'GET', headers: { [CABECERA_SECRETO]: d.secreto }, redirect: 'error', signal: senal });
+    r = await fetch(new URL(ruta, d.url), { method: 'GET', headers: { [CABECERA_SECRETO]: d.secreto }, redirect: 'error', signal: senal });
   } catch (e) {
     return { clase: 'falla', falla: esTiempo(e) ? 'tiempo_agotado' : 'sin_respuesta' };
   }

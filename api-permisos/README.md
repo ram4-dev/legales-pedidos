@@ -21,7 +21,7 @@ URL_APP=http://127.0.0.1:8023 SECRETO_SERVICIOS=<secreto> npm start
 
 - `URL_APP`: origen de app, sin path, query, fragmento ni credenciales. `http://` solo hacia `127.0.0.1`, `[::1]` o `localhost`; `https://` hacia cualquier host.
 - `SECRETO_SERVICIOS`: el mismo valor en app y en la API. Viaja en el header `x-secreto-servicio`, se compara en tiempo constante y nunca se escribe en logs ni en respuestas. Usá un valor de ejemplo ficticio en las pruebas locales.
-- Si falta algo, el proceso termina con código 1 y una línea: `api-permisos: falta URL_APP`, `api-permisos: URL_APP inválida` o `api-permisos: falta SECRETO_SERVICIOS`.
+- Si falta algo, el proceso termina con código 1 y una línea: `api-permisos: falta URL_APP`, `api-permisos: URL_APP inválida`, `api-permisos: falta SECRETO_SERVICIOS` o `api-permisos: SECRETO_SERVICIOS inválido` (el secreto solo admite caracteres ASCII imprimibles, sin espacios).
 
 Lo que la API pide a app:
 

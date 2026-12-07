@@ -219,6 +219,10 @@ test('CA-H8: fuenteHechosHttp pide los hechos con el cursor en la query, devuelv
       { url: '/interno/permisos/hechos?desde=permisos%3A2', secreto: SECRETO },
     ]);
   });
+  await conServidor(json(200, lectura), async (s) => {
+    assert.deepEqual(await fuenteHechosHttp({ url: `${s.url}/`, secreto: SECRETO }).leerDesde(null), lectura);
+    assert.deepEqual(s.recibidas, [{ url: '/interno/permisos/hechos', secreto: SECRETO }]);
+  });
   await conServidor(json(200, { clase: 'cursor_invalido' }), async (s) => {
     assert.deepEqual(await fuenteHechosHttp({ url: s.url, secreto: SECRETO }).leerDesde('permisos:9'), { clase: 'cursor_invalido' });
   });

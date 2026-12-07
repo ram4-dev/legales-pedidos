@@ -1,7 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { AVISO_CONTENIDO, AVISO_LECTURA } from '../src/consulta.ts';
-import { lecturasHttp } from '../src/app-http.ts';
+import { AVISOS_APP, lecturasHttp } from '../src/app-http.ts';
 import { TRAMPAS, TRAMPAS_CONTENIDO, contenidoFicticio, depsFicticias, levantar, pedir, sinDate } from './ayudas.ts';
 import { SECRETO_TEST, levantarAppFalso, urlCaida } from './app-falso.ts';
 import type { ModoApp } from './app-falso.ts';
@@ -13,13 +13,13 @@ const ruta = (id: string): string => `/pedidos/${id}/estado`;
 const cierres: (() => Promise<void>)[] = [];
 after(async () => { for (const c of cierres) await c(); });
 
-async function conApp(modo: ModoApp | 'caido') {
+async function conApp(modo: ModoApp | 'caido' | 'secreto_malo') {
   const app = await levantarAppFalso(SECRETO_TEST);
   cierres.push(app.cerrar);
-  if (modo !== 'caido') app.modo = modo;
+  if (modo !== 'caido' && modo !== 'secreto_malo') app.modo = modo;
   const url = modo === 'caido' ? await urlCaida() : app.url;
   const d = depsFicticias();
-  const { lectura, contenido } = lecturasHttp({ url, secreto: SECRETO_TEST, tiempoMs: 200, avisar: (l) => { d.avisos.push(l); } });
+  const { lectura, contenido } = lecturasHttp({ url, secreto: modo === 'secreto_malo' ? 'otro-secreto-0000' : SECRETO_TEST, tiempoMs: 200, avisar: (l) => { d.avisos.push(l); } });
   const s = await levantar({ ...d.deps, lectura, contenido });
   cierres.push(s.cerrar);
   return { app, ...d, ...s };
@@ -47,11 +47,13 @@ async function referencia404() {
   return ref;
 }
 
-const FORMAS: readonly (readonly [string, ModoApp | 'caido', string])[] = [
+const FORMAS: readonly (readonly [string, ModoApp | 'caido' | 'secreto_malo', string])[] = [
   ['caído', 'caido', 'api-permisos: app no responde'],
   ['lento', 'lento', 'api-permisos: app tardó de más'],
   ['500', 'error500', 'api-permisos: app rechazó la consulta'],
   ['no es JSON', 'basura', 'api-permisos: respuesta de app fuera de contrato'],
+  ['pedido ajeno', 'ajena', AVISOS_APP.fuera_de_contrato],
+  ['secreto incorrecto', 'secreto_malo', AVISOS_APP.rechazado],
 ];
 
 test('CA-H11: con cada falla de app, /estado y /pedidos/{id} dan el 404 de siempre, un hecho denegado y dos avisos fijos', async () => {
@@ -72,7 +74,7 @@ test('CA-H11: con cada falla de app, /estado y /pedidos/{id} dan el 404 de siemp
 test('CA-H11: si solo falla el detalle, el responsable recibe el 404 y los avisos de app y de contenido', async () => {
   const ref = await referencia404();
   for (const [d, modo, aviso] of FORMAS) {
-    if (modo === 'caido') continue;   // un app caído también tumba la ficha: lo cubre el test anterior
+    if (modo === 'caido' || modo === 'secreto_malo') continue;   // tumban también la ficha: los cubre el test anterior
     const s = await conApp('normal');
     s.app.modoDetalle = modo;
     igualA404(await pedir(s.puerto, { ruta: '/pedidos/P-0004', headers: { 'x-user': 'carla' } }), ref, d);

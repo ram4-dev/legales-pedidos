@@ -5,6 +5,7 @@ export const ERROR_PUERTO = 'api-permisos: PUERTO inválido';
 export const ERROR_FALTA_URL = 'api-permisos: falta URL_APP';
 export const ERROR_URL = 'api-permisos: URL_APP inválida';
 export const ERROR_FALTA_SECRETO = 'api-permisos: falta SECRETO_SERVICIOS';
+export const ERROR_SECRETO = 'api-permisos: SECRETO_SERVICIOS inválido';
 
 export type Entorno =
   | { readonly clase: 'ok'; readonly puerto: number; readonly app: DestinoInterno }
@@ -31,5 +32,6 @@ export function leerEntorno(env: Readonly<Record<string, string | undefined>>): 
 
   const s = env[ENTORNO_SECRETO];
   if (s === undefined || s === '') return error(ERROR_FALTA_SECRETO);
+  if (!/^[\x21-\x7e]+$/.test(s)) return error(ERROR_SECRETO);   // ASCII imprimible sin espacios: fetch y node:http recortan o rechazan el resto
   return { clase: 'ok', puerto: Number(p), app: { url: url.origin, secreto: s } };
 }

@@ -112,6 +112,7 @@ Dado `node src/main.ts` (lo que corre `npm start`), cuando el entorno es el de e
 | sin `URL_APP`, o `URL_APP=` | `api-permisos: falta URL_APP` |
 | `URL_APP` que no parsea (`no-es-url`), con usuario o contraseña (`http://u:p@127.0.0.1:8023`), con path (`http://127.0.0.1:8023/base/`), con query (`…?x=1`) o fragmento (`…#f`), con otro esquema (`ftp://127.0.0.1`), o `http://` a un host que no es `127.0.0.1`, `[::1]` ni `localhost` (`http://app.empresa.test`) | `api-permisos: URL_APP inválida` |
 | `URL_APP` válida, sin `SECRETO_SERVICIOS` o vacío | `api-permisos: falta SECRETO_SERVICIOS` |
+| `URL_APP` válida, `SECRETO_SERVICIOS` fuera de `/^[\x21-\x7e]+$/` (con espacios o caracteres no ASCII imprimibles; fetch y node:http los recortan o rechazan y nunca coincidirían) | `api-permisos: SECRETO_SERVICIOS inválido` |
 
 Ningún mensaje repite el valor recibido.
 

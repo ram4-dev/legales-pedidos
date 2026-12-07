@@ -203,6 +203,7 @@ export const ERROR_PUERTO = 'api-permisos: PUERTO inválido';
 export const ERROR_FALTA_URL = 'api-permisos: falta URL_APP';
 export const ERROR_URL = 'api-permisos: URL_APP inválida';
 export const ERROR_FALTA_SECRETO = 'api-permisos: falta SECRETO_SERVICIOS';
+export const ERROR_SECRETO = 'api-permisos: SECRETO_SERVICIOS inválido';   // secreto fuera de /^[\x21-\x7e]+$/
 
 export type Entorno =
   | { readonly clase: 'ok'; readonly puerto: number; readonly app: DestinoInterno }
@@ -213,7 +214,7 @@ export function leerEntorno(env: Readonly<Record<string, string | undefined>>): 
 En este orden (D8, Q1, Q2):
 1. `p = env['PUERTO'] ?? '8022'`; si no cumple `/^\d{1,5}$/` o `Number(p) > 65535` → `ERROR_PUERTO` (vacío es inválido, como hoy).
 2. `u = env['URL_APP']`; `undefined` o `''` → `ERROR_FALTA_URL`. `new URL(u)` dentro de `try` (si lanza → `ERROR_URL`). Rechazar con `ERROR_URL` si `username !== ''`, `password !== ''`, `pathname !== '/'`, `search !== ''`, `hash !== ''`, o si no se cumple `protocol === 'https:' || (protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(hostname))`. Guardar `url.origin`.
-3. `s = env[ENTORNO_SECRETO]` (importado del contrato, vale `'SECRETO_SERVICIOS'`); `undefined` o `''` → `ERROR_FALTA_SECRETO`. Sin largo mínimo.
+3. `s = env[ENTORNO_SECRETO]` (importado del contrato, vale `'SECRETO_SERVICIOS'`); `undefined` o `''` → `ERROR_FALTA_SECRETO`; si no cumple `/^[\x21-\x7e]+$/` → `ERROR_SECRETO`. Sin largo mínimo.
 4. `{ clase: 'ok', puerto: Number(p), app: { url: origin, secreto: s } }`.
 
 Ningún mensaje lleva el valor recibido.

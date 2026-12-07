@@ -73,6 +73,7 @@ test('CA-H23: el README de api-permisos explica cómo levantarla con app, el sec
     'api-permisos: falta URL_APP',
     'api-permisos: URL_APP inválida',
     'api-permisos: falta SECRETO_SERVICIOS',
+    'api-permisos: SECRETO_SERVICIOS inválido',
     'api-permisos: app no responde',
     'api-permisos: app tardó de más',
     'api-permisos: app rechazó la consulta',
