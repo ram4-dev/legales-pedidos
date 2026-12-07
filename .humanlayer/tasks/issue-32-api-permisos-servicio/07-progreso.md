@@ -7,3 +7,5 @@
 - Próximo: architect en modo specs (04, 05, 06).
 - Etapa 2b: specs 04 (CA-H1…H24), 05 (firmas, textos fijos, tabla CA → test), 06 (grupo A acoplado A1–A5, grupo B independiente B1, verificación V). Cada CA con test y tarea.
 - Próximo: etapa 3, implementación (A1–A5 un dueño; B1 en paralelo).
+- Etapa 3: B1 (1119bd8), A1 (320f0c6), A2 (a995f80), A3 (8f8ea9b), A4 (46eb078), A5 (siguiente commit). api-permisos 73/73, app 204/204, front 100/100.
+- Próximo: etapa 4, review Opus del diff completo contra main.
