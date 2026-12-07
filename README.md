@@ -39,16 +39,16 @@ Hace falta Node 26 o más nuevo. Una vez, en cada paquete:
 cd intake && npm ci && cd ..
 cd app && npm ci && cd ..
 cd api-permisos && npm ci && cd ..
-cd front && npm ci
+cd front && npm ci && cd ..
 ```
 
-Después, desde `front/`:
+Después, desde la raíz:
 
 ```bash
 cd front && npm start
 ```
 
-Abrí `http://127.0.0.1:8024` (otro puerto con la variable `PUERTO`). Escucha solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar. Para el E2E en navegador (`npm test` en `front/`) hace falta el Chromium de Playwright: `cd front && npx playwright install chromium`.
+Abrí `http://127.0.0.1:8024` (otro puerto con la variable `PUERTO`). Escucha solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar. Para el E2E en navegador (`npm test` en `front/`) hace falta el Chromium de Playwright; desde la raíz: `cd front && npx playwright install chromium`.
 
 ## Cómo recorrer el flujo
 
