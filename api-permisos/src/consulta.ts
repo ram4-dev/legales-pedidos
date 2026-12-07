@@ -1,5 +1,5 @@
 import { camposVisibles, usuarioPorId } from '../../app/src/contrato/index.ts';
-import type { AdjuntoVisible, CampoContenido, CampoVisible, ContenidoPedido, DetallePedido, FichaEstado, LecturaContenido, LecturaEstado } from '../../app/src/contrato/index.ts';
+import type { AdjuntoVisible, CampoContenido, CampoVisible, ContenidoPedido, DetallePedido, FichaEstado, FuenteHechos, HechoPermisos, LecturaContenido, LecturaEstado } from '../../app/src/contrato/index.ts';
 import type { RegistroAccesos } from './registro.ts';
 
 export type EstadoVisible = { readonly id: string } & Partial<Pick<FichaEstado, 'estado' | 'responsable' | 'falta'>>;
@@ -9,6 +9,7 @@ export interface Dependencias {
   readonly registro: Pick<RegistroAccesos, 'registrar'>;
   readonly contenido?: LecturaContenido;   // sin él, el responsable recibe contenido y adjuntos vacíos
   readonly avisar?: (linea: string) => void;   // por defecto, una línea en stderr. Solo recibe textos fijos
+  readonly interno?: { readonly secreto: string; readonly hechos: FuenteHechos<HechoPermisos> };   // sin él, /interno/* da 404
 }
 export const AVISO_LECTURA = 'api-permisos: falló la lectura de estado';
 export const AVISO_REGISTRO = 'api-permisos: falló el registro de auditoría';

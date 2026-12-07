@@ -1,5 +1,7 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, RequestListener, Server, ServerResponse } from 'node:http';
+import { CABECERA_SECRETO, RUTA_HECHOS } from '../../app/src/contrato/index.ts';
 import { avisarPorDefecto, consultarEstado, consultarPedido } from './consulta.ts';
 import type { Dependencias } from './consulta.ts';
 
@@ -21,9 +23,30 @@ function noEncontrado(res: ServerResponse): void {
   res.end(CUERPO_404);
 }
 
+// Compara los SHA-256: largo fijo de 32 bytes, así timingSafeEqual no lanza y el largo del secreto no cambia el camino.
+export function secretoValido(recibido: string | string[] | undefined, esperado: string): boolean {
+  if (typeof recibido !== 'string') return false;
+  const h = (s: string): Buffer => createHash('sha256').update(s, 'utf8').digest();
+  return timingSafeEqual(h(recibido), h(esperado));
+}
+
 async function responder(req: IncomingMessage, res: ServerResponse, deps: Dependencias): Promise<void> {
   try {
-    const ruta = (req.url ?? '').split('?', 1)[0] ?? '';
+    const url = req.url ?? '';
+    const ruta = url.split('?', 1)[0] ?? '';
+    if (ruta === RUTA_HECHOS) {
+      const interno = deps.interno;
+      if (req.method !== 'GET' || interno === undefined || !secretoValido(req.headers[CABECERA_SECRETO], interno.secreto)) {
+        noEncontrado(res);
+        return;
+      }
+      const i = url.indexOf('?');
+      const desde = i < 0 ? null : new URLSearchParams(url.slice(i + 1)).get('desde');   // sin desde: null; repetido: el primero
+      const cuerpoHechos = Buffer.from(JSON.stringify(await interno.hechos.leerDesde(desde)));
+      res.writeHead(200, cabeceras(cuerpoHechos.length));
+      res.end(cuerpoHechos);
+      return;
+    }
     const idEstado = RUTA_ESTADO.exec(ruta)?.[1];
     const idPedido = RUTA_PEDIDO.exec(ruta)?.[1];
     if (req.method !== 'GET' || (idEstado === undefined && idPedido === undefined)) {

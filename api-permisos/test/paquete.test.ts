@@ -53,3 +53,11 @@ test('CA-P21: src no contiene any, TODO, enum ni namespace', () => {
     for (const re of [/\bany\b/, /TODO/, /\benum\b/, /\bnamespace\b/]) assert.ok(!re.test(texto), `${nombre}: ${String(re)}`);
   }
 });
+
+test('CA-H19: http.ts compara el secreto con sha256 y timingSafeEqual, y src no lo compara con ===, !== ni includes', () => {
+  const http = fuentes().find((f) => f.nombre === 'http.ts')?.texto ?? '';
+  assert.ok(http.includes('timingSafeEqual'));
+  assert.ok(http.includes("createHash('sha256')"));
+  const comparacion = /\.secreto\s*[!=]==|[!=]==\s*[\w.]*\.secreto\b|\.secreto\)?\.includes\(|includes\([\w.]*\.secreto\b/;
+  for (const { nombre, texto } of fuentes()) assert.ok(!comparacion.test(texto), nombre);
+});
