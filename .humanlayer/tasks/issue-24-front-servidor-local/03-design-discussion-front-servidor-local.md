@@ -245,3 +245,10 @@ this.#cursorIntake = l.cursor;
 **HTTP real en tests con puerto 0** (actual, `api-permisos/test/http.e2e.test.ts` con `escuchar(deps, 0)`). Propuesto: `front/test/http.test.ts` levanta `iniciar({ puerto: 0, reloj })` y prueba cada ruta como cada rol con `node:http`. El E2E de Playwright cubre el flujo en navegador.
 
 **Privacidad por claves exactas** (actual, tests `privacidad.test.ts` con `CLAVES_CONTENIDO`). Propuesto: `front/test/privacidad.test.ts` recorre las respuestas de todas las rutas `/api/*` como cada identidad. Verifica que ninguna tenga claves de `CLAVES_CONTENIDO` (salvo `/contenido` para el responsable si Q3 = B) y que ningún texto de `cuerpo` o `asunto` enviado aparezca en ninguna respuesta.
+
+<!-- Respuestas del dueño (2026-12-07), crudas; el architect las integra en «Resolved Design Questions» -->
+## Respuestas del dueño
+- **Q1 → A · Estado en `app/src/gestor/`.** `crearGestorEnMemoria` y `crearRepositorioEnMemoria` aplican `decidir` y guardan en un `Map`; los mocks de #21 quedan intactos.
+- **Q2 → Ninguna de las opciones: solo admins.** Repreguntado: el rol `admin` se agrega **al contrato** (`ROLES`, unión `Usuario`, un usuario ficticio `@empresa.test`). Sobre los pedidos, `rolSobre` lo trata como otro empleado: 404 en todo pedido y nunca contenido. Auditoría y métricas solo para admin; el resto recibe 404.
+- **Q2b → La bandeja de notificaciones completa es solo para admin.** Cada solicitante ve solo los avisos dirigidos a su email; Legales y otros empleados no ven avisos ajenos.
+- **Q3 → Un solo endpoint por pedido que responde según los permisos, en `api-permisos/`.** El dueño preguntó si no era mejor un endpoint único en lugar de dos («estado, contenido o nada»); se explicó y eligió: extender `consultarEstado` para que, cuando `camposVisibles` incluya `contenido`/`adjuntos`, los devuelva, en la ruta nueva `GET /pedidos/{id}`. `GET /pedidos/{id}/estado` queda igual (#22 y el ticket). Nunca se devuelven los bytes del documento. El servidor local no autoriza contenido por su cuenta.
