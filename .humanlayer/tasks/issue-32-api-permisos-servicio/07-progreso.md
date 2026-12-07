@@ -12,3 +12,4 @@
 - Etapa 4: review Opus: 0 bloqueantes, 3 menores (secreto no transmisible, barra final en URL, casos E2E faltantes) arreglados en fe66d9a. Re-review: 0 bloqueantes, specs desactualizadas corregidas.
 - Etapa 5: tester todo pasa: intake 315, app 204, api-permisos 73, front 100 (+50 E2E navegador); curl a mano OK; greps de límites vacíos.
 - Próximo: etapa 7, traer main, push y PR.
+- Etapa 7: merge de main (#35, Intake movido a app/src/intake) sin conflictos; tests repetidos: app 526, api-permisos 73, front 100 (+50 E2E navegador). Push y PR.
