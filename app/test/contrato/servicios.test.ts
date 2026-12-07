@@ -172,7 +172,7 @@ test('CA-H5: lecturaHechosPermisos acepta ok y cursor_invalido y rechaza hechos 
     ['séptima clave', con({ cuerpo: TRAMPA })], ['falta una clave', { clase: 'ok', hechos: [{ id: 'permisos:1', origen: 'permisos', en: HECHO.en, pedidoId: 'P-1', usuario: null }], cursor: null }],
     ['id de otro origen', con({ id: 'intake:1' })], ['id mal formado', con({ id: 'permisos:0' })], ['id numérico', con({ id: 1 })],
     ['origen distinto', con({ origen: 'gestor' })], ['en no es fecha', con({ en: 'ayer' })], ['en numérico', con({ en: 5 })],
-    ['pedidoId numérico', con({ pedidoId: 4 })], ['usuario numérico', con({ usuario: 4 })], ['accion desconocida', con({ accion: 'borrado' })],
+    ['pedidoId numérico', con({ pedidoId: 4 })], ['pedidoId vacío', con({ pedidoId: '' })], ['pedidoId fuera de formato', con({ pedidoId: 'P-1' })], ['usuario numérico', con({ usuario: 4 })], ['accion desconocida', con({ accion: 'borrado' })],
     ['hecho no es objeto', { clase: 'ok', hechos: ['x'], cursor: null }],
   ];
   for (const [d, e] of casos) assert.equal(lecturaHechosPermisos(e), undefined, d);

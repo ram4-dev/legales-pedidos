@@ -249,6 +249,8 @@ test('CA-U5: consultaVisibles y consultaAcceso copian la consulta válida sin cl
     ['estado desconocido', lote({ fichas: [{ ...f, estado: 'inventado' }] })], ['responsable numérico', lote({ fichas: [{ ...f, responsable: 4 }] })],
     ['falta con campo desconocido', lote({ fichas: [{ ...f, falta: ['zzz'] }] })], ['solicitantes con número', lote({ fichas: [{ ...f, solicitantes: [4] }] })],
     ['id repetido', lote({ fichas: [f, { ...FICHAS.en_redaccion, id: f.id }] })], ['la misma ficha dos veces', lote({ fichas: [f, f] })],
+    ['id vacío', lote({ fichas: [{ ...f, id: '' }] })], ['id fuera de formato', lote({ fichas: [{ ...f, id: 'pedido-4' }] })],
+    ['id con tres dígitos', lote({ fichas: [{ ...f, id: 'P-004' }] })], ['id en minúsculas', lote({ fichas: [{ ...f, id: 'p-0004' }] })],
   ];
   for (const [d, e] of malasV) assert.equal(consultaVisibles(e), undefined, d);
   const puntual = (c: Record<string, unknown>): unknown => ({ ...CONSULTA_A, ...c });
@@ -256,6 +258,7 @@ test('CA-U5: consultaVisibles y consultaAcceso copian la consulta válida sin cl
     ['no es objeto', 3], ['sin acceso', { usuario: null, ficha: f }], ['acceso desconocido', puntual({ acceso: 'borrar' })], ['acceso numérico', puntual({ acceso: 1 })],
     ['usuario numérico', puntual({ usuario: 4 })], ['sin usuario', { acceso: 'adjunto', ficha: f }], ['sin ficha', { acceso: 'adjunto', usuario: null }],
     ['ficha inválida', puntual({ ficha: { ...f, estado: 'x' } })], ['ficha sin id', puntual({ ficha: { ...f, id: undefined } })], ['ficha es lista', puntual({ ficha: [f] })],
+    ['ficha con id vacío', puntual({ ficha: { ...f, id: '' } })], ['ficha con id fuera de formato', puntual({ ficha: { ...f, id: 'P-1' } })],
   ];
   for (const [d, e] of malasA) assert.equal(consultaAcceso(e), undefined, d);
 });
