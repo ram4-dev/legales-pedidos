@@ -9,9 +9,28 @@ Desde `api-permisos/`:
 - `npm ci`
 - `npm run typecheck`
 - `npm test`
-- `npm start`: escucha en `http://127.0.0.1:8022` (otro puerto con la variable `PUERTO`) y usa los usuarios y las fichas ficticios del contrato, en memoria.
+- `npm start`: escucha en `http://127.0.0.1:8022` (otro puerto con la variable `PUERTO`) y lee las fichas y el detalle de los pedidos del servicio app por HTTP. Necesita `URL_APP` y `SECRETO_SERVICIOS` (ver «Levantarla con app»).
 
 Ejemplo: `curl -i -H 'X-User: ana' http://127.0.0.1:8022/pedidos/P-0003/estado`
+
+## Levantarla con app
+
+```bash
+URL_APP=http://127.0.0.1:8023 SECRETO_SERVICIOS=<secreto> npm start
+```
+
+- `URL_APP`: origen de app, sin path, query, fragmento ni credenciales. `http://` solo hacia `127.0.0.1`, `[::1]` o `localhost`; `https://` hacia cualquier host.
+- `SECRETO_SERVICIOS`: el mismo valor en app y en la API. El secreto nunca viaja: cada pedido interno lleva el header `x-firma-servicio: t=<unix s>,f=<hex>`, donde `f` es el `HMAC-SHA-256` de `v1\n<MÉTODO>\n<ruta con query>\n<t>` con el secreto como clave. Quien recibe acepta solo una firma de ese mismo pedido con `t` a `60 s` o menos de su hora, la verifica en tiempo constante y responde el 404 si no. Ni el secreto ni las firmas se escriben en logs ni en respuestas. Si los relojes de app y de la API difieren en más de 60 s, app rechaza los pedidos y stderr muestra `api-permisos: app rechazó la consulta`. Una firma reusada dentro de esos 60 s se acepta (son lecturas `GET`). Se necesita Node 26 o superior (`engines`). Usá un valor de ejemplo ficticio en las pruebas locales.
+- Si falta algo, el proceso termina con código 1 y una línea: `api-permisos: falta URL_APP`, `api-permisos: URL_APP inválida`, `api-permisos: falta SECRETO_SERVICIOS` o `api-permisos: SECRETO_SERVICIOS inválido` (el secreto solo admite caracteres ASCII imprimibles, sin espacios).
+
+Lo que la API pide a app:
+
+- `GET /interno/pedidos/{id}/ficha` y `GET /interno/pedidos/{id}/detalle` (el detalle, solo para el responsable).
+- La respuesta es `200 {"clase":"ok",…}` o `200 {"clase":"no_existe"}`; todo otro status es una falla.
+- Tiempo máximo de 2 s por llamada; no sigue redirecciones. El contrato está en `app/src/contrato/servicios.ts`.
+- Si app falla, el usuario recibe el 404 de siempre y stderr una de estas líneas, seguida de la línea de siempre: `api-permisos: app no responde`, `api-permisos: app tardó de más`, `api-permisos: app rechazó la consulta`, `api-permisos: respuesta de app fuera de contrato`.
+
+Lo que app pide a la API: `GET /interno/permisos/hechos?desde=<cursor>` con la firma, que devuelve `LecturaHechos<HechoPermisos>`. Sin firma válida, la respuesta es el 404 igual a cualquier otro. App lo lee con `fuenteHechosHttp({ url, secreto })` del contrato, que firma por dentro; para verificar las firmas que le manda la API, app usa `verificarFirma` del contrato.
 
 ## Reglas
 
@@ -62,4 +81,4 @@ La API escucha solo en `127.0.0.1`, porque `X-User` se puede falsificar. Los avi
 
 ## Fuera de la v1
 
-Escritura, login, base de datos, despliegue, endpoint de auditoría y persistencia de hechos.
+Escritura, login, base de datos, despliegue, persistencia de hechos, consultas por lote y rotación del secreto.

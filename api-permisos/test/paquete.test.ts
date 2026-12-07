@@ -53,3 +53,22 @@ test('CA-P21: src no contiene any, TODO, enum ni namespace', () => {
     for (const re of [/\bany\b/, /TODO/, /\benum\b/, /\bnamespace\b/]) assert.ok(!re.test(texto), `${nombre}: ${String(re)}`);
   }
 });
+
+test('CA-H19: http.ts verifica con verificarFirma del contrato, sin node:crypto ni secretoValido, y src no compara el secreto con ===, !== ni includes', () => {
+  const http = fuentes().find((f) => f.nombre === 'http.ts')?.texto ?? '';
+  assert.ok(http.includes('verificarFirma'));
+  for (const prohibido of ['node:crypto', 'timingSafeEqual', 'secretoValido']) assert.ok(!http.includes(prohibido), prohibido);
+  const comparacion = /\.secreto\s*[!=]==|[!=]==\s*[\w.]*\.secreto\b|\.secreto\)?\.includes\(|includes\([\w.]*\.secreto\b/;
+  for (const { nombre, texto } of fuentes()) assert.ok(!comparacion.test(texto), nombre);
+});
+
+test('CA-H28: api-permisos/src no menciona x-secreto-servicio ni CABECERA_SECRETO', () => {
+  for (const { nombre, texto } of fuentes()) assert.ok(!texto.includes('x-secreto-servicio') && !texto.includes('CABECERA_SECRETO'), nombre);
+});
+
+test('CA-H24: main.ts usa leerEntorno y lecturasHttp, y no menciona FICHAS ni lectura-memoria', () => {
+  const main = fuentes().find((f) => f.nombre === 'main.ts')?.texto ?? '';
+  assert.ok(main.includes('leerEntorno'));
+  assert.ok(main.includes('lecturasHttp'));
+  assert.ok(!/FICHAS|lectura-memoria/.test(main));
+});

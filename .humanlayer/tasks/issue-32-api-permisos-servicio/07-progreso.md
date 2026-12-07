@@ -1,0 +1,17 @@
+# Progreso issue 32
+- Tamaño: completo (complexity:high, riesgo alto: permisos). Perfil en `docs/issue-workflow.md` (sin `modelos por etapa`: modelo por defecto de cada agente; review con Opus).
+- Etapa 0: autor `ram4-dev`, sin bloqueos, `preparar` OK. Node local v24.23.0. CodeGraph no instalado.
+- Etapa 1: research hecho (01, 02; 2 investigadores).
+- Próximo: etapa 2, architect en modo discusión (03).
+- Etapa 2a: 03 con D1–D16 (prototipos en /tmp/claude-1001/p32). 2 Design Questions de seguridad preguntadas al dueño: Q1 → A (http solo loopback, https cualquiera); Q2 → B (secreto no vacío, sin largo mínimo).
+- Próximo: architect en modo specs (04, 05, 06).
+- Etapa 2b: specs 04 (CA-H1…H24), 05 (firmas, textos fijos, tabla CA → test), 06 (grupo A acoplado A1–A5, grupo B independiente B1, verificación V). Cada CA con test y tarea.
+- Próximo: etapa 3, implementación (A1–A5 un dueño; B1 en paralelo).
+- Etapa 3: B1 (1119bd8), A1 (320f0c6), A2 (a995f80), A3 (8f8ea9b), A4 (46eb078), A5 (siguiente commit). api-permisos 73/73, app 204/204, front 100/100.
+- Próximo: etapa 4, review Opus del diff completo contra main.
+- Etapa 4: review Opus: 0 bloqueantes, 3 menores (secreto no transmisible, barra final en URL, casos E2E faltantes) arreglados en fe66d9a. Re-review: 0 bloqueantes, specs desactualizadas corregidas.
+- Etapa 5: tester todo pasa: intake 315, app 204, api-permisos 73, front 100 (+50 E2E navegador); curl a mano OK; greps de límites vacíos.
+- Próximo: etapa 7, traer main, push y PR.
+- Etapa 7: merge de main (#35, Intake movido a app/src/intake) sin conflictos; tests repetidos: app 526, api-permisos 73, front 100 (+50 E2E navegador). Push y PR.
+- 2026-12-07: el dueño pidió reemplazar el secreto en el header por una firma HMAC por pedido (en esta misma PR #36). Vuelta a etapa 2: architect actualiza 03 (Q3 resuelta), 04, 05, 06.
+- HMAC: 03 (Q3, D17–D23), specs (CA-H25…H28, grupo C). C4 (8271fbd), C1–C3 (9b9770b). Review Opus: 0 bloqueantes, 1 menor (query vacía `/x?` firmada sin `?`) arreglado firmando el href. Tester: app 532, api-permisos 76, front 100 (+50 E2E), curl OK.

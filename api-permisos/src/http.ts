@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, RequestListener, Server, ServerResponse } from 'node:http';
+import { CABECERA_FIRMA, RUTA_HECHOS, verificarFirma } from '../../app/src/contrato/index.ts';
 import { avisarPorDefecto, consultarEstado, consultarPedido } from './consulta.ts';
 import type { Dependencias } from './consulta.ts';
 
@@ -23,7 +24,22 @@ function noEncontrado(res: ServerResponse): void {
 
 async function responder(req: IncomingMessage, res: ServerResponse, deps: Dependencias): Promise<void> {
   try {
-    const ruta = (req.url ?? '').split('?', 1)[0] ?? '';
+    const url = req.url ?? '';
+    const ruta = url.split('?', 1)[0] ?? '';
+    if (ruta === RUTA_HECHOS) {
+      const interno = deps.interno;
+      // url es req.url crudo: la firma cubre la ruta con su query tal como llegó. El || corta antes de verificar.
+      if (req.method !== 'GET' || interno === undefined || (await verificarFirma(req.headers[CABECERA_FIRMA], interno.secreto, 'GET', url)) !== 'valida') {
+        noEncontrado(res);
+        return;
+      }
+      const i = url.indexOf('?');
+      const desde = i < 0 ? null : new URLSearchParams(url.slice(i + 1)).get('desde');   // sin desde: null; repetido: el primero
+      const cuerpoHechos = Buffer.from(JSON.stringify(await interno.hechos.leerDesde(desde)));
+      res.writeHead(200, cabeceras(cuerpoHechos.length));
+      res.end(cuerpoHechos);
+      return;
+    }
     const idEstado = RUTA_ESTADO.exec(ruta)?.[1];
     const idPedido = RUTA_PEDIDO.exec(ruta)?.[1];
     if (req.method !== 'GET' || (idEstado === undefined && idPedido === undefined)) {
