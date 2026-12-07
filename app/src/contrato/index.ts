@@ -5,3 +5,4 @@ export * from './permisos.ts';
 export * from './documentos.ts';
 export * from './ficticios.ts';
 export * from './gestor.ts';
+export * from './servicios.ts';
