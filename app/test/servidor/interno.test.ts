@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CABECERA_FIRMA, firmarPedido, llamarInterno, respuestaDetalle, respuestaFicha, rutaDetalle, rutaFicha,
+  CABECERA_FIRMA, RUTA_ACCESO, RUTA_VISIBLES, firmarConCuerpo, firmarPedido, llamarInterno, respuestaDetalle, respuestaFicha, rutaDetalle, rutaFicha,
 } from '../../src/contrato/index.ts';
 import { T_INC, T_RESP, levantar, mandar, pedir, subir } from './ayudas.ts';
 import type { Pedido } from './ayudas.ts';
@@ -76,5 +76,27 @@ test('#33: /interno/* no se alcanza con X-User por /api/* ni al revés', async (
     await conPedido(s.puerto);
     assert.equal((await pedir(s.puerto, { ruta: '/api/interno/pedidos/P-0001/ficha', xUser: 'carla' })).status, 404);
     assert.equal((await pedir(s.puerto, { ruta: '/interno/pedidos/P-0001/ficha', xUser: 'carla' })).status, 404);
+  } finally { await s.cerrar(); }
+});
+
+test('CA-U31: app no atiende POST /interno/permisos/visibles ni /interno/permisos/acceso: el 404 único', async () => {
+  const s = await levantar(SECRETO);
+  try {
+    const cuerpo = { usuario: 'carla', fichas: [] };
+    const bytes = new TextEncoder().encode(JSON.stringify(cuerpo));
+    for (const ruta of [RUTA_VISIBLES, RUTA_ACCESO]) {
+      const variantes: readonly (readonly [string, Pedido])[] = [
+        ['sin cuerpo ni firma', { metodo: 'POST', ruta }],
+        ['con cuerpo sin firma', { metodo: 'POST', ruta, cuerpo }],
+        ['con firma v1', { metodo: 'POST', ruta, cuerpo, cabeceras: await firmado(ruta, SECRETO, 'POST') }],
+        ['con firma v2 válida', { metodo: 'POST', ruta, cuerpo, cabeceras: { [CABECERA_FIRMA]: await firmarConCuerpo(SECRETO, 'POST', ruta, bytes) } }],
+        ['GET con firma v1', { ruta, cabeceras: await firmado(ruta) }],
+      ];
+      for (const [nombre, p] of variantes) {
+        const r = await pedir(s.puerto, p);
+        assert.equal(r.status, 404, `${ruta} ${nombre}`);
+        assert.equal(r.texto, NO_ENCONTRADO, `${ruta} ${nombre}`);
+      }
+    }
   } finally { await s.cerrar(); }
 });

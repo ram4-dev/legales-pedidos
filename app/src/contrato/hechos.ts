@@ -72,8 +72,9 @@ export type DatosHechoGestor = SinContenido & {
 } & CambioGestor;
 export type HechoGestor = { readonly id: Cursor } & DatosHechoGestor;   // el id lo pone quien persiste
 
-export type HechoPermisos = SinContenido & {
-  readonly id: Cursor; readonly origen: 'permisos'; readonly en: string; readonly pedidoId: string;
-  readonly usuario: UsuarioId | null; readonly accion: 'acceso_permitido' | 'acceso_denegado';
-};
+export type CambioPermisos =
+  | { readonly accion: 'acceso_permitido' | 'acceso_denegado'; readonly pedidoId: string; readonly cantidad?: never }
+  | { readonly accion: 'listado'; readonly cantidad: number; readonly pedidoId?: never };   // cantidad = decisiones devueltas; sin ID de pedido
+export type DatosHechoPermisos = SinContenido & { readonly usuario: UsuarioId | null } & CambioPermisos;   // lo que elige quien registra
+export type HechoPermisos = { readonly id: Cursor; readonly origen: 'permisos'; readonly en: string } & DatosHechoPermisos;
 export type Hecho = HechoIntake | HechoGestor | HechoPermisos;

@@ -51,6 +51,22 @@ test('#33: en circuito.ts nada dentro de enSerie( llama a otro servicio (espejo,
   assert.ok(tramos.length >= 15, `encontró ${tramos.length} tramos`);
   for (const t of tramos) {
     assert.match(t, /\)$/);
-    for (const re of [/\bactualizar\(/, /\bfetch\(/, /\bllamarInterno\(/, /\bo\.permisos\b/, /\bespejo\b/]) assert.doesNotMatch(t, re, t.slice(0, 80));
+    for (const re of [/\bactualizar\(/, /\bfetch\(/, /\bllamarInterno\(/, /\bo\.permisos\b/, /\bespejo\b/, /\bdecisor\b/]) assert.doesNotMatch(t, re, t.slice(0, 80));
   }
+});
+
+test('CA-U28: app/src fuera de contrato/ no menciona camposVisibles, rolSobre, QUE_VE, decidirVisibles ni puedeAcceder', () => {
+  const fuera = archivos(APP_SRC).filter(({ nombre }) => !nombre.replaceAll('\\', '/').startsWith('contrato/'));
+  assert.ok(fuera.length >= 20, `encontró ${fuera.length} archivos`);
+  for (const { nombre, texto } of fuera) {
+    for (const palabra of ['camposVisibles', 'rolSobre', 'QUE_VE', 'decidirVisibles', 'puedeAcceder']) {
+      assert.doesNotMatch(texto, new RegExp(`\\b${palabra}\\b`), `${nombre}: ${palabra}`);
+    }
+  }
+});
+
+test('CA-U29: main.ts arma el decisor con decisorHttp sobre el mismo destino que fuenteHechosHttp', () => {
+  const main = readFileSync(new URL('main.ts', SERVIDOR), 'utf8');
+  assert.match(main, /fuenteHechosHttp\(e\.permisos\)/);
+  assert.match(main, /decisor:\s*decisorHttp\(e\.permisos\b/);
 });

@@ -149,7 +149,7 @@ export function crearMetricas(fuentes: Fuentes<Origen>): Metricas {
       vistas.add(clave);
       nuevos += 1;
       if (h.accion === 'acceso_permitido') permitidos += 1;
-      else denegados += 1;
+      else if (h.accion === 'acceso_denegado') denegados += 1;
     }
 
     cursores = l.cursores;

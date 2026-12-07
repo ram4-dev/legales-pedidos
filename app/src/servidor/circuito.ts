@@ -8,9 +8,9 @@ import type { Adjunto, MensajeAviso, Notificacion } from '../notificaciones/inde
 import type { ResultadoSync } from '../lectura/index.ts';
 import { comandosDeTriage } from '../triage/triage.ts';
 import { comandosDeDespacho } from '../despacho/despacho.ts';
-import { camposVisibles, esAdmin, esDeLegales, rolSobre } from '../contrato/index.ts';
+import { esAdmin, esDeLegales } from '../contrato/index.ts';
 import type {
-  Cursor, DetallePedido, ErrorGestor, EstadoPedido, Faltante, FichaEstado, FuenteHechos, HechoPermisos, TipoPedido, Usuario, UsuarioId,
+  CampoVisible, Cursor, DecisorPermisos, DetallePedido, ErrorGestor, EstadoPedido, Faltante, FichaEstado, FuenteHechos, HechoPermisos, TipoPedido, Usuario, UsuarioId,
 } from '../contrato/index.ts';
 import { createHash } from 'node:crypto';
 import { abrirStore } from '../intake/store.ts';
@@ -58,7 +58,7 @@ export type ResultadoAccion =
   | { readonly clase: 'no_encontrado' };
 export interface FilaPedido {
   readonly id: string; readonly tipo: TipoPedido;
-  readonly estado?: EstadoPedido; readonly responsable?: UsuarioId | null; readonly falta?: readonly Faltante[];   // según camposVisibles, nunca contenido
+  readonly estado?: EstadoPedido; readonly responsable?: UsuarioId | null; readonly falta?: readonly Faltante[];   // según lo que decide la API de permisos, nunca contenido
 }
 // Sin colas: cada persona ve lo que tiene asignado y los pedidos que esperan datos.
 export interface Tablero { readonly incompletos: readonly FilaPedido[]; readonly mios: readonly FilaPedido[] }
@@ -82,13 +82,21 @@ export interface Circuito {
   auditoria(u: Usuario, pedidoId?: string): Promise<readonly EntradaAuditoria[] | undefined>;
   metricas(u: Usuario): Promise<Indicadores | undefined>;
 }
-export interface OpcionesCircuito { readonly reloj?: () => string; readonly bandejaDemo: string; readonly permisos: FuenteHechos<HechoPermisos> }
+export interface OpcionesCircuito { readonly reloj?: () => string; readonly bandejaDemo: string; readonly permisos: FuenteHechos<HechoPermisos>; readonly decisor: DecisorPermisos }
 
 // El texto queda en el buzón simulado del remitente: solo `textoEnviado` lo devuelve, y solo a esa persona.
 interface Registrado {
   readonly idOrigen: string; readonly remitente: string; readonly canal: CanalSimulado; readonly pedidoId: string; readonly en: string;
   readonly asunto?: string; readonly cuerpo: string; readonly nombresAdjuntos: readonly string[];
 }
+
+interface Candidato { readonly ficha: FichaEstado; readonly tipo: TipoPedido }
+const fila = (c: Candidato, campos: readonly CampoVisible[]): FilaPedido => ({
+  id: c.ficha.id, tipo: c.tipo,
+  ...(campos.includes('estado') ? { estado: c.ficha.estado } : {}),
+  ...(campos.includes('responsable') ? { responsable: c.ficha.responsable } : {}),
+  ...(campos.includes('falta') ? { falta: c.ficha.falta } : {}),
+});
 
 export function crearCircuito(o: OpcionesCircuito): Circuito {
   const reloj = o.reloj ?? crearReloj();
@@ -220,27 +228,23 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
       if (r.clase === 'sin_cambio') return { clase: 'sin_cambio' };
       return { clase: 'error', error: r.error };
     }),
-    tablero: (u) => enSerie(async (): Promise<Tablero | undefined> => {
+    // Una foto en la cola, se suelta la cola y recién entonces se le pregunta a permisos.
+    tablero: async (u): Promise<Tablero | undefined> => {
       if (!esDeLegales(u)) return undefined;
-      const intake = store.leerResultado().pedidos;
-      const tipoDe = (id: string): TipoPedido => intake.find((i) => i.id === id)?.tipo ?? 'desconocido';
-      const fila = (f: ReturnType<typeof fichaDe>, tipo: TipoPedido): FilaPedido => {
-        const c = camposVisibles(u, f);
-        return {
-          id: f.id, tipo,
-          ...(c.includes('estado') ? { estado: f.estado } : {}),
-          ...(c.includes('responsable') ? { responsable: f.responsable } : {}),
-          ...(c.includes('falta') ? { falta: f.falta } : {}),
-        };
-      };
-      const delGestor = new Map((await gestor.pedidos()).map((g) => [g.id, g]));
-      const filasDe = (gs: readonly (typeof delGestor extends Map<string, infer G> ? G : never)[]): FilaPedido[] =>
-        gs.flatMap((g) => { const i = intake.find((x) => x.id === g.id); return i === undefined ? [] : [fila(fichaDe(i, g), i.tipo)]; });
-      return {
-        incompletos: intake.filter((i) => i.estado === 'incompleto' && !delGestor.has(i.id)).map((i) => fila(fichaDe(i, undefined), tipoDe(i.id))),
-        mios: filasDe([...delGestor.values()].filter((g) => 'responsable' in g && g.responsable === u.id)),
-      };
-    }),
+      const foto = await enSerie(async () => {
+        const intake = store.leerResultado().pedidos;
+        const delGestor = new Map((await gestor.pedidos()).map((g) => [g.id, g]));
+        const incompletos: Candidato[] = intake.filter((i) => i.estado === 'incompleto' && !delGestor.has(i.id))
+          .map((i) => ({ ficha: fichaDe(i, undefined), tipo: i.tipo }));
+        const mios: Candidato[] = [...delGestor.values()].filter((g) => 'responsable' in g && g.responsable === u.id)
+          .flatMap((g) => { const i = intake.find((x) => x.id === g.id); return i === undefined ? [] : [{ ficha: fichaDe(i, g), tipo: i.tipo }]; });
+        return { incompletos, mios };
+      });
+      const ds = await o.decisor.visibles(u.id, [...foto.incompletos, ...foto.mios].map((c) => c.ficha));
+      const campos = new Map(ds.map(({ id, campos }) => [id, campos]));
+      const filas = (cs: readonly Candidato[]): FilaPedido[] => cs.flatMap((c) => { const k = campos.get(c.ficha.id); return k === undefined ? [] : [fila(c, k)]; });
+      return { incompletos: filas(foto.incompletos), mios: filas(foto.mios) };
+    },
     notificaciones: (u) => enSerie(async () => {
       sincronizado(await avisosDeLegales.sincronizar());
       const email = u.email.toLowerCase();
@@ -317,30 +321,41 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
       const encabezados = [...(r.asunto === undefined ? [] : [`Asunto: ${r.asunto}`]), ...(r.nombresAdjuntos.length === 0 ? [] : [`Adjuntos: ${r.nombresAdjuntos.join(', ')}`])];
       return `${encabezados.join('\n')}\n\n${r.cuerpo}`;
     }),
-    // Un adjunto del pedido, solo para quien puede ver los adjuntos (la persona de Legales que lo tomó).
-    adjunto: (u, pedidoId, indice) => enSerie(async (): Promise<Descarga | undefined> => {
-      const i = store.leerResultado().pedidos.find((p) => p.id === pedidoId);
-      if (i === undefined || !camposVisibles(u, fichaDe(i, await gestor.pedido(pedidoId))).includes('adjuntos')) return undefined;
-      const a = adjuntoDelPedido(i, indice);
-      const contenido = a === undefined ? undefined : archivos.get(a.sha256);
-      return a === undefined || contenido === undefined ? undefined : { nombre: a.nombre, contenido };
-    }),
-    // Solo el solicitante de un pedido completado, y solo la versión entregada: lo mismo que le llegó adjunto.
-    entrega: (u, pedidoId) => enSerie(async (): Promise<Entrega | undefined> => {
-      const i = store.leerResultado().pedidos.find((p) => p.id === pedidoId);
-      if (i === undefined) return undefined;
-      const f = fichaDe(i, await gestor.pedido(pedidoId));
-      if (u.rol === 'admin' || rolSobre(u, f) !== 'solicitante' || f.estado !== 'completado') return undefined;
-      const v = await repo.vigente(pedidoId);
-      const contenido = v === undefined ? undefined : await repo.contenido(pedidoId, v.version);
-      return v === undefined || contenido === undefined ? undefined : { nombre: nombreEntrega(pedidoId, v.version), contenido };
-    }),
-    misPedidos: (u) => enSerie(async () => {
-      const ids: string[] = [];
-      for (const i of store.leerResultado().pedidos) {
-        if (rolSobre(u, fichaDe(i, await gestor.pedido(i.id))) === 'solicitante') ids.push(i.id);
-      }
-      return ids.sort();
-    }),
+    // Un adjunto del pedido, solo si la API de permisos lo permite: la foto (ficha y bytes) sale de un solo tramo de la cola.
+    adjunto: async (u, pedidoId, indice): Promise<Descarga | undefined> => {
+      const foto = await enSerie(async () => {
+        const i = store.leerResultado().pedidos.find((p) => p.id === pedidoId);
+        if (i === undefined) return undefined;
+        const a = adjuntoDelPedido(i, indice);
+        const contenido = a === undefined ? undefined : archivos.get(a.sha256);
+        const descarga: Descarga | undefined = a === undefined || contenido === undefined ? undefined : { nombre: a.nombre, contenido };
+        return { ficha: fichaDe(i, await gestor.pedido(pedidoId)), descarga };
+      });
+      if (foto === undefined) return undefined;
+      return (await o.decisor.acceso('adjunto', u.id, foto.ficha)) === 'permitido' ? foto.descarga : undefined;
+    },
+    // Solo si la API de permisos lo permite, y solo la versión entregada: lo mismo que le llegó adjunto.
+    entrega: async (u, pedidoId): Promise<Entrega | undefined> => {
+      const foto = await enSerie(async () => {
+        const i = store.leerResultado().pedidos.find((p) => p.id === pedidoId);
+        if (i === undefined) return undefined;
+        const ficha = fichaDe(i, await gestor.pedido(pedidoId));
+        const v = await repo.vigente(pedidoId);
+        const contenido = v === undefined ? undefined : await repo.contenido(pedidoId, v.version);
+        const entrega: Entrega | undefined = v === undefined || contenido === undefined ? undefined : { nombre: nombreEntrega(pedidoId, v.version), contenido };
+        return { ficha, entrega };
+      });
+      if (foto === undefined) return undefined;
+      return (await o.decisor.acceso('entrega', u.id, foto.ficha)) === 'permitido' ? foto.entrega : undefined;
+    },
+    misPedidos: async (u) => {
+      const fichas = await enSerie(async () => {
+        const r: FichaEstado[] = [];
+        for (const i of store.leerResultado().pedidos) r.push(fichaDe(i, await gestor.pedido(i.id)));
+        return r;
+      });
+      const ds = await o.decisor.visibles(u.id, fichas);
+      return ds.filter((d) => d.rol === 'solicitante').map((d) => d.id).sort();
+    },
   };
 }

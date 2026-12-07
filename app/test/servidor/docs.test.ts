@@ -30,3 +30,29 @@ test('#33: las D3 y D7 de #24 quedan marcadas como reemplazadas', () => {
     assert.ok(linea?.includes('*Reemplazada por #33'), `${d} no está marcada`);
   }
 });
+
+test('CA-U32: docs/decisiones.md dice quién decide qué, la consulta por lote, por qué app manda las fichas y la tabla de controles al día', () => {
+  const md = leer('../../../docs/decisiones.md');
+  for (const s of [
+    '**La API de permisos decide qué ve cada uno de cada pedido.**', 'consulta por lote', '/interno/permisos/visibles', '/interno/permisos/acceso',
+    '**B3**', '**B2**', '**B1**', 'puedeAcceder',
+  ]) assert.ok(md.includes(s), `falta «${s}»`);
+  const filas = [
+    '| Autorización por pedido en la API | Hecho en la API de permisos |',
+    '| 404 indistinguible para no autorizados | Hecho en la API de permisos y en app |',
+    '| Ver estado ≠ ver contenido | Hecho en la API de permisos |',
+  ];
+  const lineas = md.split(/\r?\n/);
+  for (const f of filas) assert.ok(lineas.includes(f), `falta la fila «${f}»`);
+  for (const f of filas) assert.ok(!f.endsWith('| A construir |'));
+  assert.ok(!lineas.some((l) => /^\| (Autorización por pedido en la API|404 indistinguible para no autorizados|Ver estado ≠ ver contenido) \|.*A construir/.test(l)));
+});
+
+test('CA-U32: app/README.md documenta el decisor de permisos y ya no dice que app decide las cuatro pantallas', () => {
+  const md = leer('../../README.md');
+  for (const s of ['DecisorPermisos', 'decisorHttp', '/interno/permisos/visibles', '/interno/permisos/acceso', 'app: permisos no decidió, se niega']) {
+    assert.ok(md.includes(s), `falta «${s}»`);
+  }
+  assert.ok(!md.includes('Hasta la autorización por lote'));
+  assert.ok(!md.includes('el resto de `/api/*` no depende de ella'));
+});

@@ -6,10 +6,12 @@ export type Quien =
   | { readonly clase: 'usuario'; readonly id: UsuarioId }
   | { readonly clase: 'modulo'; readonly modulo: 'intake' | 'gestor' | 'triage' }
   | { readonly clase: 'sin_identificar' };
-export type EntradaAuditoria = Readonly<{
-  id: Cursor; origen: Origen; en: string; pedidoId: string; quien: Quien;
-  accion: HechoIntake['accion'] | HechoGestor['accion'] | HechoPermisos['accion'];
-}> & ({ readonly origen: 'gestor'; readonly de: EstadoGestor | null; readonly a: EstadoGestor } | { readonly origen: 'intake' | 'permisos' });
+type BaseEntrada = { readonly id: Cursor; readonly en: string; readonly quien: Quien };
+export type EntradaAuditoria = BaseEntrada & (
+  | { readonly origen: 'gestor'; readonly pedidoId: string; readonly accion: HechoGestor['accion']; readonly de: EstadoGestor | null; readonly a: EstadoGestor }
+  | { readonly origen: 'intake'; readonly pedidoId: string; readonly accion: HechoIntake['accion'] }
+  | { readonly origen: 'permisos'; readonly pedidoId: string; readonly accion: 'acceso_permitido' | 'acceso_denegado' }
+  | { readonly origen: 'permisos'; readonly accion: 'listado'; readonly cantidad: number; readonly pedidoId?: never });
 
 export interface Auditoria {
   sincronizar(): Promise<ResultadoSync>;
@@ -29,12 +31,11 @@ function aEntrada(h: Hecho): EntradaAuditoria {
       return Object.freeze({ id: h.id, origen: 'gestor', en: h.en, pedidoId: h.pedidoId, quien: quienDe(h.actor), accion: h.accion, de: h.de, a: h.a } as const);
     case 'intake':
       return Object.freeze({ id: h.id, origen: 'intake', en: h.en, pedidoId: h.pedidoId, quien: Object.freeze({ clase: 'modulo', modulo: 'intake' } as const), accion: h.accion } as const);
-    case 'permisos':
-      return Object.freeze({
-        id: h.id, origen: 'permisos', en: h.en, pedidoId: h.pedidoId,
-        quien: Object.freeze(h.usuario === null ? { clase: 'sin_identificar' } as const : { clase: 'usuario', id: h.usuario } as const),
-        accion: h.accion,
-      } as const);
+    case 'permisos': {
+      const quien = Object.freeze(h.usuario === null ? { clase: 'sin_identificar' } as const : { clase: 'usuario', id: h.usuario } as const);
+      if (h.accion === 'listado') return Object.freeze({ id: h.id, origen: 'permisos', en: h.en, quien, accion: 'listado', cantidad: h.cantidad } as const);
+      return Object.freeze({ id: h.id, origen: 'permisos', en: h.en, pedidoId: h.pedidoId, quien, accion: h.accion } as const);
+    }
   }
 }
 

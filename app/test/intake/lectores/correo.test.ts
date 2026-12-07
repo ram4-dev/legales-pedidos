@@ -92,8 +92,8 @@ test('sin Message-ID usa eml:<archivo>', async () => {
 });
 
 test('In-Reply-To con varios IDs y repetidos en References se deduplican', async () => {
-  const m = await leerCorreo('a.eml', eml([...BASE, 'In-Reply-To: <a@x.test> <b@x.test>', 'References: <b@x.test> <c@x.test>']));
-  assert.deepEqual(m.hiloOrigen, ['a@x.test', 'b@x.test', 'c@x.test']);
+  const m = await leerCorreo('a.eml', eml([...BASE, 'In-Reply-To: <a@empresa.test> <b@empresa.test>', 'References: <b@empresa.test> <c@empresa.test>']));
+  assert.deepEqual(m.hiloOrigen, ['a@empresa.test', 'b@empresa.test', 'c@empresa.test']);
 });
 
 test('sin From lanza sin_remitente', async () => {

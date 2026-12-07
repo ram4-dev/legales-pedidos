@@ -48,3 +48,36 @@ export function camposVisibles(u: Usuario | undefined, f: FichaEstado | undefine
   if (u === undefined || f === undefined) return [];
   return QUE_VE[rolSobre(u, f)];
 }
+
+export const ACCESOS = ['adjunto', 'entrega'] as const;
+export type Acceso = (typeof ACCESOS)[number];
+export const RESULTADOS_ACCESO = ['permitido', 'denegado'] as const;
+export type ResultadoAcceso = (typeof RESULTADOS_ACCESO)[number];
+
+// Lo que la API de permisos responde por cada pedido visible. Nunca datos de la ficha.
+export interface DecisionVisible {
+  readonly id: string;
+  readonly rol: RolSobrePedido;                 // decidirVisibles nunca da otro_empleado
+  readonly campos: readonly CampoVisible[];     // no vacío
+}
+
+// Una decisión por ficha con campos visibles, en el orden recibido. u undefined -> [].
+export function decidirVisibles(u: Usuario | undefined, fichas: readonly FichaEstado[]): readonly DecisionVisible[] {
+  if (u === undefined) return [];
+  const r: DecisionVisible[] = [];
+  for (const f of fichas) {
+    const rol = rolSobre(u, f);
+    const campos = QUE_VE[rol];
+    if (campos.length > 0) r.push({ id: f.id, rol, campos: [...campos] });
+  }
+  return r;
+}
+
+// adjunto: camposVisibles(u, f) incluye 'adjuntos' (solo el responsable actual).
+// entrega: u es solicitante de f y f.estado === 'completado'. El admin ya es otro_empleado en rolSobre.
+// u undefined -> 'denegado'.
+export function puedeAcceder(a: Acceso, u: Usuario | undefined, f: FichaEstado): ResultadoAcceso {
+  if (u === undefined) return 'denegado';
+  const si = a === 'adjunto' ? camposVisibles(u, f).includes('adjuntos') : rolSobre(u, f) === 'solicitante' && f.estado === 'completado';
+  return si ? 'permitido' : 'denegado';
+}

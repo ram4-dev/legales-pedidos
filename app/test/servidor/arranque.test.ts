@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { llamarInterno, rutaFicha } from '../../src/contrato/index.ts';
-import { lanzar, pedir, puertoLibre } from './ayudas.ts';
+import { lanzar, lanzarPermisos, pedir, puertoLibre } from './ayudas.ts';
 
 const SECRETO = 'secreto-arranque-2d7f';
 const conSecreto = (env: Record<string, string | undefined>): Record<string, string | undefined> => ({ SECRETO_SERVICIOS: SECRETO, ...env });
@@ -63,12 +63,16 @@ test('CA-F2: al reiniciar app no queda ningún pedido y no hay *.sqlite ni *.db 
     .filter((n) => !n.split('/').includes('node_modules') && !n.startsWith('.git/') && /\.(sqlite|db)(-[a-z]+)?$/.test(n));
   const antes = bases();
   const p1 = await puertoLibre();
-  const a = lanzar(conSecreto({ PUERTO: String(p1) }));
+  // «Mis pedidos» lo decide la API de permisos: con ella arriba (real), laura ve su pedido.
+  const pp = await puertoLibre();
+  const a = lanzar(conSecreto({ PUERTO: String(p1), URL_PERMISOS: `http://127.0.0.1:${pp}` }));
   await a.linea;
+  const permisos = await lanzarPermisos(`http://127.0.0.1:${p1}`, SECRETO, pp);
   const r = await pedir(p1, { metodo: 'POST', ruta: '/api/simulador/mensajes', xUser: 'laura', cuerpo: { canal: 'chat', cuerpo: 'Necesito un NDA' } });
   assert.equal(r.status, 200);
   assert.equal((await pedir(p1, { ruta: '/api/mis-pedidos', xUser: 'laura' })).texto, '["P-0001"]');
   await a.terminar();
+  await permisos.terminar();
   const p2 = await puertoLibre();
   const b = lanzar(conSecreto({ PUERTO: String(p2) }));
   try {

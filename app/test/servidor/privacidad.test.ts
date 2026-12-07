@@ -117,7 +117,7 @@ test('CA-F31: claves exactas por ruta y por rol', async () => {
     assert.deepEqual(Object.keys(mios[0] ?? {}).sort(), ['estado', 'falta', 'id', 'responsable', 'tipo']);
     // Auditoría: solo claves de entrada, sin contenido.
     for (const e of JSON.parse(de('irene', '/api/auditoria').texto) as Record<string, unknown>[]) {
-      for (const k of Object.keys(e)) assert.ok(['id', 'origen', 'en', 'pedidoId', 'quien', 'accion', 'de', 'a'].includes(k), k);
+      for (const k of Object.keys(e)) assert.ok(['id', 'origen', 'en', 'pedidoId', 'quien', 'accion', 'de', 'a', 'cantidad'].includes(k), k);
     }
   } finally { await s.cerrar(); }
 });

@@ -18,7 +18,7 @@ npm test
 - **Vocabulario y usuarios**: canales, tipos de pedido, estados del Intake y del Gestor, rutas, faltantes, áreas, roles (`solicitante`, `legales`, `empleado` y `admin`, con `esAdmin`) y `Usuario`.
 - **Hechos**: `HechoIntake`, `HechoGestor` y `HechoPermisos`, la interfaz `FuenteHechos<H>` con `leerDesde(cursor)`, y `cursor`/`numeroDeCursor` para el formato del cursor. Los hechos nunca llevan contenido.
 - **Gestor**: `decidir` (función pura de transición e idempotencia por `requestId`), `huellaDe`, `ComandoGestor`, `PedidoGestor` y la interfaz `Gestor`.
-- **Permisos**: `QUE_VE`, `rolSobre`, `camposVisibles`, `LecturaEstado` y `LecturaContenido` (con `DetallePedido`, `ContenidoPedido` y `AdjuntoVisible`: el contenido que solo ve quien tomó el pedido).
+- **Permisos**: `QUE_VE`, `rolSobre`, `camposVisibles`, `decidirVisibles`, `puedeAcceder`, `LecturaEstado` y `LecturaContenido` (con `DetallePedido`, `ContenidoPedido` y `AdjuntoVisible`: el contenido que solo ve quien tomó el pedido).
 - **Documentos**: `RepositorioDocumentos`, `VersionDocumento` y `linkInterno`.
 - **Datos ficticios** (11 usuarios, con el admin `irene`): `USUARIOS`, `usuarioPorId`, `contextoFicticio`, `FICHAS` y `HECHOS_EJEMPLO`, todos con correos `empresa.test`.
 
@@ -104,11 +104,11 @@ Un servidor HTTP con el circuito y su estado (#33). `crearCircuito` (`circuito.t
 
 `http.ts` atiende:
 
-- `/api/*`: las rutas de la interfaz, con `X-User` (ver la tabla de [`front/README.md`](../front/README.md)). Hasta la autorización por lote, el tablero, los adjuntos, la entrega y «mis pedidos» se siguen decidiendo acá con `camposVisibles` y `rolSobre`.
+- `/api/*`: las rutas de la interfaz, con `X-User` (ver la tabla de [`front/README.md`](../front/README.md)). El tablero, los adjuntos, la entrega y «mis pedidos» los decide la API de permisos con `DecisorPermisos` (`decisorHttp` del contrato, vía `/interno/permisos/visibles` y `/interno/permisos/acceso`): app saca una foto en `enSerie`, suelta la cola y pregunta. Si la API no responde o responde fuera de contrato, esas pantallas quedan vacías o en 404 y stderr dice `app: permisos no decidió, se niega`. **Límite conocido:** con más de ~4000 pedidos la consulta por lote pasa el tope de 1 MiB (`TOPE_CONSULTA`), permisos responde 404 y app niega: el tablero y «mis pedidos» quedan vacíos.
 - `GET /interno/pedidos/{id}/ficha` y `GET /interno/pedidos/{id}/detalle`: para la API de permisos. Responden `{"clase":"ok","ficha":…}` (o `detalle`) o `{"clase":"no_existe"}`. Exigen la firma `x-firma-servicio` del contrato (`verificarFirma`) sobre la ruta cruda con su query, y no miran `X-User`. Sin firma válida, con otro método o con una ruta interna desconocida: el 404 único.
 - Cualquier otra ruta, también `/` y `/pedidos/*`: `404 {"error":"no encontrado"}`. app no sirve la interfaz.
 
-Auditoría y Métricas leen los hechos de acceso de la API de permisos con `fuenteHechosHttp` (`FuenteHechos<HechoPermisos>`, de `/interno/permisos/hechos`), a través de un espejo local (`espejo-permisos.ts`): `/api/auditoria` y `/api/metricas` primero miran que sea un admin, después traen lo nuevo al espejo fuera de la cola (una lectura a la vez) y recién entonces, en `enSerie`, sincronizan y responden. Si la API de permisos no responde, `/api/auditoria` y `/api/metricas` dan `500 {"error":"error interno"}` y stderr dice `app: error inesperado`; el resto de `/api/*` no depende de ella.
+Auditoría y Métricas leen los hechos de acceso de la API de permisos con `fuenteHechosHttp` (`FuenteHechos<HechoPermisos>`, de `/interno/permisos/hechos`), a través de un espejo local (`espejo-permisos.ts`): `/api/auditoria` y `/api/metricas` primero miran que sea un admin, después traen lo nuevo al espejo fuera de la cola (una lectura a la vez) y recién entonces, en `enSerie`, sincronizan y responden. Si la API de permisos no responde, `/api/auditoria` y `/api/metricas` dan `500 {"error":"error interno"}` y stderr dice `app: error inesperado`.
 
 `main.ts` lee el entorno y escucha solo en `127.0.0.1`. Lo levanta `cd front && npm start` junto con los otros dos servicios; solo: `SECRETO_SERVICIOS=<secreto> node src/servidor/main.ts`.
 

@@ -19,7 +19,7 @@ export type Lectura<O extends Origen> =
 const ACCIONES_GESTOR: Readonly<Record<HechoGestor['accion'], null>> = {
   ingresado: null, ruta_asignada: null, tomado: null, escalado: null, datos_pedidos: null, version_subida: null, listo: null, completado: null,
 };
-const ACCIONES_PERMISOS: Readonly<Record<HechoPermisos['accion'], null>> = { acceso_permitido: null, acceso_denegado: null };
+const ACCIONES_PERMISOS: Readonly<Record<HechoPermisos['accion'], null>> = { acceso_permitido: null, acceso_denegado: null, listado: null };
 
 function accionValida(origen: Origen, accion: unknown): boolean {
   if (typeof accion !== 'string') return false;

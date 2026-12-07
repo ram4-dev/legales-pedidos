@@ -1,8 +1,12 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, RequestListener, Server, ServerResponse } from 'node:http';
-import { CABECERA_FIRMA, RUTA_HECHOS, verificarFirma } from '../../app/src/contrato/index.ts';
+import {
+  CABECERA_FIRMA, RUTA_ACCESO, RUTA_HECHOS, RUTA_VISIBLES, TOPE_CONSULTA, consultaAcceso, consultaVisibles, verificarFirma, verificarFirmaConCuerpo,
+} from '../../app/src/contrato/index.ts';
 import { avisarPorDefecto, consultarEstado, consultarPedido } from './consulta.ts';
 import type { Dependencias } from './consulta.ts';
+import { leerCuerpo } from './cuerpo.ts';
+import { AVISO_CONSULTA, decidirAcceso, decidirLote } from './decision.ts';
 
 // Mismo formato de ID que valida el Intake (app/src/intake/hechos.ts). El contrato no lo exporta.
 export const RUTA_ESTADO = /^\/pedidos\/(P-\d{4,})\/estado$/;
@@ -26,6 +30,35 @@ async function responder(req: IncomingMessage, res: ServerResponse, deps: Depend
   try {
     const url = req.url ?? '';
     const ruta = url.split('?', 1)[0] ?? '';
+    if (ruta === RUTA_VISIBLES || ruta === RUTA_ACCESO) {
+      const interno = deps.interno;
+      // 1. Método, ruta exacta (sin query) e interno configurado. No se lee nada.
+      if (req.method !== 'POST' || url !== ruta || interno === undefined) { noEncontrado(res); return; }
+      // 2. Cuerpo con tope. Pasado el tope o con error del stream: el 404.
+      const bytes = await leerCuerpo(req, TOPE_CONSULTA);
+      // 3. Firma v2 sobre método, url crudo, t y los bytes recibidos, ANTES de parsear: nada sin autenticar se parsea.
+      if (bytes === undefined || (await verificarFirmaConCuerpo(req.headers[CABECERA_FIRMA], interno.secreto, 'POST', url, bytes)) !== 'valida') {
+        noEncontrado(res);
+        return;
+      }
+      // 4. JSON y forma de la consulta. Inválido: aviso fijo y el 404, sin hecho.
+      const valor = parsear(bytes);
+      const lote = ruta === RUTA_VISIBLES ? consultaVisibles(valor) : undefined;
+      const puntual = ruta === RUTA_ACCESO ? consultaAcceso(valor) : undefined;
+      if (lote === undefined && puntual === undefined) {
+        (deps.avisar ?? avisarPorDefecto)(AVISO_CONSULTA);
+        noEncontrado(res);
+        return;
+      }
+      // 5. Decidir y registrar (decision.ts). Registro fallido -> undefined -> el 404 (el aviso lo da decision.ts).
+      const r = lote !== undefined ? await decidirLote(lote, deps) : puntual !== undefined ? await decidirAcceso(puntual, deps) : undefined;
+      if (r === undefined) { noEncontrado(res); return; }
+      // 6. 200 con solo la decisión, armada clave por clave en decision.ts.
+      const cuerpoDecision = Buffer.from(JSON.stringify(r));
+      res.writeHead(200, cabeceras(cuerpoDecision.length));
+      res.end(cuerpoDecision);
+      return;
+    }
     if (ruta === RUTA_HECHOS) {
       const interno = deps.interno;
       // url es req.url crudo: la firma cubre la ruta con su query tal como llegó. El || corta antes de verificar.
@@ -60,6 +93,10 @@ async function responder(req: IncomingMessage, res: ServerResponse, deps: Depend
     (deps.avisar ?? avisarPorDefecto)(AVISO_INESPERADO);
     if (!res.headersSent) noEncontrado(res);
   }
+}
+
+function parsear(bytes: Uint8Array): unknown {
+  try { return JSON.parse(Buffer.from(bytes).toString('utf8')) as unknown; } catch { return undefined; }
 }
 
 export function crearManejador(deps: Dependencias): RequestListener {

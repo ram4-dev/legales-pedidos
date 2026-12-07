@@ -18,5 +18,5 @@ export interface RepositorioDocumentos {   // lo implementa #21 (ficticio, en me
   subirVersion(p: { readonly requestId: string; readonly pedidoId: string; readonly por: UsuarioId; readonly contenido: Uint8Array }): Promise<ResultadoSubida>;
   vigente(pedidoId: string): Promise<VersionDocumento | undefined>;          // una sola vigente: la última
   historial(pedidoId: string): Promise<readonly VersionDocumento[]>;
-  contenido(pedidoId: string, version: number): Promise<Uint8Array | undefined>;   // no autoriza: autoriza quien llama con camposVisibles
+  contenido(pedidoId: string, version: number): Promise<Uint8Array | undefined>;   // no autoriza: autoriza la API de permisos
 }

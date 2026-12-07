@@ -203,3 +203,12 @@ test('CA-N5: leerNuevos propaga el rechazo de la fuente', async () => {
   const r = await leerNuevos(f, ['intake', 'gestor'], { intake: null, gestor: null });
   assert.equal(r.clase, 'ok');
 });
+
+test('CA-U26: leerNuevos acepta hechos de permisos con accion listado', async () => {
+  const f = fuentesFicticias(HECHOS_EJEMPLO);
+  f.permisos.agregar({ id: 'permisos:9', origen: 'permisos', en: '2026-12-01T09:30:00.000Z', usuario: 'carla', accion: 'listado', cantidad: 2 });
+  const r = await leerNuevos(f, ['permisos'], { permisos: null });
+  assert.equal(r.clase, 'ok');
+  if (r.clase !== 'ok') return;
+  assert.deepEqual(r.hechos.permisos.at(-1), { id: 'permisos:9', origen: 'permisos', en: '2026-12-01T09:30:00.000Z', usuario: 'carla', accion: 'listado', cantidad: 2 });
+});

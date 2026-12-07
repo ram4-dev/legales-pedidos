@@ -5,8 +5,8 @@ import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
-import { fuenteHechosHttp } from '../../src/contrato/index.ts';
-import type { FuenteHechos, HechoPermisos } from '../../src/contrato/index.ts';
+import { decidirVisibles, decisorHttp, fuenteHechosHttp, puedeAcceder, usuarioPorId } from '../../src/contrato/index.ts';
+import type { DecisorPermisos, FuenteHechos, HechoPermisos } from '../../src/contrato/index.ts';
 import { crearReloj } from '../../src/servidor/reloj.ts';
 import { iniciar } from '../../src/servidor/http.ts';
 import type { Servidor } from '../../src/servidor/http.ts';
@@ -28,14 +28,33 @@ export interface Respuesta { readonly status: number; readonly cabeceras: Record
 export const nuevoSecreto = (): string => randomBytes(32).toString('hex');
 const SIN_PERMISOS: FuenteHechos<HechoPermisos> = { leerDesde: () => Promise.reject(new Error('sin permisos')) };
 
-// app en este proceso, sin API de permisos: /api/auditoria y /api/metricas dan 500.
-export async function levantar(secreto: string = nuevoSecreto()): Promise<Servidor> {
-  return iniciar({ puerto: 0, reloj: relojFijo(), avisar: () => {}, secreto, permisos: SIN_PERMISOS });
+// Las reglas del contrato en memoria: lo que antes decidía app. Los tests sí pueden importar decidirVisibles y puedeAcceder.
+export const DECISOR_MEMORIA: DecisorPermisos = {
+  visibles: async (usuario, fichas) => decidirVisibles(usuario === null ? undefined : usuarioPorId(usuario), fichas),
+  acceso: async (a, usuario, ficha) => puedeAcceder(a, usuario === null ? undefined : usuarioPorId(usuario), ficha),
+};
+export const DECISOR_CAIDO: DecisorPermisos = { visibles: async () => [], acceso: async () => 'denegado' };
+// Un decisor que delega en otro que se puede cambiar en medio del test.
+export function decisorCambiable(inicial: DecisorPermisos): { readonly decisor: DecisorPermisos; usar(d: DecisorPermisos): void } {
+  let actual = inicial;
+  return {
+    decisor: { visibles: (u, f) => actual.visibles(u, f), acceso: (a, u, f) => actual.acceso(a, u, f) },
+    usar: (d) => { actual = d; },
+  };
+}
+
+// app en este proceso, sin API de permisos: /api/auditoria y /api/metricas dan 500. Decide con las reglas en memoria.
+export async function levantar(secreto: string = nuevoSecreto(), o: { readonly decisor?: DecisorPermisos } = {}): Promise<Servidor> {
+  return iniciar({ puerto: 0, reloj: relojFijo(), avisar: () => {}, secreto, permisos: SIN_PERMISOS, decisor: o.decisor ?? DECISOR_MEMORIA });
 }
 
 const MAIN_PERMISOS = fileURLToPath(new URL('../../../api-permisos/src/main.ts', import.meta.url));
 
-export interface ConPermisos extends Servidor { readonly permisos: number }
+export interface ConPermisos extends Servidor {
+  readonly permisos: number;
+  readonly avisosDecisor: readonly string[];   // lo que avisó decisorHttp
+  cortarPermisos(): Promise<void>;             // termina el proceso hijo; cerrar() sigue funcionando
+}
 
 // Lanza la API de permisos real (`node api-permisos/src/main.ts`) apuntada a `urlApp` y espera su línea de arranque.
 export async function lanzarPermisos(urlApp: string, secreto: string, puertoPedido = 0): Promise<{ puerto: number; terminar(): Promise<void> }> {
@@ -60,14 +79,23 @@ export async function lanzarPermisos(urlApp: string, secreto: string, puertoPedi
 export const servicio = (s: ConPermisos, ruta: string): number => (ruta.startsWith('/pedidos/') ? s.permisos : s.puerto);
 
 // app en este proceso y la API de permisos real como proceso hijo, con el mismo secreto. `/pedidos/*` va a `permisos`.
+// app decide con el proceso real: el decisor arranca caído y se conecta cuando se sabe el puerto del hijo.
 export async function levantarConPermisos(): Promise<ConPermisos> {
   const secreto = nuevoSecreto();
   let fuente = SIN_PERMISOS;
-  const app = await iniciar({ puerto: 0, reloj: relojFijo(), avisar: () => {}, secreto, permisos: { leerDesde: (d) => fuente.leerDesde(d) } });
+  const avisosDecisor: string[] = [];
+  const decisor = decisorCambiable(DECISOR_CAIDO);
+  const app = await iniciar({ puerto: 0, reloj: relojFijo(), avisar: () => {}, secreto, permisos: { leerDesde: (d) => fuente.leerDesde(d) }, decisor: decisor.decisor });
   try {
     const p = await lanzarPermisos(`http://127.0.0.1:${app.puerto}`, secreto);
-    fuente = fuenteHechosHttp({ url: `http://127.0.0.1:${p.puerto}`, secreto });
-    return { puerto: app.puerto, permisos: p.puerto, cerrar: async () => { await p.terminar(); await app.cerrar(); } };
+    const destino = { url: `http://127.0.0.1:${p.puerto}`, secreto };
+    fuente = fuenteHechosHttp(destino);
+    decisor.usar(decisorHttp(destino, (l) => { avisosDecisor.push(l); }));
+    return {
+      puerto: app.puerto, permisos: p.puerto, avisosDecisor,
+      cortarPermisos: p.terminar,
+      cerrar: async () => { await p.terminar(); await app.cerrar(); },
+    };
   } catch (e) {
     await app.cerrar();
     throw e;

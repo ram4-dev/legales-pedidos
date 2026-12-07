@@ -1,6 +1,8 @@
 import { numeroDeCursor } from './hechos.ts';
 import type { Cursor, FuenteHechos, HechoPermisos, LecturaHechos } from './hechos.ts';
-import type { AdjuntoVisible, CampoContenido, DetallePedido, FichaEstado } from './permisos.ts';
+import { ACCESOS, CAMPOS_VISIBLES, RESULTADOS_ACCESO, ROLES_SOBRE_PEDIDO } from './permisos.ts';
+import type { Acceso, AdjuntoVisible, CampoContenido, CampoVisible, DecisionVisible, DetallePedido, FichaEstado, ResultadoAcceso } from './permisos.ts';
+import type { UsuarioId } from './usuarios.ts';
 import { ESTADOS_PEDIDO, NOMBRES_CAMPO } from './vocabulario.ts';
 import type { Faltante } from './vocabulario.ts';
 import { linkInterno } from './documentos.ts';
@@ -14,6 +16,10 @@ export const rutaFicha = (id: string): string => `/interno/pedidos/${encodeURICo
 export const rutaDetalle = (id: string): string => `/interno/pedidos/${encodeURIComponent(id)}/detalle`;
 export const RUTA_HECHOS = '/interno/permisos/hechos';
 export const rutaHechos = (desde: Cursor | null): string => (desde === null ? RUTA_HECHOS : `${RUTA_HECHOS}?desde=${encodeURIComponent(desde)}`);
+export const RUTA_VISIBLES = '/interno/permisos/visibles';
+export const RUTA_ACCESO = '/interno/permisos/acceso';
+export const TOPE_CONSULTA = 1024 * 1024;                          // bytes del cuerpo de una consulta; más, el 404
+export const AVISO_DECISOR = 'app: permisos no decidió, se niega';  // una línea por consulta negada por falla
 
 // Respuestas 200 de app. Todo status distinto de 200 es una falla (rechazado), nunca «no existe».
 export type RespuestaFicha = { readonly clase: 'ok'; readonly ficha: FichaEstado } | { readonly clase: 'no_existe' };
@@ -149,18 +155,23 @@ export function respuestaDetalle(x: unknown, pedidoId: string): RespuestaDetalle
   return d === undefined ? undefined : { clase: 'ok', detalle: d };
 }
 
-const ACCIONES_PERMISOS = ['acceso_permitido', 'acceso_denegado'] as const;
+const ACCIONES_ACCESO = ['acceso_permitido', 'acceso_denegado'] as const;
 
 function hechoPermisos(x: unknown): HechoPermisos | undefined {
   const h = objeto(x);
   if (h === undefined || Object.keys(h).length !== 6) return undefined;
   const id = texto(h.id);
   const en = texto(h.en);
-  const pedidoId = texto(h.pedidoId);
   const usuario = h.usuario === null ? null : texto(h.usuario);
-  const accion = ACCIONES_PERMISOS.find((a) => a === h.accion);
   if (id === undefined || numeroDeCursor('permisos', id) === undefined || h.origen !== 'permisos') return undefined;
-  if (en === undefined || Number.isNaN(Date.parse(en)) || pedidoId === undefined || usuario === undefined || accion === undefined) return undefined;
+  if (en === undefined || Number.isNaN(Date.parse(en)) || usuario === undefined) return undefined;
+  if (h.accion === 'listado') {
+    const cantidad = entero(h.cantidad, 0);
+    return cantidad === undefined ? undefined : { id, origen: 'permisos', en, usuario, accion: 'listado', cantidad };
+  }
+  const pedidoId = texto(h.pedidoId);
+  const accion = ACCIONES_ACCESO.find((a) => a === h.accion);
+  if (pedidoId === undefined || accion === undefined) return undefined;
   return { id, origen: 'permisos', en, pedidoId, usuario, accion };
 }
 
@@ -178,7 +189,7 @@ export function lecturaHechosPermisos(x: unknown): LecturaHechos<HechoPermisos> 
 const esTiempo = (e: unknown) => typeof e === 'object' && e !== null && 'name' in e && e.name === 'TimeoutError';
 
 // Nunca rechaza. El resultado de falla lleva solo la FallaInterna: ni el error, ni la URL, ni el secreto, ni la firma.
-export async function llamarInterno(d: DestinoInterno, ruta: string): Promise<Llamada> {
+export async function llamarInterno(d: DestinoInterno, ruta: string, cuerpo?: unknown): Promise<Llamada> {
   const senal = AbortSignal.timeout(d.tiempoMs ?? TIEMPO_MAXIMO_MS);
   let u: URL;
   try {
@@ -187,17 +198,26 @@ export async function llamarInterno(d: DestinoInterno, ruta: string): Promise<Ll
     return { clase: 'falla', falla: 'sin_respuesta' };
   }
   let firma: string;
+  let bytes: Uint8Array<ArrayBuffer> | undefined;
   try {
     // Se firma lo que viaja (href sin origen ni fragmento), no la ruta pedida: new URL normaliza .. y un ? final sobrevive en href pero no en search
     const viaja = new URL(u);
     viaja.hash = '';
-    firma = await firmarPedido(d.secreto, 'GET', viaja.href.slice(viaja.origin.length));
+    const enLinea = viaja.href.slice(viaja.origin.length);
+    if (cuerpo === undefined) {
+      firma = await firmarPedido(d.secreto, 'GET', enLinea);
+    } else {
+      bytes = new TextEncoder().encode(JSON.stringify(cuerpo));   // una sola vez: lo firmado es lo que viaja
+      firma = await firmarConCuerpo(d.secreto, 'POST', enLinea, bytes);
+    }
   } catch {
     return { clase: 'falla', falla: 'rechazado' };
   }
   let r: Response;
   try {
-    r = await fetch(u, { method: 'GET', headers: { [CABECERA_FIRMA]: firma }, redirect: 'error', signal: senal });
+    r = bytes === undefined
+      ? await fetch(u, { method: 'GET', headers: { [CABECERA_FIRMA]: firma }, redirect: 'error', signal: senal })
+      : await fetch(u, { method: 'POST', headers: { [CABECERA_FIRMA]: firma, 'content-type': 'application/json' }, body: bytes, redirect: 'error', signal: senal });
   } catch (e) {
     return { clase: 'falla', falla: esTiempo(e) ? 'tiempo_agotado' : 'sin_respuesta' };
   }
@@ -233,7 +253,10 @@ export function fuenteHechosHttp(d: DestinoInterno): FuenteHechos<HechoPermisos>
 export type VerificacionFirma = 'valida' | 'invalida';
 
 const FORMATO_FIRMA = /^t=([1-9]\d{0,11}),f=([0-9a-f]{64})$/;
-const textoFirmado = (metodo: string, ruta: string, t: number): string => `v1\n${metodo}\n${ruta}\n${t}`;
+const textoFirmado = (metodo: string, ruta: string, t: number, hashCuerpo?: string): string =>
+  hashCuerpo === undefined ? `v1\n${metodo}\n${ruta}\n${t}` : `v2\n${metodo}\n${ruta}\n${t}\n${hashCuerpo}`;
+// new Uint8Array(cuerpo) copia a un Uint8Array<ArrayBuffer>, que es lo que pide subtle.digest en los tipos de TS 7.
+const hashDe = async (cuerpo: Uint8Array): Promise<string> => hex(await crypto.subtle.digest('SHA-256', new Uint8Array(cuerpo)));
 const segundosAhora = (): number => Math.floor(Date.now() / 1000);
 const claveHmac = (secreto: string, uso: 'sign' | 'verify'): Promise<CryptoKey> =>
   crypto.subtle.importKey('raw', new TextEncoder().encode(secreto), { name: 'HMAC', hash: 'SHA-256' }, false, [uso]);
@@ -262,4 +285,114 @@ export async function verificarFirma(valor: unknown, secreto: string, metodo: st
   } catch {
     return 'invalida';
   }
+}
+
+// Con secreto vacío, importKey rechaza y la promesa también.
+export async function firmarConCuerpo(secreto: string, metodo: string, ruta: string, cuerpo: Uint8Array, t: number = segundosAhora()): Promise<string> {
+  const texto = textoFirmado(metodo, ruta, t, await hashDe(cuerpo));
+  const f = hex(await crypto.subtle.sign('HMAC', await claveHmac(secreto, 'sign'), new TextEncoder().encode(texto)));
+  return `t=${t},f=${f}`;
+}
+
+// Nunca rechaza. Formato, ventana y subtle.verify igual que verificarFirma, sobre el texto v2 con el hash de los bytes recibidos.
+export async function verificarFirmaConCuerpo(valor: unknown, secreto: string, metodo: string, ruta: string, cuerpo: Uint8Array, ahora: number = segundosAhora()): Promise<VerificacionFirma> {
+  if (typeof valor !== 'string') return 'invalida';
+  const m = FORMATO_FIRMA.exec(valor);
+  if (m === null) return 'invalida';
+  const t = Number(m[1]);
+  if (Math.abs(ahora - t) > VENTANA_FIRMA_S) return 'invalida';
+  try {
+    const texto = new TextEncoder().encode(textoFirmado(metodo, ruta, t, await hashDe(cuerpo)));
+    return (await crypto.subtle.verify('HMAC', await claveHmac(secreto, 'verify'), bytesDeHex(m[2] ?? ''), texto)) ? 'valida' : 'invalida';
+  } catch {
+    return 'invalida';
+  }
+}
+
+// Ida: las arma app, las valida permisos.
+export interface ConsultaVisibles { readonly usuario: UsuarioId | null; readonly fichas: readonly FichaEstado[] }
+export interface ConsultaAcceso { readonly acceso: Acceso; readonly usuario: UsuarioId | null; readonly ficha: FichaEstado }
+
+function fichaPropia(x: unknown): FichaEstado | undefined {
+  const f = objeto(x);
+  const id = texto(f?.id);
+  return id === undefined ? undefined : ficha(x, id);
+}
+
+export function consultaVisibles(x: unknown): ConsultaVisibles | undefined {
+  const o = objeto(x);
+  if (o === undefined) return undefined;
+  const usuario = o.usuario === null ? null : texto(o.usuario);
+  const fichas = mapear(o.fichas, fichaPropia);
+  if (usuario === undefined || fichas === undefined) return undefined;
+  if (new Set(fichas.map((f) => f.id)).size !== fichas.length) return undefined;
+  return { usuario, fichas };
+}
+
+export function consultaAcceso(x: unknown): ConsultaAcceso | undefined {
+  const o = objeto(x);
+  if (o === undefined) return undefined;
+  const acceso = ACCESOS.find((a) => a === o.acceso);
+  const usuario = o.usuario === null ? null : texto(o.usuario);
+  const f = fichaPropia(o.ficha);
+  if (acceso === undefined || usuario === undefined || f === undefined) return undefined;
+  return { acceso, usuario, ficha: f };
+}
+
+// Vuelta: las arma permisos, las valida app.
+export type RespuestaVisibles = { readonly clase: 'ok'; readonly visibles: readonly DecisionVisible[] };
+export type RespuestaAcceso = { readonly clase: 'permitido' } | { readonly clase: 'denegado' };
+
+export function respuestaVisibles(x: unknown, pedidas: readonly FichaEstado[]): RespuestaVisibles | undefined {
+  const o = objeto(x);
+  if (o === undefined || o.clase !== 'ok' || Object.keys(o).length !== 2) return undefined;
+  const xs = lista(o.visibles);
+  if (xs === undefined) return undefined;
+  const pedidos = new Set(pedidas.map((f) => f.id));
+  const vistos = new Set<string>();
+  const visibles: DecisionVisible[] = [];
+  for (const x1 of xs) {
+    const e = objeto(x1);
+    if (e === undefined || Object.keys(e).length !== 3) return undefined;
+    const id = texto(e.id);
+    const rol = ROLES_SOBRE_PEDIDO.find((r) => r === e.rol);
+    const cs = mapear(e.campos, (c) => CAMPOS_VISIBLES.find((k) => k === c));
+    if (id === undefined || !pedidos.has(id) || vistos.has(id) || rol === undefined || rol === 'otro_empleado' || cs === undefined) return undefined;   // decidirVisibles nunca da otro_empleado
+    if (cs.length === 0 || new Set<CampoVisible>(cs).size !== cs.length) return undefined;
+    vistos.add(id);
+    visibles.push({ id, rol, campos: cs });
+  }
+  return { clase: 'ok', visibles };
+}
+
+export function respuestaAcceso(x: unknown): RespuestaAcceso | undefined {
+  const o = objeto(x);
+  if (o === undefined || Object.keys(o).length !== 1) return undefined;
+  const clase = RESULTADOS_ACCESO.find((r) => r === o.clase);
+  return clase === undefined ? undefined : { clase };
+}
+
+// El puerto que usa app. Nunca rechaza: falla o fuera de contrato = negar.
+export interface DecisorPermisos {
+  visibles(usuario: UsuarioId | null, fichas: readonly FichaEstado[]): Promise<readonly DecisionVisible[]>;   // falla -> []
+  acceso(a: Acceso, usuario: UsuarioId | null, ficha: FichaEstado): Promise<ResultadoAcceso>;                // falla -> 'denegado'
+}
+
+export function decisorHttp(d: DestinoInterno, avisar: (linea: string) => void = () => undefined): DecisorPermisos {
+  // La ficha viaja clave por clave: nada que no sea de FichaEstado sale de app.
+  const copia = (f: FichaEstado): FichaEstado => ({ id: f.id, estado: f.estado, responsable: f.responsable, falta: [...f.falta], solicitantes: [...f.solicitantes] });
+  return {
+    visibles: async (usuario, fichas) => {
+      const l = await llamarInterno(d, RUTA_VISIBLES, { usuario, fichas: fichas.map(copia) });
+      const v = l.clase === 'ok' ? respuestaVisibles(l.cuerpo, fichas) : undefined;
+      if (v === undefined) { avisar(AVISO_DECISOR); return []; }
+      return v.visibles;
+    },
+    acceso: async (acceso, usuario, ficha) => {
+      const l = await llamarInterno(d, RUTA_ACCESO, { acceso, usuario, ficha: copia(ficha) });
+      const v = l.clase === 'ok' ? respuestaAcceso(l.cuerpo) : undefined;
+      if (v === undefined) { avisar(AVISO_DECISOR); return 'denegado'; }
+      return v.clase;
+    },
+  };
 }
