@@ -147,3 +147,26 @@ test('#33: si el cliente corta a mitad del cuerpo, el front no escribe ninguna l
     assert.equal((await pedir(s.puerto, { ruta: '/api/x', xUser: 'laura' })).status, 200, 'el front sigue atendiendo');
   } finally { await s.cerrar(); await app.cerrar(); }
 });
+
+test('#33: un cuerpo chunked llega enmarcado al servicio aunque el método sea GET: ningún pedido de más se cuela', async () => {
+  const contrabando = 'GET /api/x-smuggled HTTP/1.1\r\nhost: x\r\nx-user: carla\r\n\r\n';
+  const app = await servicioFalso((_r, res) => { res.end('{}'); });
+  const s = await levantar(app.url, app.url);
+  try {
+    for (const metodo of ['GET', 'POST']) {
+      const sock = connect(s.puerto, '127.0.0.1');
+      const respuesta = Promise.withResolvers<string>();
+      let texto = '';
+      sock.on('data', (t: Buffer) => { texto += t.toString('latin1'); if (texto.includes('\r\n\r\n')) respuesta.resolve(texto); });
+      sock.on('error', respuesta.reject);
+      sock.write(`${metodo} /api/usuarios HTTP/1.1\r\nhost: x\r\nx-user: laura\r\ntransfer-encoding: chunked\r\n\r\n${contrabando.length.toString(16)}\r\n${contrabando}\r\n0\r\n\r\n`);
+      assert.match(await respuesta.promise, /^HTTP\/1\.1 200 /);
+      sock.destroy();
+    }
+    await new Promise((r) => setTimeout(r, 100));   // si algo se coló, ya llegó
+    assert.deepEqual(app.recibidos.map((x) => [x.metodo, x.ruta, xUsers(x.crudas), x.cuerpo.toString('latin1')]), [
+      ['GET', '/api/usuarios', ['laura'], contrabando],
+      ['POST', '/api/usuarios', ['laura'], contrabando],
+    ]);
+  } finally { await s.cerrar(); await app.cerrar(); }
+});

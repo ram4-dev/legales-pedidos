@@ -22,7 +22,7 @@ function crudas(raw: readonly string[], pasa: (nombre: string) => boolean): stri
   return r;
 }
 
-// Reenvía método, req.url crudo, cada copia de X-User, content-type, content-length y el cuerpo; devuelve status, cabeceras y cuerpo tal cual.
+// Reenvía método, req.url crudo, cada copia de X-User, content-type, content-length y el cuerpo enmarcado; devuelve status, cabeceras y cuerpo tal cual.
 // Sin conexión o sin cabeceras a tiempo: 502 fijo y una línea fija. Cortado a mitad del cuerpo: se corta la respuesta. Si corta el cliente: nada.
 export function reenviar(req: IncomingMessage, res: ServerResponse, d: Destino, avisar: (linea: string) => void, tiempoMs: number = TIEMPO_PROXY_MS): void {
   const u = new URL(d.origen);
@@ -40,7 +40,8 @@ export function reenviar(req: IncomingMessage, res: ServerResponse, d: Destino, 
   const salida = pedir({
     host: u.hostname.replace(/^\[|\]$/g, ''), port: u.port, method: req.method, path: req.url,
     // La lista plana, como rawHeaders, para que viajen todas las copias de X-User. Con lista, node:http no pone Host solo.
-    headers: ['host', u.host, ...crudas(req.rawHeaders, (n) => PASAN.has(n))],
+    // Un cuerpo chunked sale chunked con cualquier método: node:http no lo enmarca solo en GET, DELETE u OPTIONS y el servicio lo leería como otro pedido.
+    headers: ['host', u.host, ...crudas(req.rawHeaders, (n) => PASAN.has(n)), ...(req.headers['transfer-encoding'] === undefined ? [] : ['transfer-encoding', 'chunked'])],
   }, (entrada) => {
     if (resuelto) { entrada.destroy(); return; }
     resuelto = true;
