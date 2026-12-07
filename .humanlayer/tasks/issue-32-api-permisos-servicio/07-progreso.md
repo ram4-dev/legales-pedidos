@@ -9,3 +9,6 @@
 - Próximo: etapa 3, implementación (A1–A5 un dueño; B1 en paralelo).
 - Etapa 3: B1 (1119bd8), A1 (320f0c6), A2 (a995f80), A3 (8f8ea9b), A4 (46eb078), A5 (siguiente commit). api-permisos 73/73, app 204/204, front 100/100.
 - Próximo: etapa 4, review Opus del diff completo contra main.
+- Etapa 4: review Opus: 0 bloqueantes, 3 menores (secreto no transmisible, barra final en URL, casos E2E faltantes) arreglados en fe66d9a. Re-review: 0 bloqueantes, specs desactualizadas corregidas.
+- Etapa 5: tester todo pasa: intake 315, app 204, api-permisos 73, front 100 (+50 E2E navegador); curl a mano OK; greps de límites vacíos.
+- Próximo: etapa 7, traer main, push y PR.
