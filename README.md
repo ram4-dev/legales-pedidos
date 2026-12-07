@@ -26,7 +26,7 @@ Propuesta para ordenar cómo el equipo de Legales recibe y gestiona pedidos de c
 | Intake | Módulo de la aplicación de pedidos. Lee **solo** el buzón dedicado `legales@` y el canal de chat de Legales, normaliza, identifica el tipo, valida campos mínimos, detecta duplicados y asigna ID | Hecho: `cd app && npm run demo-intake` ([`app/src/intake/`](app/src/intake/)) |
 | Triage | Módulo. Con el pedido y su tipo decide la ruta: plantilla, redacción o revisión especializada | Mock sin estado en [app/src/triage/](app/src/triage/) (#21) |
 | Despacho | Módulo. Asigna responsable a cada pedido que queda en una ruta sin nadie: la persona de esa tarea con menos pedidos activos. Legales no elige ni toma pedidos | Mínimo, sin estado, en [app/src/despacho/](app/src/despacho/); el dispatcher real lo reemplaza |
-| Gestor de pedidos | Módulo. Estado, quién lo tomó, qué falta, una cola por ruta, link al documento vigente | En memoria en [app/src/gestor/](app/src/gestor/) (`crearGestorEnMemoria`, #24); mocks sin estado de #21 para tests |
+| Gestor de pedidos | Módulo. Estado, responsable (lo asigna el Despacho), qué falta, link al documento vigente | En memoria en [app/src/gestor/](app/src/gestor/) (`crearGestorEnMemoria`, #24); mocks sin estado de #21 para tests |
 | API de permisos | Servicio aparte, gestionado por 021. `GET /pedidos/{id}/estado` y `GET /pedidos/{id}` (contenido solo para quien tomó el pedido) con autorización del lado del servidor. Lee la ficha y el detalle de app por HTTP firmado | Obligatoria · hecha: `cd api-permisos && npm start` ([`api-permisos/`](api-permisos/)) |
 | Servicio app | Un servidor HTTP con el circuito y su estado: conecta Intake, Triage, Despacho, Gestor, avisos, auditoría y métricas, atiende `/api/*` y le da a la API de permisos la ficha y el detalle de cada pedido | Hecho, en memoria: [`app/src/servidor/`](app/src/servidor/) (lo levanta `cd front && npm start`) |
 | Front | La interfaz, con una pantalla por rol e identidades ficticias. Hace de proxy en el mismo origen: `/api/*` a app y `/pedidos/*` a la API de permisos. No tiene estado ni reglas | Hecho: `cd front && npm start` levanta los tres servicios ([`front/`](front/)) |
@@ -67,8 +67,8 @@ Arriba de la pantalla elegís quién sos (identidades ficticias `@empresa.test`,
 8. **laura**: en «Mis pedidos» ve «Completado». En el chat de la bandeja, la respuesta de Legales llega con el documento adjunto (`P-NNNN-v1`); «Descargar» lo baja, desde el chat o desde la tarjeta.
 9. **diego**: mandá dos veces el mismo pedido, una por correo y otra por chat. Queda un solo ID, y en el chat de la bandeja el segundo mensaje recibe «Ya teníamos este pedido como P-NNNN».
 10. **beto** (otro empleado): buscá ese ID en «Buscar por ID» y ves «No encontrado», igual que con un ID que no existe.
-10. **irene** (admin): mirá «Auditoría», «Métricas» y en «Avisos» la bandeja de salida completa (lo que se le respondió a cada solicitante). Sobre un pedido es otro empleado: no ve su contenido y no manda mensajes.
-11. **diego** (solicitante): mandá por correo «Necesito un NDA con Beta SRL para evaluar distribucion» (asunto «NDA Beta SRL», `T-DUP-1`) y por chat el mismo texto con «por favor» (`T-DUP-2`). Los dos dan el mismo ID y «Mis pedidos» tiene una sola fila.
+11. **irene** (admin): mirá «Auditoría», «Métricas» y en «Avisos» la bandeja de salida completa (lo que se le respondió a cada solicitante). Sobre un pedido es otro empleado: no ve su contenido y no manda mensajes.
+12. **diego** (solicitante): mandá por correo «Necesito un NDA con Beta SRL para evaluar distribucion» (asunto «NDA Beta SRL», `T-DUP-1`) y por chat el mismo texto con «por favor» (`T-DUP-2`). Los dos dan el mismo ID y «Mis pedidos» tiene una sola fila.
 
 También podés cargar la bandeja de demo del Intake desde el simulador («Cargar todo»): `19 procesados, 0 repetidos, 1 error de lectura`.
 
@@ -111,6 +111,14 @@ metricas/        cómo sabemos si funciona (4)
   ```
 
   El visor corre en tu navegador y solo baja la librería de Excalidraw de un CDN.
+- **PNG:** `exportar_png.mjs` dibuja el `.excalidraw` con la misma librería en el Chromium de Playwright (el de `front/`) y escribe la imagen del README:
+
+  ```bash
+  cd docs/diagrama
+  PLAYWRIGHT=../../front/node_modules/playwright/index.js node exportar_png.mjs legales-circuito.excalidraw legales-circuito.png
+  ```
+
+  Solo baja la librería y sus fuentes del CDN; la escena no sale de la página.
 
 ## Cómo se trabaja
 
