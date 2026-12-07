@@ -1,18 +1,19 @@
 import * as React from 'react';
-import { Inbox, MessageSquare, Send } from 'lucide-react';
-import { pedir } from '@/api.ts';
+import { Inbox, Mail, Send } from 'lucide-react';
+import { enviarMensaje, pedir } from '@/api.ts';
 import { BotonAccion, Campo, Encabezado, Fecha, SelectNativo, esObjeto } from '@/components/comunes.tsx';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Textarea } from '@/components/ui/textarea.tsx';
 import { mostrarMensaje } from '@/mensaje.ts';
 import { CANALES, textoError, textoStatus } from '@/textos.ts';
+import { Bandeja } from '@/vistas/bandeja.tsx';
 
 interface Enviado { readonly mensaje: string; readonly canal: string; readonly pedidoId: string; readonly en: string }
 interface ArchivoDemo { readonly archivo: string; readonly canal: string }
 
 // Formulario del simulador: canal, asunto (correo), cuerpo y «Responder a» solo con mensajes propios.
-export function VistaSimulador(): React.ReactElement {
+export function VistaSimulador({ conBandeja }: { conBandeja: boolean }): React.ReactElement {
   const [canal, setCanal] = React.useState('chat');
   const [asunto, setAsunto] = React.useState('');
   const [cuerpo, setCuerpo] = React.useState('');
@@ -22,12 +23,14 @@ export function VistaSimulador(): React.ReactElement {
   const [archivos, setArchivos] = React.useState<readonly ArchivoDemo[]>([]);
   const [archivo, setArchivo] = React.useState('');
   const [demoResultado, setDemoResultado] = React.useState('');
+  const [version, setVersion] = React.useState(0);   // la bandeja se vuelve a leer después de cada envío
 
   const cargarEnviados = React.useCallback(async (): Promise<void> => {
     const r = await pedir('GET', '/api/simulador/enviados');
     if (r.status !== 200 || !Array.isArray(r.cuerpo)) { mostrarMensaje(textoStatus(r.status), true); return; }
     const lista = r.cuerpo as Enviado[];
     setEnviados(lista);
+    setVersion((v) => v + 1);
     setResponde((elegido) => (lista.some((e) => e.mensaje === elegido) ? elegido : ''));
   }, []);
 
@@ -44,10 +47,11 @@ export function VistaSimulador(): React.ReactElement {
 
   async function enviar(): Promise<void> {
     mostrarMensaje('');
-    const datos: Record<string, string> = { canal, cuerpo };
-    if (canal === 'correo' && asunto !== '') datos['asunto'] = asunto;
-    if (responde !== '') datos['respondeA'] = responde;
-    const r = await pedir('POST', '/api/simulador/mensajes', datos);
+    const r = await enviarMensaje({
+      canal, cuerpo,
+      ...(canal === 'correo' && asunto !== '' ? { asunto } : {}),
+      ...(responde === '' ? {} : { respondeA: responde }),
+    });
     if (r.status === 200 && esObjeto(r.cuerpo)) {
       setResultado(`Pedido ${String(r.cuerpo['pedidoId'])} (mensaje ${String(r.cuerpo['mensaje'])})`);
       setCuerpo('');
@@ -112,23 +116,6 @@ export function VistaSimulador(): React.ReactElement {
         <div className="grid content-start gap-6">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><MessageSquare className="text-muted-foreground size-4" aria-hidden="true" />Enviados</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul data-testid="sim-enviados" className="grid gap-2">
-                {enviados.length === 0 ? <li className="text-muted-foreground text-sm">Sin mensajes</li> : null}
-                {enviados.map((e) => (
-                  <li key={e.mensaje} data-testid="enviado" className="bg-muted/50 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-sm">
-                    <span className="font-mono font-medium">{e.pedidoId}</span>
-                    <span className="text-muted-foreground">{`${e.mensaje} · ${CANALES[e.canal] ?? e.canal} · `}<Fecha iso={e.en} /></span>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
               <CardTitle className="flex items-center gap-2"><Inbox className="text-muted-foreground size-4" aria-hidden="true" />Bandeja de demo</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3">
@@ -146,6 +133,15 @@ export function VistaSimulador(): React.ReactElement {
           </Card>
         </div>
       </div>
+
+      {conBandeja ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2"><Mail className="text-muted-foreground size-4" aria-hidden="true" />Bandeja de entrada</CardTitle>
+          </CardHeader>
+          <CardContent><Bandeja version={version} /></CardContent>
+        </Card>
+      ) : null}
     </section>
   );
 }

@@ -58,7 +58,7 @@ test('selector: sin identidad no hay vistas con datos, 11 identidades sin emails
   await pantalla(page);
 });
 
-test('simulador, mis pedidos y avisos como Laura', async ({ page }, info) => {
+test('simulador con su bandeja y mis pedidos como Laura', async ({ page }, info) => {
   await comoIdentidad(page, 'laura');
   await pantalla(page);
   await page.getByTestId('nav-mis-pedidos').click();
@@ -66,9 +66,11 @@ test('simulador, mis pedidos y avisos como Laura', async ({ page }, info) => {
   for (const estado of await page.locator('[data-campo="estado"]').all()) expect(((await estado.textContent()) ?? '').trim()).not.toBe('');
   await pantalla(page);
   await page.screenshot({ path: `test-results/capturas/${info.project.name}-mis-pedidos.png`, fullPage: true });
-  await page.getByTestId('nav-avisos').click();
-  await expect(page.getByTestId('aviso').first()).toBeVisible();
+  await page.getByTestId('nav-simulador').click();
+  await page.getByTestId('bandeja-chat').click();
+  await expect(page.getByTestId('chat-respuesta').first()).toBeVisible();
   await pantalla(page);
+  await page.screenshot({ path: `test-results/capturas/${info.project.name}-bandeja.png`, fullPage: true });
 });
 
 test('legales y detalle como quien lo tiene asignado', async ({ page }, info) => {

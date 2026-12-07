@@ -8,17 +8,20 @@ test.describe.configure({ mode: 'serial' });
 let id = '';
 let mensaje = '';
 
-test('Laura manda T-INC, ve el aviso, su pedido incompleto y lo completa respondiendo en el hilo', async ({ page }) => {
+test('Laura manda T-INC, recibe en su chat el pedido de datos, ve su pedido incompleto y lo completa respondiendo en el hilo', async ({ page }) => {
   await comoIdentidad(page, 'laura');
-  await pestañas(page, ['simulador', 'mis-pedidos', 'avisos']);
+  // Sin «Avisos»: el solicitante no usa la plataforma para enterarse, le responden al chat o al correo.
+  await pestañas(page, ['simulador', 'mis-pedidos']);
   ({ pedidoId: id, mensaje } = await mandar(page, { cuerpo: T_INC }));
-  await expect(page.getByTestId('sim-enviados').getByTestId('enviado')).toHaveCount(1);
-  await expect(page.getByTestId('sim-enviados')).not.toContainText('NDA');
 
-  await page.getByTestId('nav-avisos').click();
-  const aviso = page.getByTestId('aviso').filter({ hasText: id });
-  await expect(aviso).toContainText('Faltan datos');
-  await expect(aviso).toContainText('contraparte, propósito');
+  // La bandeja del simulador: su mensaje y la respuesta de Legales en el mismo chat.
+  await page.getByTestId('bandeja-chat').click();
+  await expect(page.getByTestId('chat-enviado')).toHaveText(new RegExp(T_INC));
+  const pide = page.getByTestId('chat-respuesta').filter({ hasText: id });
+  await expect(pide.locator('[data-campo="mensaje"]')).toContainText(`Para avanzar con ${id} nos falta:`);
+  await expect(pide.locator('[data-campo="mensaje"]')).toContainText('Propósito:');
+  await page.getByTestId('bandeja-correo').click();
+  await expect(page.getByTestId('correo-vacio')).toHaveText('Sin correos');
 
   await page.getByTestId('nav-mis-pedidos').click();
   const tarjeta = page.getByTestId(`pedido-${id}`);
@@ -27,8 +30,9 @@ test('Laura manda T-INC, ve el aviso, su pedido incompleto y lo completa respond
 
   const resp = await mandar(page, { cuerpo: T_RESP, respondeA: mensaje });
   expect(resp.pedidoId).toBe(id);
-  await sinContenido(page);
+  // Lo que Laura escribió lo muestra su propia bandeja (lo recuerda el navegador); el resto de la app no lo trae.
   await page.getByTestId('nav-mis-pedidos').click();
+  await sinContenido(page);
   await expect(page.getByTestId(`pedido-${id}`).locator('[data-campo="estado"]')).toHaveText('En plantilla');
   await expect(page.getByTestId(`pedido-${id}`).locator('[data-campo="falta"]')).toHaveText('Nada');
   await sinContenido(page);
@@ -36,7 +40,7 @@ test('Laura manda T-INC, ve el aviso, su pedido incompleto y lo completa respond
 
 test('Pablo no ve colas ni el pedido de Carla: solo lo asignado a él, sin contenido', async ({ page }) => {
   await comoIdentidad(page, 'pablo');
-  await pestañas(page, ['simulador', 'mis-pedidos', 'legales', 'avisos']);
+  await pestañas(page, ['simulador', 'mis-pedidos', 'legales']);
   await page.getByTestId('nav-legales').click();
   await expect(page.getByTestId('legales-mios').getByTestId('vacio-mios')).toHaveText('Sin pedidos asignados');
   await expect(page.locator('[data-testid^="cola-"]')).toHaveCount(0);
@@ -112,19 +116,17 @@ test('Laura ve «Completado» y «Carla Ríos» sin «Acme SA», y recibe el doc
   await expect(tarjeta.locator('[data-campo="estado"]')).toHaveText('Completado');
   await expect(tarjeta.locator('[data-campo="responsable"]')).toHaveText('Carla Ríos');
   await sinContenido(page);
-  await page.getByTestId('nav-avisos').click();
-  await expect(page.getByTestId('aviso')).toHaveCount(3);
-  await sinContenido(page);
 
-  // La entrega es la respuesta de Legales en el mismo hilo (chat), con la versión vigente adjunta.
-  const entrega = page.getByTestId('aviso').filter({ hasText: 'Completado' });
-  await expect(entrega.locator('[data-campo="canal"]')).toHaveText('Chat');
+  // La entrega es la respuesta de Legales en el mismo chat, con la versión vigente adjunta.
+  await page.getByTestId('nav-simulador').click();
+  await page.getByTestId('bandeja-chat').click();
+  await expect(page.getByTestId('chat-respuesta')).toHaveCount(3);
+  await sinContenido(page);
+  const entrega = page.getByTestId('chat-respuesta').filter({ hasText: `Va adjunto ${id}-v1.` });
   await expect(entrega.locator('[data-campo="adjunto"]')).toContainText(`${id}-v1`);
-  await entrega.getByText('Ver mensaje').click();
-  await expect(entrega.locator('[data-campo="mensaje"]')).toContainText(`Va adjunto ${id}-v1.`);
-  const [desdeAviso] = await Promise.all([page.waitForEvent('download'), entrega.getByTestId(`descargar-aviso-${id}`).click()]);
-  expect(desdeAviso.suggestedFilename()).toBe(`${id}-v1`);
-  expect(await readFile(await desdeAviso.path(), 'utf8')).toBe('borrador ficticio');
+  const [desdeChat] = await Promise.all([page.waitForEvent('download'), entrega.getByTestId(`descargar-${id}`).click()]);
+  expect(desdeChat.suggestedFilename()).toBe(`${id}-v1`);
+  expect(await readFile(await desdeChat.path(), 'utf8')).toBe('borrador ficticio');
 
   // También desde «Mis pedidos».
   await page.getByTestId('nav-mis-pedidos').click();
@@ -134,7 +136,8 @@ test('Laura ve «Completado» y «Carla Ríos» sin «Acme SA», y recibe el doc
 
 test('Beto busca el ID y P-9999 y ve «No encontrado» en los dos casos', async ({ page }) => {
   await comoIdentidad(page, 'beto');
-  await pestañas(page, ['simulador', 'mis-pedidos', 'avisos']);
+  await pestañas(page, ['simulador', 'mis-pedidos']);
+  await expect(page.getByTestId('correo-vacio')).toHaveText('Sin correos');
   await page.getByTestId('nav-mis-pedidos').click();
   await expect(page.getByTestId('mis-pedidos-vacio')).toHaveText('Sin pedidos');
   for (const buscado of [id, 'P-9999']) {
@@ -142,8 +145,6 @@ test('Beto busca el ID y P-9999 y ve «No encontrado» en los dos casos', async 
     await page.getByTestId('buscar-enviar').click();
     await expect(page.getByTestId('buscar-resultado')).toHaveText('No encontrado');
   }
-  await page.getByTestId('nav-avisos').click();
-  await expect(page.getByTestId('avisos-vacio')).toHaveText('Sin avisos');
   await sinContenido(page);
 });
 
@@ -182,19 +183,18 @@ test('Diego manda T-DUP-1 y T-DUP-2: el mismo ID, una sola tarjeta y el aviso de
   const a = await mandar(page, { canal: 'correo', asunto: 'NDA Beta SRL', cuerpo: 'Necesito un NDA con Beta SRL para evaluar distribucion' });
   const b = await mandar(page, { canal: 'chat', cuerpo: 'Necesito un NDA con Beta SRL para evaluar distribucion por favor' });
   expect(b.pedidoId).toBe(a.pedidoId);
+  // El segundo mensaje no queda en silencio: en el chat le contestan que ya existía y en qué pedido quedó.
+  await page.getByTestId('bandeja-chat').click();
+  const dup = page.getByTestId('chat-respuesta').filter({ hasText: 'Ya teníamos este pedido' });
+  await expect(dup).toHaveCount(1);
+  await expect(dup.locator('[data-campo="mensaje"]')).toContainText(`Ya teníamos este pedido como ${a.pedidoId}.`);
+  // El correo original sigue en su propio hilo, con el asunto que escribió.
+  await page.getByTestId('bandeja-correo').click();
+  await expect(page.getByTestId(`correo-hilo-${a.pedidoId}`)).toContainText('NDA Beta SRL');
+
   await page.getByTestId('nav-mis-pedidos').click();
   await expect(page.locator('[data-testid^="pedido-"]')).toHaveCount(1);
   await expect(page.getByTestId(`pedido-${a.pedidoId}`)).toBeVisible();
-  await sinContenido(page);
-
-  // El segundo mensaje no queda en silencio: le avisa que ya existía y en qué pedido quedó.
-  await page.getByTestId('nav-avisos').click();
-  const dup = page.getByTestId('aviso').filter({ hasText: 'Ya existía' });
-  await expect(dup).toHaveCount(1);
-  await expect(dup.locator('[data-campo="pedido"]')).toHaveText(a.pedidoId);
-  await expect(dup.locator('[data-campo="canal"]')).toHaveText('Chat');
-  await dup.getByText('Ver mensaje').click();
-  await expect(dup.locator('[data-campo="mensaje"]')).toContainText(`Ya teníamos este pedido como ${a.pedidoId}.`);
 });
 
 test('Las rutas directas dan 404 a quien no corresponde: Laura, Beto e Irene', async ({ page }) => {

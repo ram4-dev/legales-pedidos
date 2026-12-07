@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Download, Inbox, MailWarning, Reply, Search, Send } from 'lucide-react';
-import { descargarEntrega, pedir } from '@/api.ts';
+import { descargarEntrega, enviarMensaje, pedir } from '@/api.ts';
 import type { UsuarioPublico } from '@/api.ts';
 import { BotonAccion, Campo, Dato, Encabezado, EstadoBadge, esObjeto } from '@/components/comunes.tsx';
 import { Button } from '@/components/ui/button.tsx';
@@ -82,7 +82,7 @@ function DialogoResponder({ pedido, hilo, alCerrar, alTerminar }: { pedido: Esta
   async function enviar(): Promise<void> {
     if (pedido === null || hilo?.responderA === undefined) return;
     setError('');
-    const r = await pedir('POST', '/api/simulador/mensajes', { canal: hilo.responderA.canal, cuerpo: texto, respondeA: hilo.responderA.id });
+    const r = await enviarMensaje({ canal: hilo.responderA.canal, cuerpo: texto, respondeA: hilo.responderA.id });
     if (r.status === 200) {
       alCerrar();
       await alTerminar();

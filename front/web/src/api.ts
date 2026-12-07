@@ -38,3 +38,22 @@ export async function descargarEntrega(pedidoId: string): Promise<number> {
     return 0;
   }
 }
+
+// El texto de lo que mandó el solicitante vive solo en esta pestaña: el servidor no devuelve contenido
+// (ni asunto ni cuerpo), así que la bandeja simulada lo toma de acá. Al recargar se pierde, y lo que entró
+// por la bandeja de demo no lo tiene.
+export interface TextoEnviado { readonly asunto?: string; readonly cuerpo: string }
+const textosEnviados = new Map<string, TextoEnviado>();
+export const textoEnviado = (mensaje: string): TextoEnviado | undefined =>
+  identidad === null ? undefined : textosEnviados.get(`${identidad}>${mensaje}`);
+
+export interface Envio { readonly canal: string; readonly cuerpo: string; readonly asunto?: string; readonly respondeA?: string }
+export async function enviarMensaje(e: Envio): Promise<Respuesta> {
+  const quien = identidad;
+  const r = await pedir('POST', '/api/simulador/mensajes', e);
+  const c = r.cuerpo as Record<string, unknown> | null;
+  if (r.status === 200 && quien !== null && c !== null && typeof c['mensaje'] === 'string') {
+    textosEnviados.set(`${quien}>${c['mensaje']}`, e.asunto === undefined ? { cuerpo: e.cuerpo } : { asunto: e.asunto, cuerpo: e.cuerpo });
+  }
+  return r;
+}

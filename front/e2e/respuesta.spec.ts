@@ -3,16 +3,13 @@ import { comoIdentidad, mandar } from './ayudas.ts';
 
 // Corre último (orden alfabético): sus pedidos no tienen que fusionarse con los de circuito.spec.
 // El solicitante no completa formularios: recibe un mensaje que pide lo que falta y lo responde en el mismo hilo.
-test('Martín manda un pedido sin tipo y lo completa respondiendo el mensaje desde «Mis pedidos»; los avisos quedan respondidos', async ({ page }) => {
+test('Martín manda un pedido sin tipo y lo completa respondiendo el mensaje desde «Mis pedidos»', async ({ page }) => {
   await comoIdentidad(page, 'martin');
   const { pedidoId: id } = await mandar(page, { cuerpo: 'Hola, necesito ayuda con un contrato nuevo de Rosario' });
 
-  // El aviso: un mensaje que pregunta qué necesita.
-  await page.getByTestId('nav-avisos').click();
-  const aviso = page.getByTestId('aviso').filter({ hasText: id });
-  await expect(aviso.locator('[data-campo="faltan"]')).toHaveText('tipo de pedido');
-  await aviso.getByText('Ver mensaje').click();
-  await expect(aviso.locator('[data-campo="mensaje"]')).toContainText('NDA, contrato con proveedor o revisión de documento');
+  // La respuesta llega al chat: un mensaje que pregunta qué necesita.
+  await page.getByTestId('bandeja-chat').click();
+  await expect(page.getByTestId('chat-respuesta').filter({ hasText: id }).locator('[data-campo="mensaje"]')).toContainText('NDA, contrato con proveedor o revisión de documento');
 
   // «Mis pedidos»: dice qué falta y deja responder el mensaje de Legales.
   await page.getByTestId('nav-mis-pedidos').click();
@@ -40,22 +37,50 @@ test('Martín manda un pedido sin tipo y lo completa respondiendo el mensaje des
   await expect(tarjeta.locator('[data-campo="falta"]')).toHaveText('Nada');
   await expect(tarjeta.getByTestId('pedido-aviso')).toHaveCount(0);
 
-  // Los dos pedidos de datos quedan respondidos; ninguno sigue diciendo «Incompleto».
-  await page.getByTestId('nav-avisos').click();
-  const pedidosDeDatos = page.getByTestId('aviso').filter({ hasText: id }).filter({ hasText: 'Faltan datos' });
-  await expect(pedidosDeDatos).toHaveCount(2);
-  for (const a of await pedidosDeDatos.all()) {
-    await expect(a.locator('[data-campo="respondido"]')).toHaveText('Respondido');
-    await expect(a).not.toContainText('Incompleto');
-  }
+  // En el chat quedan los dos pedidos de datos, y nada pendiente de responder.
+  await page.getByTestId('nav-simulador').click();
+  await page.getByTestId('bandeja-chat').click();
+  await expect(page.getByTestId('chat-respuesta').filter({ hasText: 'nos falta' })).toHaveCount(2);
+  await expect(page.getByTestId('chat-respondiendo')).toHaveCount(0);
 });
 
 test('un pedido de datos sin responder sigue pendiente', async ({ page }) => {
   await comoIdentidad(page, 'ana');
   const { pedidoId: id } = await mandar(page, { cuerpo: 'Necesito un acuerdo de confidencialidad, proyecto Faro' });
-  await page.getByTestId('nav-avisos').click();
-  const aviso = page.getByTestId('aviso').filter({ hasText: id });
-  await expect(aviso.locator('[data-campo="faltan"]')).toHaveText('contraparte, propósito');
-  await expect(aviso.locator('[data-campo="respondido"]')).toHaveCount(0);
-  await expect(aviso.locator('[data-campo="estado"]')).toHaveText('Incompleto');
+  await page.getByTestId('bandeja-chat').click();
+  await expect(page.getByTestId('chat-respuesta').filter({ hasText: id })).toContainText('- Contraparte:');
+  // Sin responder, el chat queda listo para contestar ese pedido.
+  await expect(page.getByTestId('chat-respondiendo')).toHaveText(`Respondiendo a ${id}`);
+});
+
+test('Sofía contesta en el mismo chat, sin entrar a «Mis pedidos», y el pedido se completa', async ({ page }) => {
+  await comoIdentidad(page, 'sofia');
+  const { pedidoId: id } = await mandar(page, { cuerpo: 'Necesito un acuerdo de confidencialidad, proyecto Norte' });
+  await page.getByTestId('bandeja-chat').click();
+  await expect(page.getByTestId('chat-respondiendo')).toHaveText(`Respondiendo a ${id}`);
+  await page.getByTestId('chat-texto').fill('Contraparte: Delta SA\nPropósito: compartir planos del proyecto Norte');
+  await page.getByTestId('chat-texto-enviar').click();
+  await expect(page.getByTestId('chat-enviado')).toHaveCount(2);
+  await expect(page.getByTestId('chat-enviado').last()).toContainText('Contraparte: Delta SA');
+  // Ya no falta nada: no queda nada por responder y Legales avisa que lo tomó.
+  await expect(page.getByTestId('chat-respondiendo')).toHaveCount(0);
+  await expect(page.getByTestId('chat-respuesta').last()).toContainText(`${id} está en plantilla.`);
+  await page.getByTestId('nav-mis-pedidos').click();
+  await expect(page.getByTestId(`pedido-${id}`).locator('[data-campo="estado"]')).toHaveText('En plantilla');
+});
+
+test('Diego pide por correo, recibe la respuesta en ese hilo y la contesta desde el mismo correo', async ({ page }) => {
+  await comoIdentidad(page, 'diego');
+  const { pedidoId: id } = await mandar(page, { canal: 'correo', asunto: 'Contrato limpieza', cuerpo: 'Necesito un contrato de servicio de limpieza de oficinas' });
+  const hilo = page.getByTestId(`correo-hilo-${id}`);
+  await expect(hilo).toContainText('Contrato limpieza');
+  const abierto = page.getByTestId('correo-abierto');
+  await expect(abierto.getByTestId('correo-enviado')).toContainText('limpieza de oficinas');
+  await expect(abierto.getByTestId('correo-respuesta')).toContainText('Legales <legales@empresa.test>');
+  await expect(abierto.getByTestId('correo-respuesta')).toContainText('nos falta');
+  await page.getByTestId('correo-texto').fill('Contraparte: Limpiezas Oeste SRL\nObjeto del servicio: limpieza semanal\nPlazo: 12 meses\nPropósito: mantener las oficinas');
+  await page.getByTestId('correo-texto-enviar').click();
+  await expect(abierto.getByTestId('correo-enviado')).toHaveCount(2);
+  await page.getByTestId('nav-mis-pedidos').click();
+  await expect(page.getByTestId(`pedido-${id}`).locator('[data-campo="falta"]')).toHaveText('Nada');
 });

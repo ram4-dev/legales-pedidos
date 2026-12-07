@@ -55,17 +55,17 @@ cd front && npm start
 
 Arriba de la pantalla elegís quién sos (identidades ficticias `@empresa.test`, sin contraseña). Los pasos:
 
-1. **laura** (solicitante), en «Simulador»: mandá por chat «Necesito un NDA» (`T-INC`). Sale «Pedido P-NNNN». En «Mis pedidos» queda «Incompleto» y falta «contraparte, propósito»; en «Avisos» hay un aviso «Faltan datos».
-2. **laura**: en «Avisos», «Ver mensaje» muestra el correo o chat que le pide los datos que faltan. En «Mis pedidos», «Responder» lo contesta en el mismo hilo: completá «Contraparte: Acme SA» y «Propósito: evaluar integracion». También se puede desde el simulador, eligiendo el mensaje en «Responder a» (`T-RESP`). El pedido queda «En plantilla», el despacho se lo asigna a Carla y el aviso pasa a «Respondido».
+1. **laura** (solicitante), en «Simulador»: mandá por chat «Necesito un NDA» (`T-INC`). Sale «Pedido P-NNNN». En «Mis pedidos» queda «Incompleto» y falta «contraparte, propósito». Abajo, en «Bandeja de entrada», pestaña «Chat», está la respuesta de Legales que pide esos datos.
+2. **laura**: contestá en ese mismo chat (ya queda «Respondiendo a P-NNNN») o, en «Mis pedidos», con «Responder»: completá «Contraparte: Acme SA» y «Propósito: evaluar integracion». También se puede desde el simulador, eligiendo el mensaje en «Responder a» (`T-RESP`). El pedido queda «En plantilla», el despacho se lo asigna a Carla y en el chat llega «P-NNNN está en plantilla.».
 3. **carla** (Legales, plantilla), en «Legales»: el pedido ya está en «Asignados a mí». No hay colas ni «Tomar»: cada persona ve solo lo que el despacho le asignó y los pedidos que esperan datos.
 4. **julia** (Legales, redacción) y **pablo** (Legales, plantilla): no ven el pedido en su tablero. El próximo de plantilla le toca a Pablo, que tiene menos carga.
 5. **carla**: si lo escala, pasa a revisión especializada y el despacho se lo asigna a Tomás.
 6. **carla**: en el kanban de «Asignados a mí», usá «Versión» con un archivo, «Listo» y «Entregar». Sin versión, «Listo» no avanza. «Ver» abre el detalle en un diálogo encima del tablero (se cierra con Escape). Solo ella ve el contenido.
 7. **pablo**: abrí el pedido por ID. Ve estado, responsable y qué falta, pero no el contenido.
-8. **laura**: en «Mis pedidos» ve «Completado». En «Avisos», la respuesta de Legales llega por el mismo chat con el documento adjunto (`P-NNNN-v1`); «Descargar» lo baja, desde el aviso o desde la tarjeta.
-9. **diego**: mandá dos veces el mismo pedido, una por correo y otra por chat. Queda un solo ID, y en «Avisos» el segundo mensaje recibe «Ya existía» con ese ID.
+8. **laura**: en «Mis pedidos» ve «Completado». En el chat de la bandeja, la respuesta de Legales llega con el documento adjunto (`P-NNNN-v1`); «Descargar» lo baja, desde el chat o desde la tarjeta.
+9. **diego**: mandá dos veces el mismo pedido, una por correo y otra por chat. Queda un solo ID, y en el chat de la bandeja el segundo mensaje recibe «Ya teníamos este pedido como P-NNNN».
 10. **beto** (otro empleado): buscá ese ID en «Buscar por ID» y ves «No encontrado», igual que con un ID que no existe.
-10. **irene** (admin): mirá «Auditoría», «Métricas» y todos los «Avisos». Sobre un pedido es otro empleado: no ve su contenido y no manda mensajes.
+10. **irene** (admin): mirá «Auditoría», «Métricas» y en «Avisos» la bandeja de salida completa (lo que se le respondió a cada solicitante). Sobre un pedido es otro empleado: no ve su contenido y no manda mensajes.
 11. **diego** (solicitante): mandá por correo «Necesito un NDA con Beta SRL para evaluar distribucion» (asunto «NDA Beta SRL», `T-DUP-1`) y por chat el mismo texto con «por favor» (`T-DUP-2`). Los dos dan el mismo ID y «Mis pedidos» tiene una sola fila.
 
 También podés cargar la bandeja de demo del Intake desde el simulador («Cargar todo»): `19 procesados, 0 repetidos, 1 error de lectura`.

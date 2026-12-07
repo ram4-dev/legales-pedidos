@@ -13,9 +13,11 @@ import { VistaAuditoria, VistaAvisos, VistaMetricas } from '@/vistas/transversal
 
 // Comodidad: las pestañas dependen del rol, pero el servidor decide cada pedido.
 function vistasDe(rol: string): readonly string[] {
-  const comunes = ['simulador', 'mis-pedidos', 'avisos'];
-  if (rol === 'legales') return ['simulador', 'mis-pedidos', 'legales', 'avisos'];
-  if (rol === 'admin') return [...comunes, 'auditoria', 'metricas'];
+  // El solicitante no usa la plataforma para enterarse: las respuestas le llegan al correo o al chat (en el simulador).
+  // «Avisos» queda solo para el admin, como registro de la bandeja de salida.
+  const comunes = ['simulador', 'mis-pedidos'];
+  if (rol === 'legales') return [...comunes, 'legales'];
+  if (rol === 'admin') return [...comunes, 'avisos', 'auditoria', 'metricas'];
   return comunes;
 }
 
@@ -104,7 +106,7 @@ export function App(): React.ReactElement {
     }
     // La clave por usuario y vista vuelve a pedir los datos al cambiar de identidad.
     const clave = `${yo.id}-${vista}`;
-    if (vista === 'simulador') return <VistaSimulador key={clave} />;
+    if (vista === 'simulador') return <VistaSimulador key={clave} conBandeja={yo.rol !== 'admin'} />;
     if (vista === 'mis-pedidos') return <VistaMisPedidos key={clave} usuarios={usuarios} />;
     if (vista === 'legales') return <VistaLegales key={clave} usuarios={usuarios} yo={yo} />;
     if (vista === 'avisos') return <VistaAvisos key={clave} />;
