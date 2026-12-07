@@ -49,7 +49,7 @@ Después, desde la raíz:
 cd front && npm start
 ```
 
-`npm start` compila la interfaz (React y componentes de Obsidian UI, con Vite) y levanta los tres servicios como procesos aparte: app en `127.0.0.1:8023`, la API de permisos en `127.0.0.1:8022` y, cuando esos dos ya escuchan, el front en `127.0.0.1:8024`. Abrí `http://127.0.0.1:8024`. Los puertos se cambian con `PUERTO` (front), `PUERTO_APP` y `PUERTO_PERMISOS`. app y la API de permisos comparten `SECRETO_SERVICIOS`; si no lo pasás, se genera uno por arranque que no se imprime, y el front nunca lo recibe. Si un servicio se cae, el comando baja a los otros dos y termina con código 1. Los tres escuchan solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar.
+`npm start` compila la interfaz (React y componentes de Obsidian UI, con Vite) y levanta los tres servicios como procesos aparte: app en `127.0.0.1:8023`, la API de permisos en `127.0.0.1:8022` y, cuando esos dos ya escuchan, el front en `127.0.0.1:8024`. Abrí `http://127.0.0.1:8024`. Los puertos se cambian con `PUERTO` (front), `PUERTO_APP` y `PUERTO_PERMISOS`, y las URL con las que se hablan los servicios con `URL_APP` y `URL_PERMISOS` (por defecto `http://127.0.0.1:` y el puerto de cada uno). app y la API de permisos comparten `SECRETO_SERVICIOS`; si no lo pasás, se genera uno por arranque que no se imprime, y el front nunca lo recibe. Si un servicio se cae, el comando baja a los otros dos y termina con código 1. Los tres escuchan solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar.
 
 Para el E2E en navegador (`npm test` en `front/`) hace falta el Chromium de Playwright; desde la raíz: `cd front && npx playwright install chromium`.
 

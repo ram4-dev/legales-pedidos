@@ -29,7 +29,7 @@ El E2E usa el Chromium de `@playwright/test` `1.64.1`. Si falta: `npx playwright
 | API de permisos (`api-permisos/src/main.ts`) | `127.0.0.1:8022` (`PUERTO_PERMISOS`) | `/pedidos/*`, leyendo de app |
 | front (`src/servidor/main.ts`) | `127.0.0.1:8024` (`PUERTO`) | la interfaz y el proxy |
 
-Arranca app y la API de permisos, espera la línea de arranque de cada una y recién ahí arranca el front: cuando el front responde `/`, los otros dos ya escuchan. stdout son las tres líneas de arranque; stderr, lo que escriban los hijos. Los dos servicios comparten `SECRETO_SERVICIOS`; si no está, `levantar.ts` genera uno al azar por arranque y no lo imprime. El front nunca lo recibe. Si un hijo termina, baja a los otros dos y sale con código 1 y `levantar: terminó <servicio>`. Con SIGINT o SIGTERM baja a los tres.
+Arranca app y la API de permisos, espera la línea de arranque de cada una y recién ahí arranca el front: cuando el front responde `/`, los otros dos ya escuchan. stdout son las tres líneas de arranque; stderr, lo que escriban los hijos. Con `URL_APP` y `URL_PERMISOS` se eligen las URL que reciben los hijos que las usan (front y permisos ven `URL_APP`; front y app, `URL_PERMISOS`); por defecto son `http://127.0.0.1:<PUERTO_APP>` y `http://127.0.0.1:<PUERTO_PERMISOS>`. Los dos servicios comparten `SECRETO_SERVICIOS`; si no está, `levantar.ts` genera uno al azar por arranque y no lo imprime. El front nunca lo recibe. Si un hijo termina, baja a los otros dos y sale con código 1 y `levantar: terminó <servicio>`. Con SIGINT o SIGTERM baja a los tres.
 
 El front solo, `npm run servidor`, lee:
 

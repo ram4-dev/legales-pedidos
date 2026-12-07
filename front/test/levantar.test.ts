@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { createServer as crearServidorHttp } from 'node:http';
 import { connect, createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
@@ -78,5 +79,21 @@ test('#33: levantar funciona desde una carpeta con espacio y ñ en la ruta', asy
   } finally {
     await p.terminar();
     rmSync(copia, { recursive: true, force: true });
+  }
+});
+
+test('#33: levantar pasa URL_APP y URL_PERMISOS cuando vienen en el entorno', async () => {
+  const falso = crearServidorHttp((req, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ falso: req.url })); });
+  await new Promise<void>((r) => falso.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${(falso.address() as AddressInfo).port}`;
+  const [front, app, permisos] = [await puertoLibre(), await puertoLibre(), await puertoLibre()];
+  const p = lanzar(LEVANTAR, { PUERTO: String(front), PUERTO_APP: String(app), PUERTO_PERMISOS: String(permisos), URL_APP: url, URL_PERMISOS: url });
+  try {
+    await p.lineas(3);
+    assert.equal((await pedir(front, { ruta: '/api/usuarios' })).texto, '{"falso":"/api/usuarios"}');
+    assert.equal((await pedir(front, { ruta: '/pedidos/P-0001/estado', xUser: 'laura' })).texto, '{"falso":"/pedidos/P-0001/estado"}');
+  } finally {
+    await p.terminar();
+    await new Promise<void>((r) => falso.close(() => r()));
   }
 });

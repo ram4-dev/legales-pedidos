@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
 // Solo el Chromium de Playwright: nada de navegadores personales.
 const servicios = (front: number, app: number, permisos: number) => ({
   command: 'node src/levantar.ts',
-  env: { PUERTO: String(front), PUERTO_APP: String(app), PUERTO_PERMISOS: String(permisos) },
+  env: { PUERTO: String(front), PUERTO_APP: String(app), PUERTO_PERMISOS: String(permisos), URL_APP: `http://127.0.0.1:${app}`, URL_PERMISOS: `http://127.0.0.1:${permisos}` },
   url: `http://127.0.0.1:${front}/`,
   reuseExistingServer: false,
 });

@@ -16,8 +16,8 @@ const puertoFront = env['PUERTO'] ?? '8024';
 const puertoApp = env['PUERTO_APP'] ?? '8023';
 const puertoPermisos = env['PUERTO_PERMISOS'] ?? '8022';
 const secreto = env['SECRETO_SERVICIOS'] || randomBytes(32).toString('hex');   // vacío o ausente: uno por arranque, que nunca se imprime
-const urlApp = `http://127.0.0.1:${puertoApp}`;
-const urlPermisos = `http://127.0.0.1:${puertoPermisos}`;
+const urlApp = env['URL_APP'] || `http://127.0.0.1:${puertoApp}`;
+const urlPermisos = env['URL_PERMISOS'] || `http://127.0.0.1:${puertoPermisos}`;
 // Cada hijo recibe solo las variables que le tocan: el front nunca ve el secreto.
 const base = { ...env };
 for (const k of ['PUERTO', 'PUERTO_APP', 'PUERTO_PERMISOS', 'SECRETO_SERVICIOS', 'URL_APP', 'URL_PERMISOS']) delete base[k];
