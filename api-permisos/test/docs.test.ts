@@ -56,12 +56,17 @@ test('CA-P3: el README de api-permisos documenta comandos, PUERTO, las pruebas A
   assert.ok(!md.includes('## Pendiente'), 'no debe quedar la sección Pendiente');
 });
 
-test('CA-H23: el README de api-permisos explica cómo levantarla con app, el secreto, las rutas internas y los avisos', () => {
+test('CA-H23: el README de api-permisos explica cómo levantarla con app, la firma, las rutas internas y los avisos', () => {
   const md = leer('../README.md');
   for (const s of [
     '## Levantarla con app',
     'URL_APP=http://127.0.0.1:8023 SECRETO_SERVICIOS=<secreto> npm start',
-    'x-secreto-servicio',
+    'x-firma-servicio',
+    't=<unix s>,f=<hex>',
+    'HMAC-SHA-256',
+    'v1\\n<MÉTODO>\\n<ruta con query>\\n<t>',
+    '60 s',
+    'nunca viaja',
     '/interno/pedidos/{id}/ficha',
     '/interno/pedidos/{id}/detalle',
     '/interno/permisos/hechos?desde=<cursor>',
@@ -83,6 +88,7 @@ test('CA-H23: el README de api-permisos explica cómo levantarla con app, el sec
   }
   assert.ok(!md.includes('usa los usuarios y las fichas ficticios del contrato'));
   assert.ok(!md.includes('endpoint de auditoría'));
+  assert.ok(!md.includes('x-secreto-servicio'));
 });
 
 test('CA-P3: el README raíz marca la API de permisos como hecha con su comando', () => {
