@@ -70,3 +70,17 @@ test('CA-F1: los estáticos rechazan .., %2e, otras extensiones, subcarpetas y s
     }
   } finally { await s.cerrar(); }
 });
+
+test('CA-U31: POST a /interno/permisos/visibles y /interno/permisos/acceso da el 404 del front sin llamar a ningún servicio', async () => {
+  const s = await levantar(SIN_SERVICIO, SIN_SERVICIO);
+  try {
+    for (const ruta of ['/interno/permisos/visibles', '/interno/permisos/acceso']) {
+      for (const p of [{ metodo: 'POST', ruta }, { metodo: 'POST', ruta, cuerpo: { consulta: 'x' } }]) {
+        const r = await pedir(s.puerto, p);
+        assert.equal(r.status, 404, JSON.stringify(p));
+        assert.equal(r.texto, NO_ENCONTRADO, JSON.stringify(p));
+      }
+    }
+    assert.deepEqual(s.avisos, []);
+  } finally { await s.cerrar(); }
+});
