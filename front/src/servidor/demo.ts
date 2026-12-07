@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { leerBandeja } from '../../../intake/src/bandeja.ts';
-import { leerChat } from '../../../intake/src/lectores/chat.ts';
-import { ErrorDeLectura, bytesDeAdjuntosDeCorreo, leerCorreo } from '../../../intake/src/lectores/correo.ts';
-import type { Directorio, ErrorLectura, MensajeEntrante } from '../../../intake/src/tipos.ts';
+import { leerBandeja } from '../../../app/src/intake/bandeja.ts';
+import { leerChat } from '../../../app/src/intake/lectores/chat.ts';
+import { ErrorDeLectura, bytesDeAdjuntosDeCorreo, leerCorreo } from '../../../app/src/intake/lectores/correo.ts';
+import type { Directorio, ErrorLectura, MensajeEntrante } from '../../../app/src/intake/tipos.ts';
 import type { ArchivoDemo } from './circuito.ts';
 
-// Qué prueba cada archivo de intake/fixtures/bandeja-demo (ver su esperado.json).
+// Qué prueba cada archivo de app/src/intake/fixtures/bandeja-demo (ver su esperado.json).
 const CASOS: Readonly<Record<string, string>> = {
   'correo/m01.eml': 'NDA completo (Laura)',
   'correo/m02.eml': 'Proveedor completo (Martín)',
@@ -54,7 +54,7 @@ export async function listarDemo(ruta: string): Promise<readonly ArchivoDemo[]> 
   return lista;
 }
 
-// Mismo criterio que intake/src/bandeja.ts: objeto sin prototipo y emails en minúsculas.
+// Mismo criterio que app/src/intake/bandeja.ts: objeto sin prototipo y emails en minúsculas.
 async function leerDirectorio(ruta: string): Promise<Directorio> {
   const datos = JSON.parse(await readFile(join(ruta, 'directorio.json'), 'utf8')) as Record<string, unknown>;
   const directorio: Record<string, string> = Object.create(null) as Record<string, string>;

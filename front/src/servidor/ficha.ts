@@ -1,5 +1,5 @@
 import type { DetallePedido, FichaEstado, PedidoGestor, VersionDocumento } from '../../../app/src/contrato/index.ts';
-import type { Pedido as PedidoIntake } from '../../../intake/src/tipos.ts';
+import type { Pedido as PedidoIntake } from '../../../app/src/intake/tipos.ts';
 
 // Únicos lugares de src/servidor que leen `.campos` o `.adjuntos` de un pedido del Intake.
 export function fichaDe(i: PedidoIntake, g: PedidoGestor | undefined): FichaEstado {

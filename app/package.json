@@ -5,7 +5,11 @@
   "engines": { "node": ">=26" },
   "scripts": {
     "test": "node --test 'test/**/*.test.ts'",
+    "demo-intake": "node src/intake/cli.ts src/intake/fixtures/bandeja-demo",
+    "recibir": "node src/intake/recibir.ts",
+    "autorizar-gmail": "node src/intake/autorizar-gmail.ts",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": { "postal-mime": "4.2.1" },
   "devDependencies": { "typescript": "7.0.2", "@types/node": "26.6.11" }
 }

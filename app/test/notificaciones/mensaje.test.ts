@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { NOMBRES_CAMPO } from '../../src/contrato/index.ts';
 import { PEDIDO_DE_DATO, redactarAviso } from '../../src/notificaciones/index.ts';
 import type { Notificacion } from '../../src/notificaciones/index.ts';
-import { clasificar } from '../../../intake/src/clasificar.ts';
-import { extraerCampos } from '../../../intake/src/extraer.ts';
+import { clasificar } from '../../src/intake/clasificar.ts';
+import { extraerCampos } from '../../src/intake/extraer.ts';
 
 const base = { hechoId: 'intake:1', pedidoId: 'P-0015', para: 'laura.gomez@empresa.test', en: '2026-12-01T09:00:00.000Z' } as const;
 

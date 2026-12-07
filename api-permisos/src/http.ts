@@ -3,7 +3,7 @@ import type { IncomingMessage, RequestListener, Server, ServerResponse } from 'n
 import { avisarPorDefecto, consultarEstado, consultarPedido } from './consulta.ts';
 import type { Dependencias } from './consulta.ts';
 
-// Mismo formato de ID que valida el Intake (intake/src/hechos.ts). El contrato no lo exporta.
+// Mismo formato de ID que valida el Intake (app/src/intake/hechos.ts). El contrato no lo exporta.
 export const RUTA_ESTADO = /^\/pedidos\/(P-\d{4,})\/estado$/;
 export const RUTA_PEDIDO = /^\/pedidos\/(P-\d{4,})$/;
 export const AVISO_INESPERADO = 'api-permisos: error inesperado';

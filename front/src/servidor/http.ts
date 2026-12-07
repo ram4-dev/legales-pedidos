@@ -262,7 +262,7 @@ export function iniciar(o: OpcionesServidor): Promise<Servidor> {
   const avisar = o.avisar ?? avisarPorDefecto;
   const circuito = crearCircuito({
     reloj: o.reloj ?? crearReloj(),
-    bandejaDemo: o.bandejaDemo ?? fileURLToPath(new URL('../../../intake/fixtures/bandeja-demo', import.meta.url)),
+    bandejaDemo: o.bandejaDemo ?? fileURLToPath(new URL('../../../app/src/intake/fixtures/bandeja-demo', import.meta.url)),
     avisar,
   });
   const permisos = crearManejador(circuito.permisos);
