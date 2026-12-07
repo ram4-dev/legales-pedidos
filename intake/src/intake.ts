@@ -98,7 +98,7 @@ function aplicarExistente(r: Repo, m: MensajeEntrante, pedido: Pedido, motivo: M
   pedido.mensajes.push(m.idOrigen);
   pedido.adjuntos.push(...sinRepetir(m.adjuntos, pedido.adjuntos));
   r.agregar('fusiones', { pedidoId: pedido.id, idOrigen: m.idOrigen, motivo, confianza });
-  emitir(r, m, pedido.id, 'mensaje_asociado', { idOrigen: m.idOrigen, canal: m.canal, motivo, confianza });
+  emitir(r, m, pedido.id, 'mensaje_asociado', { idOrigen: m.idOrigen, canal: m.canal, solicitante: m.remitente, motivo, confianza });
   // 2. Sumar al remitente si no era solicitante (hilo o duplicado).
   if (!pedido.solicitantes.includes(m.remitente)) {
     pedido.solicitantes.push(m.remitente);

@@ -202,8 +202,8 @@ test('CA-C16: aHecho mapea las 7 acciones con los datos de su evento', () => {
   const casos: readonly [number, EventoAuditoria, HechoIntake][] = [
     [1, ev('pedido_creado', { idOrigen: 'x', canal: 'chat', tipo: 'nda', solicitante: 'laura.gomez@empresa.test' }),
       { ...base, id: 'intake:1', accion: 'pedido_creado', canal: 'chat', tipo: 'nda', solicitante: 'laura.gomez@empresa.test' }],
-    [2, ev('mensaje_asociado', { idOrigen: 'x', canal: 'correo', motivo: 'hilo', confianza: 1 }),
-      { ...base, id: 'intake:2', accion: 'mensaje_asociado', canal: 'correo', motivo: 'hilo', confianza: 1 }],
+    [2, ev('mensaje_asociado', { idOrigen: 'x', canal: 'correo', solicitante: 'ana@empresa.test', motivo: 'hilo', confianza: 1 }),
+      { ...base, id: 'intake:2', accion: 'mensaje_asociado', canal: 'correo', solicitante: 'ana@empresa.test', motivo: 'hilo', confianza: 1 }],
     [3, ev('solicitante_agregado', { solicitante: 'ana.torres@empresa.test', motivo: 'id_en_asunto', confianza: 0.9 }),
       { ...base, id: 'intake:3', accion: 'solicitante_agregado', solicitante: 'ana.torres@empresa.test', motivo: 'id_en_asunto', confianza: 0.9 }],
     [4, ev('pedido_incompleto', { campos: [...campos] }),

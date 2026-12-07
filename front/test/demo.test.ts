@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { json, levantar, pedir, tablero } from './ayudas.ts';
+import { asignados, enTablero, json, levantar, pedir, tablero } from './ayudas.ts';
 
 const NO_ENCONTRADO = '{"error":"no encontrado"}';
 const lista = async (puerto: number, xUser = 'irene'): ReturnType<typeof pedir> => pedir(puerto, { ruta: '/api/simulador/demo', xUser });
@@ -12,14 +12,16 @@ test('CA-F9: la lista tiene 20 archivos con canal, en orden, sin asuntos ni cuer
   try {
     const r = await lista(s.puerto);
     assert.equal(r.status, 200);
-    const archivos = JSON.parse(r.texto) as { archivo: string; canal: string }[];
+    const archivos = JSON.parse(r.texto) as { archivo: string; canal: string; caso: string }[];
     assert.equal(archivos.length, 20);
-    for (const a of archivos) assert.deepEqual(Object.keys(a).sort(), ['archivo', 'canal']);
-    assert.deepEqual(archivos[0], { archivo: 'correo/m01.eml', canal: 'correo' });
-    assert.deepEqual(archivos[11], { archivo: 'correo/m12.eml', canal: 'correo' });
-    assert.deepEqual(archivos[12], { archivo: 'chat/c01.json', canal: 'chat' });
-    assert.deepEqual(archivos[19], { archivo: 'chat/c08.json', canal: 'chat' });
-    assert.doesNotMatch(r.texto, /@|asunto|cuerpo|NDA/);
+    for (const a of archivos) assert.deepEqual(Object.keys(a).sort(), ['archivo', 'canal', 'caso']);
+    // Cada archivo dice qué caso prueba; nunca su asunto ni su texto.
+    assert.equal(new Set(archivos.map((a) => a.caso)).size, 20);
+    assert.deepEqual(archivos[0], { archivo: 'correo/m01.eml', canal: 'correo', caso: 'NDA completo (Laura)' });
+    assert.equal(archivos[11]?.archivo, 'correo/m12.eml');
+    assert.deepEqual([archivos[12]?.archivo, archivos[12]?.canal], ['chat/c01.json', 'chat']);
+    assert.equal(archivos[19]?.archivo, 'chat/c08.json');
+    assert.doesNotMatch(r.texto, /@|asunto|cuerpo|Acme|Beta|Gamma|Delta|Omega/);
   } finally { await s.cerrar(); }
 });
 
@@ -52,8 +54,7 @@ test('CA-F9: un archivo se procesa con su remitente original y repetido da repet
     assert.equal(dueños, 1);
     const b = await cargar(s.puerto, { archivo: 'correo/m01.eml' });
     assert.deepEqual(json(b), { procesados: 0, repetidos: 1, errores: 0 });
-    const t = await tablero(s.puerto, 'carla');
-    assert.equal(Object.values(t.colas).flat().length + t.incompletos.length, 1);
+    assert.equal(await enTablero(s.puerto), 1);
   } finally { await s.cerrar(); }
 });
 
@@ -72,8 +73,7 @@ test('CA-F9: archivos fuera de la lista dan el 404 único y no procesan nada', a
       assert.equal(r.status, 404, archivo);
       assert.equal(r.texto, NO_ENCONTRADO);
     }
-    const t = await tablero(s.puerto, 'carla');
-    assert.equal(Object.values(t.colas).flat().length + t.incompletos.length, 0);
+    assert.equal(await enTablero(s.puerto), 0);
   } finally { await s.cerrar(); }
 });
 
@@ -88,24 +88,25 @@ test('CA-F9: un archivo que no es texto o un cuerpo mal formado da 400 json_inva
   } finally { await s.cerrar(); }
 });
 
-test('CA-F10: cargar todo da 19 procesados y 1 error, 11 pedidos y 9 en las colas; la segunda carga da 19 repetidos', async () => {
+test('CA-F10: cargar todo da 19 procesados y 1 error, 11 pedidos y 9 asignados por el despacho; la segunda carga da 19 repetidos', async () => {
   const s = await levantar();
   try {
     const a = await cargar(s.puerto, {});
     assert.equal(a.status, 200);
     assert.deepEqual(json(a), { procesados: 19, repetidos: 0, errores: 1 });
     const t = await tablero(s.puerto, 'carla');
-    const largos = Object.fromEntries(Object.entries(t.colas).map(([k, v]) => [k, v.length]));
-    assert.deepEqual(largos, { plantilla: 5, redaccion: 2, revision_especializada: 2 });
+    const porPersona = await asignados(s.puerto);
+    // Plantilla tiene 5 y dos personas: el despacho reparte 3 y 2. Redacción y revisión especializada tienen una cada una.
+    assert.deepEqual(Object.fromEntries(Object.entries(porPersona).map(([k, v]) => [k, v.length])), { carla: 3, pablo: 2, julia: 2, tomas: 2 });
     assert.equal(t.incompletos.length, 2);
-    assert.equal(t.mios.length, 0);
-    const ids = [...t.incompletos, ...Object.values(t.colas).flat()].map((f) => f.id).sort();
+    const ids = [...t.incompletos.map((f) => f.id), ...Object.values(porPersona).flat()].sort();
     assert.equal(ids.length, 11);
     assert.deepEqual(ids, Array.from({ length: 11 }, (_, i) => `P-${String(i + 1).padStart(4, '0')}`));
 
     const b = await cargar(s.puerto, {});
     assert.deepEqual(json(b), { procesados: 0, repetidos: 19, errores: 1 });
     assert.deepEqual(await tablero(s.puerto, 'carla'), t);
+    assert.deepEqual(await asignados(s.puerto), porPersona);
   } finally { await s.cerrar(); }
 });
 

@@ -2,16 +2,19 @@
 
 Front y servidor local de #24: un solo proceso de Node que conecta el Intake, el Triage, el Gestor en memoria, la API de permisos, las notificaciones, la auditoría y las métricas, y sirve una interfaz web con una pantalla por rol. Solo datos ficticios `@empresa.test`. Importa el contrato de `../app/src/contrato/index.ts`; no tiene dependencias de runtime.
 
+La interfaz está en `web/`: React, Tailwind v4 y componentes de [Obsidian UI](https://www.obsidianui.dev) (estilo shadcn, sobre Radix), copiados en `web/src/components/ui/`. Vite la compila a `publico/` (no se versiona) y el servidor sirve ese build. Todo eso son devDependencies: el servidor sigue sin dependencias de runtime.
+
 ## Comandos
 
 Desde `front/` (hace falta Node 26 o más nuevo, y `npm ci` hecho también en `intake/`, `app/` y `api-permisos/`):
 
 - `npm ci`
-- `npm start`: escucha en `http://127.0.0.1:8024` y imprime `front escuchando en http://127.0.0.1:8024`.
-- `npm run typecheck`
-- `npm test`: los tests unitarios y el E2E en navegador.
+- `npm start`: compila la interfaz (`vite build`), escucha en `http://127.0.0.1:8024` e imprime `front escuchando en http://127.0.0.1:8024`.
+- `npm run build`: solo compila la interfaz a `publico/`. `npm run dev` la recompila con cada cambio (el servidor se arranca aparte con `node src/servidor/main.ts`).
+- `npm run typecheck`: el servidor y los tests (`tsconfig.json`) y la interfaz (`web/tsconfig.json`).
+- `npm test`: compila la interfaz y corre los tests unitarios y el E2E en navegador.
 - `npm run test:unit`: solo los tests unitarios (`node --test`).
-- `npm run test:e2e`: solo el E2E (Playwright), en 390×844 (teléfono) y 1280×800 (escritorio).
+- `npm run test:e2e`: compila y corre solo el E2E (Playwright), en 390×844 (teléfono) y 1280×800 (escritorio).
 
 Otro puerto con la variable `PUERTO` (`PUERTO=9000 npm start`). Un `PUERTO` inválido termina con código 1 y la línea `front: PUERTO inválido`. El servidor escucha solo en `127.0.0.1`, porque `X-User` se puede falsificar, y no hace conexiones de red salientes.
 
@@ -30,28 +33,36 @@ Es simulada: el selector de arriba elige uno de los 11 usuarios ficticios y el n
 | Método y ruta | Qué hace |
 |---|---|
 | `GET /api/usuarios` | Los 11 usuarios (`id`, `nombre`, `rol`, `tarea?`), sin correo |
-| `POST /api/simulador/mensajes` | Manda un mensaje por `correo` o `chat` al Intake real, con `respondeA` opcional (solo mensajes propios) |
-| `GET /api/simulador/enviados` | Mensajes enviados: canal, pedido y fecha, sin cuerpo ni asunto |
-| `GET /api/simulador/demo` | Archivos de la bandeja de demo del Intake |
+| `POST /api/simulador/mensajes` | Manda un mensaje por `correo` o `chat` al Intake real, con `respondeA` opcional (solo mensajes propios) y `adjuntos` opcionales: hasta 5 `{ nombre, tipoMime?, base64 }`, 1 MB en total. Si contestaba un pedido de datos y no completó nada, Legales vuelve a pedirlo (aviso `faltan_datos` con `reiterado: true`) |
+| `GET /api/simulador/enviados/{m}` | El mensaje `m` tal como quedó en el buzón simulado de quien lo mandó, en `text/plain`: `Asunto:` y `Adjuntos:` opcionales, una línea vacía y el texto. Solo a esa persona; a cualquier otra, el 404 único |
+| `GET /api/adjuntos/{id}/{n}` | El adjunto `n` del pedido, como `attachment`. Solo para quien ve los adjuntos (la persona de Legales que lo tomó); si no, el 404 único |
+| `GET /api/simulador/enviados` | Mensajes enviados: canal, pedido y fecha, sin cuerpo ni asunto (el texto va por `GET /api/simulador/enviados/{m}`) |
+| `GET /api/simulador/demo` | Archivos de la bandeja de demo del Intake, cada uno con `caso`: qué prueba (por ejemplo «Respuesta de m09 con el adjunto que faltaba») |
 | `POST /api/simulador/demo` | Procesa un archivo (o todos) con su remitente original |
 | `GET /api/mis-pedidos` | Los IDs de los pedidos propios |
 | `GET /pedidos/{id}/estado` | Estado del pedido, resuelto por `api-permisos` |
 | `GET /pedidos/{id}` | Estado y, solo para quien tomó el pedido, contenido y adjuntos (`api-permisos`) |
-| `GET /api/legales/tablero` | Incompletos, colas por ruta y «Tomados por mí» (solo Legales) |
-| `POST /api/legales/acciones` | `tomar`, `escalar`, `marcar_listo` y `completar`, con `requestId` (solo Legales) |
+| `GET /api/legales/tablero` | Incompletos y «Asignados a mí» (solo Legales). Sin colas: la asignación la hace el despacho |
+| `POST /api/legales/acciones` | `escalar`, `marcar_listo` y `completar`, con `requestId` (solo Legales). `marcar_listo` sin versión subida da 409 `sin_version`. `tomar` da 400: después de cada derivación o escalamiento, el servidor corre `comandosDeDespacho` y asigna el pedido |
 | `POST /api/legales/versiones` | Sube una versión del documento, hasta 1 MB (solo Legales) |
-| `GET /api/notificaciones` | Avisos, sin contenido |
+| `GET /api/entregas/{id}` | El documento entregado (versión vigente, `P-NNNN-vN`, como `attachment`). Solo el solicitante y solo con el pedido completado; si no, el 404 único |
+| `GET /api/notificaciones` | Avisos, sin contenido del pedido, cada uno con el texto que recibe el solicitante (`titulo` y `mensaje`). Todos traen `canal`: el chat o correo del hilo por el que se responde (el último mensaje del solicitante en ese pedido). Los de `completado` traen `adjunto` (`nombre`, `bytes`, `version`) y el mensaje lo nombra. Los de `faltan_datos` traen `respondido`: `true` si después llegó otro pedido de datos para el mismo pedido o si ya no falta nada |
 | `GET /api/auditoria` | Auditoría, con `?pedidoId=` opcional (solo admin) |
 | `GET /api/metricas` | Indicadores (solo admin) |
 
-Cuerpos JSON de hasta 16 KiB (1,5 MiB en versiones). Cualquier otra ruta o método da el 404 único.
+Cuerpos JSON de hasta 16 KiB (1,5 MiB en versiones y en mensajes con adjuntos; el texto de un mensaje sigue topado en 16 KiB). Cualquier otra ruta o método da el 404 único.
 
 ## Qué ve cada rol
 
-- **Solicitante** (`laura`, `ana`, `sofia`, `martin`, `diego`): Simulador, Mis pedidos (con «Buscar por ID») y Avisos propios. Ve estado, responsable y qué falta, nunca contenido.
-- **Legales** (`carla`, `pablo`, `julia`, `tomas`): además, el tablero con «Tomar» solo en la cola de su tarea. Solo quien tomó un pedido ve su contenido y adjuntos.
+- **Solicitante** (`laura`, `ana`, `sofia`, `martin`, `diego`): Simulador y Mis pedidos (con «Buscar por ID»). No tiene «Avisos»: el solicitante no usa la plataforma para enterarse, le responden al correo o al chat. Ve estado, responsable y qué falta, nunca contenido.
+  - **Bandeja de entrada** (en el Simulador): simula su correo y su chat. «Correo» tiene un hilo por pedido, con lo que mandó y las respuestas de Legales (`legales@empresa.test`). «Chat» es una sola conversación con burbujas. Las respuestas son los avisos de Notificaciones que van por ese canal (`titulo`, `mensaje` y `adjunto`, redactados por `redactarAviso`): pedido de datos, en curso, «ya lo teníamos» si repitió un pedido, y listo con el documento adjunto y «Descargar».
+  - Se responde desde la bandeja, como contestar el correo o el chat (`POST /api/simulador/mensajes` con `respondeA`, el último mensaje propio de ese pedido). En el chat, el redactor ya apunta al último pedido de datos sin responder («Respondiendo a P-NNNN»); la cruz lo cambia a un mensaje nuevo. También se puede desde «Mis pedidos» con «Responder», que muestra el mensaje de Legales y trae una línea «Etiqueta: » por dato que falta. No es un formulario.
+  - Lo que mandó (asunto, texto y nombres de los adjuntos) se lee en su propia bandeja, también lo que entró por la bandeja de demo con su remitente original. Es su buzón: el servidor se lo devuelve solo a esa persona (`GET /api/simulador/enviados/{m}`). El pedido sigue sin contenido para el solicitante en el resto de la app.
+  - «Nuevo mensaje» y los redactores de la bandeja tienen «Adjuntar»: hasta 5 archivos, 1 MB en total.
+  - Si contesta un pedido de datos sin el dato, no queda en silencio: Legales responde «Recibimos tu respuesta, pero todavía nos falta…» en el mismo hilo.
+- **Legales** (`carla`, `pablo`, `julia`, `tomas`): además, el tablero, donde «Entregar» completa el pedido y manda la versión vigente como respuesta al hilo del solicitante («Listo» pide antes una versión): «Asignados a mí» (lo que el despacho le asignó) e incompletos con lo que les falta. No ven colas ni eligen pedidos. «Ver» abre el detalle en un diálogo encima de todo, que se cierra con Escape o con la cruz. Solo quien tomó un pedido ve su contenido y adjuntos, y en el detalle cada adjunto tiene «Descargar» (lo que mandó el solicitante desde el simulador o lo que traían los archivos de la demo).
 - **Empleado** (`beto`): ve lo propio; el pedido de otro da «No encontrado».
-- **Admin** (`irene`): Auditoría, Métricas y todos los avisos. Sobre un pedido es otro empleado: 404 y nunca contenido. No manda mensajes, pero puede cargar la bandeja de demo.
+- **Admin** (`irene`): Auditoría, Métricas y «Avisos»: la bandeja de salida con lo que se le respondió a cada solicitante (los más nuevos primero; los pedidos de datos ya contestados dicen «Respondido»). Sobre un pedido es otro empleado: 404 y nunca contenido. No manda mensajes, pero puede cargar la bandeja de demo.
 
 ## Límites conocidos
 
@@ -60,11 +71,25 @@ Cuerpos JSON de hasta 16 KiB (1,5 MiB en versiones). Cualquier otra ruta o méto
 
 ## Guía visual
 
-Paleta del diagrama del repo, como variables CSS en `publico/estilos.css`:
+Tokens de color en `web/src/styles.css` (claro y oscuro según el sistema), sobre las variables de shadcn que usan los componentes de Obsidian UI:
 
-- Texto `#1e1e1e`, secundario `#495057`, borde `#ced4da`, fondo `#f8f9fa`, superficie `#ffffff`, acción primaria `#1971c2`, Legales `#7048e8`, error `#c92a2a`.
-- Estados: incompleto `#ffc9c9`, en Triage `#e9ecef`, en ruta `#a5d8ff`, listo `#ffec99`, completado `#b2f2bb`, aviso `#fff9db`. El texto del estado siempre va escrito, nunca solo el color.
-- Tipografía `system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif`: 16 px base, 14 px secundaria, 20/24 px títulos.
-- Espaciado en múltiplos de 4 y radio de 6 px.
-- Una columna por debajo de 720 px; desde 720 px, navegación por rol a la izquierda y contenido a la derecha.
-- Objetivos táctiles de 44 px como mínimo, foco visible (contorno de 2 px `#1971c2`) y tablas que en teléfono pasan a tarjetas.
+- Acción primaria azul (`--primary`), superficies blancas sobre fondo gris muy claro, bordes suaves y radio de 12 px.
+- Estados con su tono (`TONOS` en `web/src/components/comunes.tsx`): incompleto ámbar, en ruta azul, listo y completado verde, recibido y en Triage gris. El texto del estado siempre va escrito, nunca solo el color.
+- Tipografía Geist (servida desde `publico/assets`, sin CDN).
+- Navegación por rol en pestañas bajo el encabezado (en teléfono se desplaza de costado), y el contenido usa todo el ancho.
+- «Asignados a mí» es un kanban de tres columnas: En curso, Listo para entrega y Completado. Cada tarjeta muestra solo ID, tipo y las acciones de su columna; «Versión» abre el selector y sube el archivo apenas se elige.
+- Copy mínimo: sin descripciones bajo los títulos ni textos de ayuda; el título y la etiqueta alcanzan.
+- Objetivos táctiles de 44 px como mínimo y foco visible con el teclado: contorno de 2 px `#1971c2`, sin transición.
+- Los selects son nativos con el estilo de los componentes: se usan con teclado y lector de pantalla, y se automatizan con `selectOption`.
+- Nada por debajo de 13 px. Etiquetas sin mayúsculas espaciadas y títulos con `text-wrap: balance`.
+- Jerarquía sin tarjetas de métricas genéricas: los conteos van junto al título de cada sección (`TituloSeccion`) y no hay tarjetas dentro de tarjetas. Los radios son concéntricos (tarjeta 16 px, fila 12 px).
+- Movimiento corto y con propósito: `ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`; los botones bajan al 97 % al presionarlos y los diálogos cierran en 150 ms. Nunca `transition: all`. Con `prefers-reduced-motion` no hay animaciones.
+- La vista vive en la URL (`#legales`), así que atrás y adelante funcionan. La navegación usa enlaces, hay un enlace «Saltar al contenido» y el título de la pestaña cambia con la vista.
+- Formularios: Enter envía (en el simulador, ⌘ o Ctrl + Enter). Los placeholders terminan en «…». El spinner aparece recién a los 150 ms y el texto del botón no cambia.
+- Fechas con `Intl.DateTimeFormat` en el idioma del navegador (`<Fecha>`), números tabulares y número y unidad unidos por un espacio duro (`conUnidad`).
+- En teléfono, la tabla de auditoría se apila en bloques con su etiqueta por campo y no hay scroll horizontal. Las métricas por persona o por ruta se muestran como listas.
+- Se revisa con el detector de [Impeccable](https://impeccable.style) (`impeccable detect`, con `DO_NOT_TRACK=1`) a 390 y a 1280 px.
+
+## CSP
+
+`default-src 'self'`, sin scripts en línea. La única excepción es el `<style>` que inyectan los diálogos para bloquear el scroll: entra con un nonce que cambia en cada respuesta de `GET /` (cabecera y `<meta name="csp-nonce">`).

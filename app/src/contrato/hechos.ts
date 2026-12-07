@@ -34,7 +34,7 @@ export const CLAVES_CONTENIDO = ['asunto', 'cuerpo', 'campos', 'adjuntos', 'text
 interface BaseIntake extends SinContenido { readonly id: Cursor; readonly origen: 'intake'; readonly en: string; readonly pedidoId: string }
 export type HechoIntake = BaseIntake & (
   | { readonly accion: 'pedido_creado'; readonly canal: Canal; readonly tipo: TipoPedido; readonly solicitante: string }
-  | { readonly accion: 'mensaje_asociado'; readonly canal: Canal; readonly motivo: MotivoFusion; readonly confianza: number }
+  | { readonly accion: 'mensaje_asociado'; readonly canal: Canal; readonly solicitante: string; readonly motivo: MotivoFusion; readonly confianza: number }   // solicitante: quien mandó el mensaje
   | { readonly accion: 'solicitante_agregado'; readonly solicitante: string; readonly motivo: MotivoFusion; readonly confianza: number }
   | { readonly accion: 'pedido_incompleto'; readonly faltan: readonly NombreCampo[] }
   | { readonly accion: 'datos_completados'; readonly motivo: MotivoFusion; readonly completados: readonly NombreCampo[] }
@@ -49,7 +49,7 @@ const BASE_INTAKE = ['id', 'origen', 'en', 'pedidoId', 'accion'] as const satisf
 // Claves exactas de cada acción, base incluida. La usan los tests de privacidad del Intake y de los datos ficticios.
 export const CLAVES_HECHO_INTAKE: Readonly<Record<AccionIntake, readonly ClaveHechoIntake[]>> = {
   pedido_creado: [...BASE_INTAKE, 'canal', 'tipo', 'solicitante'],
-  mensaje_asociado: [...BASE_INTAKE, 'canal', 'motivo', 'confianza'],
+  mensaje_asociado: [...BASE_INTAKE, 'canal', 'solicitante', 'motivo', 'confianza'],
   solicitante_agregado: [...BASE_INTAKE, 'solicitante', 'motivo', 'confianza'],
   pedido_incompleto: [...BASE_INTAKE, 'faltan'],
   datos_completados: [...BASE_INTAKE, 'motivo', 'completados'],

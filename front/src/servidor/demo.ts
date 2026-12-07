@@ -1,10 +1,35 @@
+import { createHash } from 'node:crypto';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { leerBandeja } from '../../../intake/src/bandeja.ts';
 import { leerChat } from '../../../intake/src/lectores/chat.ts';
-import { ErrorDeLectura, leerCorreo } from '../../../intake/src/lectores/correo.ts';
+import { ErrorDeLectura, bytesDeAdjuntosDeCorreo, leerCorreo } from '../../../intake/src/lectores/correo.ts';
 import type { Directorio, ErrorLectura, MensajeEntrante } from '../../../intake/src/tipos.ts';
 import type { ArchivoDemo } from './circuito.ts';
+
+// Qué prueba cada archivo de intake/fixtures/bandeja-demo (ver su esperado.json).
+const CASOS: Readonly<Record<string, string>> = {
+  'correo/m01.eml': 'NDA completo (Laura)',
+  'correo/m02.eml': 'Proveedor completo (Martín)',
+  'correo/m03.eml': 'Revisión con adjunto (Diego)',
+  'correo/m04.eml': 'Proveedor incompleto (Ana)',
+  'correo/m05.eml': 'Respuesta en el hilo de m04 que completa',
+  'correo/m06.eml': 'Completa c04 citando su ID',
+  'correo/m07.eml': 'Posible duplicado de m01 (Diego)',
+  'correo/m08.eml': 'NDA completo (Sofía)',
+  'correo/m09.eml': 'Revisión sin adjunto (Laura)',
+  'correo/m10.eml': 'Respuesta de m09 con el adjunto que faltaba',
+  'correo/m11.eml': 'Mismo pedido que m02, diez días después',
+  'correo/m12.eml': 'Menciona el ID de otra persona: pedido nuevo',
+  'chat/c01.json': 'Duplicado de m01 por chat',
+  'chat/c02.json': 'Mismo pedido que m02, de otra persona',
+  'chat/c03.json': 'Duplicado de m03, con el mismo adjunto',
+  'chat/c04.json': 'NDA incompleto por chat',
+  'chat/c05.json': 'Pedido sin tipo (Laura)',
+  'chat/c06.json': 'Respuesta en el hilo de c05 con el tipo',
+  'chat/c07.json': 'Proveedor incompleto por chat',
+  'chat/c08.json': 'Autor fuera del directorio: error de lectura',
+};
 
 const CARPETAS: readonly (readonly [string, '.eml' | '.json', ArchivoDemo['canal']])[] = [['correo', '.eml', 'correo'], ['chat', '.json', 'chat']];
 
@@ -20,7 +45,10 @@ export async function listarDemo(ruta: string): Promise<readonly ArchivoDemo[]> 
     }
     for (const nombre of nombres) {
       if (!nombre.endsWith(extension)) continue;
-      if ((await lstat(join(ruta, carpeta, nombre))).isFile()) lista.push({ archivo: `${carpeta}/${nombre}`, canal });
+      if ((await lstat(join(ruta, carpeta, nombre))).isFile()) {
+        const archivo = `${carpeta}/${nombre}`;
+        lista.push({ archivo, canal, caso: CASOS[archivo] ?? 'Mensaje de prueba' });
+      }
     }
   }
   return lista;
@@ -51,4 +79,25 @@ export async function leerArchivoDemo(ruta: string, archivo: string): Promise<{ 
 export async function leerTodaLaDemo(ruta: string): Promise<{ mensajes: MensajeEntrante[]; errores: ErrorLectura[] }> {
   const { mensajes, errores } = await leerBandeja(ruta);
   return { mensajes, errores };
+}
+
+// Los lectores del Intake solo guardan el hash de cada adjunto. Para que quien toma el pedido pueda bajarlo,
+// el simulador relee los archivos de la demo y guarda los bytes por SHA-256 (el mismo hash que calcula el Intake).
+export async function bytesDeAdjuntos(ruta: string, archivos: readonly string[]): Promise<Map<string, Uint8Array>> {
+  const bytes = new Map<string, Uint8Array>();
+  const guardar = (b: Uint8Array): void => { bytes.set(createHash('sha256').update(b).digest('hex'), b); };
+  for (const archivo of archivos) {
+    try {
+      const crudo = await readFile(join(ruta, archivo));
+      if (archivo.startsWith('correo/')) {
+        for (const b of await bytesDeAdjuntosDeCorreo(crudo)) guardar(b);
+      } else {
+        const { adjuntos } = JSON.parse(crudo.toString('utf8')) as { adjuntos?: { contenidoBase64?: unknown }[] };
+        for (const a of adjuntos ?? []) if (typeof a.contenidoBase64 === 'string') guardar(Uint8Array.from(Buffer.from(a.contenidoBase64, 'base64')));
+      }
+    } catch {
+      // Un archivo ilegible ya lo reporta el Intake como error de lectura.
+    }
+  }
+  return bytes;
 }

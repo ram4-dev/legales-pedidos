@@ -12,6 +12,8 @@ const ERRORES: Readonly<Record<string, string>> = {
   contenido_vacio: 'El archivo está vacío',
   muy_grande: 'El archivo supera 1 MB',
   cuerpo_vacio: 'El mensaje está vacío',
+  sin_version: 'Subí una versión primero',
+  json_invalido: 'No se pudo mandar',
 };
 
 export const ESTADOS: Readonly<Record<string, string>> = {
@@ -63,3 +65,12 @@ export function textoStatus(status: number): string {
   if (status === 404) return NO_ENCONTRADO;
   return 'No se pudo completar la acción';
 }
+
+export const TIPOS: Readonly<Record<string, string>> = {
+  nda: 'NDA',
+  proveedor: 'Contrato con proveedor',
+  revision_documento: 'Revisión de documento',
+  desconocido: 'Sin tipo',
+};
+
+export const ESTADOS_ABIERTOS = ['incompleto'];

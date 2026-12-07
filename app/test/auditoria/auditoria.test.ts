@@ -160,7 +160,7 @@ test('CA-N10: las entradas no copian emails, requestId, faltan, candidato ni con
   const hechos: Hecho[] = [
     ...escenaMixta,
     { id: 'intake:9', origen: 'intake', en: '2026-12-01T09:30:00.000Z', pedidoId: 'P-0004', accion: 'posible_duplicado', candidato: 'P-0201', confianza: 0.8 },
-    { id: 'intake:10', origen: 'intake', en: '2026-12-01T09:31:00.000Z', pedidoId: 'P-0004', accion: 'mensaje_asociado', canal: 'chat', motivo: 'hilo', confianza: 1 },
+    { id: 'intake:10', origen: 'intake', en: '2026-12-01T09:31:00.000Z', pedidoId: 'P-0004', accion: 'mensaje_asociado', canal: 'chat', solicitante: 'laura.gomez@empresa.test', motivo: 'hilo', confianza: 1 },
   ];
   const entradas = (await auditada(hechos)).entradas();
   assert.equal(entradas.length, 25);

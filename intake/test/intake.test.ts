@@ -95,7 +95,7 @@ test('CA-12, CA-20: la respuesta en el hilo completa el dato y deriva una sola v
   assert.equal(r.pedidos[0]?.estado, 'recibido');
   const nuevos = r.eventos.filter((x) => x.en === en(10));
   assert.deepEqual(nuevos.map((x) => x.accion), ['mensaje_asociado', 'datos_completados', 'derivado_a_triage']);
-  assert.deepEqual(nuevos[0]?.detalle, { idOrigen: 'r1@empresa.test', canal: 'correo', motivo: 'hilo', confianza: 1 });
+  assert.deepEqual(nuevos[0]?.detalle, { idOrigen: 'r1@empresa.test', canal: 'correo', solicitante: L, motivo: 'hilo', confianza: 1 });
   assert.deepEqual(nuevos[1]?.detalle, { idOrigen: 'r1@empresa.test', motivo: 'hilo', campos: ['plazo'] });
   assert.equal(r.derivaciones.length, 1);
 });
@@ -255,7 +255,7 @@ test('CA-21: actor, fecha y claves exactas de cada evento en una corrida encaden
     posible_duplicado: ['candidato', 'confianza', 'idOrigen'],
     pedido_incompleto: ['campos'],
     derivado_a_triage: ['tipo'],
-    mensaje_asociado: ['canal', 'confianza', 'idOrigen', 'motivo'],
+    mensaje_asociado: ['canal', 'confianza', 'idOrigen', 'motivo', 'solicitante'],
     solicitante_agregado: ['confianza', 'motivo', 'solicitante'],
     datos_completados: ['campos', 'idOrigen', 'motivo'],
   };

@@ -34,6 +34,10 @@ Es un mock sin estado: una consulta a una tabla a partir del input, con datos fi
 | `proveedor` | no | no | no | `redaccion` |
 | `revision_documento` | no | sí | sí | `revision_especializada` |
 
+## Despacho (`src/despacho/`)
+
+`comandosDeDespacho(pedidos, usuarios?)` es puro y sin estado. Por cada pedido del Gestor que está en una ruta sin responsable (recién derivado por el Triage o escalado), devuelve un `tomar` a nombre de la persona de Legales de esa tarea con menos pedidos activos (en ruta o listos para entregar; los completados no cuentan). Si empatan, va la primera de `USUARIOS`. El `requestId` es `despacho:<pedido>:<estado>`, así que repetir el despacho no asigna dos veces. Si nadie tiene esa tarea, el pedido queda sin responsable. Es un punto de partida: el dispatcher real (disponibilidad, especialidad, prioridad) lo reemplaza.
+
 ## Gestor (`src/gestor/`)
 
 Hay dos versiones del Gestor.
@@ -86,7 +90,7 @@ metricas.calcular();                  // los indicadores
 - **`sincronizar()`** lee los hechos nuevos desde el cursor de cada origen, los aplica y recién entonces confirma los cursores. Leer dos veces los mismos hechos no cambia nada (un hecho se cuenta una sola vez), y dos llamadas a la vez comparten la misma lectura.
 - **`cursor_invalido` y `hecho_invalido`** no confirman nada: ni los cursores ni los hechos de los otros orígenes. Una fuente que falla deja el estado como estaba.
 - **`src/lectura/`** es el lector compartido: funciones puras y sin estado (`leerNuevos`, `claveDeHecho`, `compararHechos`, `unaALaVez`) que usan los tres módulos.
-- **Notificaciones**: la bandeja de salida es ficticia. Las notificaciones solo se registran y no envían nada: ni correo ni chat.
+- **Notificaciones**: la bandeja de salida es ficticia. Las notificaciones solo se registran y no envían nada: ni correo ni chat. `redactarAviso(n)` (`src/notificaciones/mensaje.ts`) arma el texto que recibiría el solicitante (`titulo` y `mensaje`): para `faltan_datos`, un renglón por dato con la etiqueta que el Intake lee en la respuesta («Contraparte:», «Propósito:», «Objeto del servicio:», «Plazo:») y, si falta el tipo, las tres opciones. Un `faltan_datos` con `reiterado: true` es la repregunta: el solicitante contestó el pedido de datos y no completó nada, y `redactarAviso` arma «Recibimos tu respuesta, pero todavía nos falta…». La genera el circuito del front, que es quien sabe que el mensaje contestaba ese pedido (el Intake no repregunta: un «gracias» en el hilo no es una respuesta). Una fusión por duplicado (`mensaje_asociado` con motivo `duplicado`) avisa a quien mandó el mensaje con el motivo `duplicado`: «Ya teníamos este pedido como P-0001. Sumamos tu mensaje ahí…», sin contenido. Las fusiones por hilo o por ID no avisan, porque la persona ya respondió en ese pedido. Para `completado`, `redactarAviso(n, adjunto)` nombra el documento que va adjunto a la respuesta («Va adjunto P-0001-v2.»). Usa solo ID, estado y nombres de campo.
 - **Auditoría**: solo agrega. No hay editar, borrar ni reemplazar una entrada.
 - **Métricas**: calculan los indicadores a partir de los hechos; los que todavía no se pueden calcular están en `PENDIENTES` y en [`../metricas/README.md`](../metricas/README.md).
 - **Todo vive en memoria** y se pierde al reiniciar; no hay base de datos.

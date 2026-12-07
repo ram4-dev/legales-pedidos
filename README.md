@@ -25,6 +25,7 @@ Propuesta para ordenar cómo el equipo de Legales recibe y gestiona pedidos de c
 |---|---|---|
 | Intake | Módulo de la aplicación de pedidos. Lee **solo** el buzón dedicado `legales@` y el canal de chat de Legales, normaliza, identifica el tipo, valida campos mínimos, detecta duplicados y asigna ID | Hecho: `cd intake && npm start` ([`intake/`](intake/)) |
 | Triage | Módulo. Con el pedido y su tipo decide la ruta: plantilla, redacción o revisión especializada | Mock sin estado en [app/src/triage/](app/src/triage/) (#21) |
+| Despacho | Módulo. Asigna responsable a cada pedido que queda en una ruta sin nadie: la persona de esa tarea con menos pedidos activos. Legales no elige ni toma pedidos | Mínimo, sin estado, en [app/src/despacho/](app/src/despacho/); el dispatcher real lo reemplaza |
 | Gestor de pedidos | Módulo. Estado, quién lo tomó, qué falta, una cola por ruta, link al documento vigente | En memoria en [app/src/gestor/](app/src/gestor/) (`crearGestorEnMemoria`, #24); mocks sin estado de #21 para tests |
 | API de permisos | Servicio aparte, gestionado por 021. `GET /pedidos/{id}/estado` y `GET /pedidos/{id}` (contenido solo para quien tomó el pedido) con autorización del lado del servidor | Obligatoria · hecha: `cd api-permisos && npm start` ([`api-permisos/`](api-permisos/)) |
 | Front y servidor local | Un solo proceso que conecta Intake, Triage, Gestor, API de permisos, avisos, auditoría y métricas, con una pantalla por rol e identidades ficticias | Hecho: `cd front && npm start` ([`front/`](front/)) |
@@ -48,22 +49,23 @@ Después, desde la raíz:
 cd front && npm start
 ```
 
-Abrí `http://127.0.0.1:8024` (otro puerto con la variable `PUERTO`). Escucha solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar. Para el E2E en navegador (`npm test` en `front/`) hace falta el Chromium de Playwright; desde la raíz: `cd front && npx playwright install chromium`.
+`npm start` compila la interfaz (React y componentes de Obsidian UI, con Vite) y arranca el servidor. Abrí `http://127.0.0.1:8024` (otro puerto con la variable `PUERTO`). Escucha solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar. Para el E2E en navegador (`npm test` en `front/`) hace falta el Chromium de Playwright; desde la raíz: `cd front && npx playwright install chromium`.
 
 ## Cómo recorrer el flujo
 
 Arriba de la pantalla elegís quién sos (identidades ficticias `@empresa.test`, sin contraseña). Los pasos:
 
-1. **laura** (solicitante), en «Simulador»: mandá por chat «Necesito un NDA» (`T-INC`). Sale «Pedido P-NNNN». En «Mis pedidos» queda «Incompleto» y falta «contraparte, propósito»; en «Avisos» hay un aviso «Faltan datos».
-2. **laura**: elegí ese mensaje en «Responder a» y mandá «Es con Acme SA para evaluar integracion» (`T-RESP`). El pedido queda «En plantilla» y entra a la cola «Plantilla».
-3. **julia** (Legales, redacción), en «Legales»: ve el pedido en la cola «Plantilla» pero sin «Tomar»: cada persona toma solo de la cola de su tarea (si lo intenta por la API, el servidor responde «Es de otra tarea»).
-4. **carla** (Legales, plantilla): tomá el pedido. Pasa a «Tomados por mí».
-5. **pablo** (Legales, plantilla): el pedido ya no está en la cola «Plantilla», porque lo tomó Carla.
-6. **carla**: usá «Subir versión» con un archivo, «Marcar listo» y «Completar». Solo ella ve el detalle con el contenido.
+1. **laura** (solicitante), en «Simulador»: mandá por chat «Necesito un NDA» (`T-INC`). Sale «Pedido P-NNNN». En «Mis pedidos» queda «Incompleto» y falta «contraparte, propósito». Abajo, en «Bandeja de entrada», pestaña «Chat», está la respuesta de Legales que pide esos datos.
+2. **laura**: contestá en ese mismo chat (ya queda «Respondiendo a P-NNNN») o, en «Mis pedidos», con «Responder». Si contestás sin el dato, Legales te lo vuelve a pedir. Completá «Contraparte: Acme SA» y «Propósito: evaluar integracion». También se puede desde el simulador, eligiendo el mensaje en «Responder a» (`T-RESP`). El pedido queda «En plantilla», el despacho se lo asigna a Carla y en el chat llega «P-NNNN está en plantilla.».
+3. **carla** (Legales, plantilla), en «Legales»: el pedido ya está en «Asignados a mí». No hay colas ni «Tomar»: cada persona ve solo lo que el despacho le asignó y los pedidos que esperan datos.
+4. **julia** (Legales, redacción) y **pablo** (Legales, plantilla): no ven el pedido en su tablero. El próximo de plantilla le toca a Pablo, que tiene menos carga.
+5. **carla**: si lo escala, pasa a revisión especializada y el despacho se lo asigna a Tomás.
+6. **carla**: en el kanban de «Asignados a mí», usá «Versión» con un archivo, «Listo» y «Entregar». Sin versión, «Listo» no avanza. «Ver» abre el detalle en un diálogo encima del tablero (se cierra con Escape). Solo ella ve el contenido.
 7. **pablo**: abrí el pedido por ID. Ve estado, responsable y qué falta, pero no el contenido.
-8. **laura**: en «Mis pedidos» ve «Completado».
-9. **beto** (otro empleado): buscá ese ID en «Buscar por ID» y ves «No encontrado», igual que con un ID que no existe.
-10. **irene** (admin): mirá «Auditoría», «Métricas» y todos los «Avisos». Sobre un pedido es otro empleado: no ve su contenido y no manda mensajes.
+8. **laura**: en «Mis pedidos» ve «Completado». En el chat de la bandeja, la respuesta de Legales llega con el documento adjunto (`P-NNNN-v1`); «Descargar» lo baja, desde el chat o desde la tarjeta.
+9. **diego**: mandá dos veces el mismo pedido, una por correo y otra por chat. Queda un solo ID, y en el chat de la bandeja el segundo mensaje recibe «Ya teníamos este pedido como P-NNNN».
+10. **beto** (otro empleado): buscá ese ID en «Buscar por ID» y ves «No encontrado», igual que con un ID que no existe.
+10. **irene** (admin): mirá «Auditoría», «Métricas» y en «Avisos» la bandeja de salida completa (lo que se le respondió a cada solicitante). Sobre un pedido es otro empleado: no ve su contenido y no manda mensajes.
 11. **diego** (solicitante): mandá por correo «Necesito un NDA con Beta SRL para evaluar distribucion» (asunto «NDA Beta SRL», `T-DUP-1`) y por chat el mismo texto con «por favor» (`T-DUP-2`). Los dos dan el mismo ID y «Mis pedidos» tiene una sola fila.
 
 También podés cargar la bandeja de demo del Intake desde el simulador («Cargar todo»): `19 procesados, 0 repetidos, 1 error de lectura`.
@@ -81,6 +83,7 @@ docs/
 app/             aplicación de pedidos: un paquete, un módulo por carpeta
   src/contrato/      tipos, reglas y datos ficticios que importan todos los módulos (#20)
   src/triage/        ruta de cada pedido derivado, reglas en una tabla, mock sin estado (#21)
+  src/despacho/      asigna responsable a lo que queda en una ruta sin nadie: menor carga de la tarea
   src/gestor/        estado, colas, responsable, qué falta y documento vigente: en memoria con decidir (#24) y mocks sin estado (#21)
   src/lectura/       lector común de hechos (#23)
   src/notificaciones/   bandeja de salida ficticia (#23)

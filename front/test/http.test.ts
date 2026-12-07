@@ -59,7 +59,7 @@ test('CA-F4: otro método u otra ruta dan el 404 único, incluso con identidad v
   } finally { await s.cerrar(); }
 });
 
-test('CA-F1: GET / sirve la interfaz con CSP y nosniff; /estilos.css sirve CSS', async () => {
+test('CA-F1: GET / sirve la interfaz compilada con CSP (nonce por respuesta) y nosniff; /assets sirve JS y CSS', async () => {
   const s = await levantar();
   try {
     const r = await pedir(s.puerto, { ruta: '/' });
@@ -67,44 +67,40 @@ test('CA-F1: GET / sirve la interfaz con CSP y nosniff; /estilos.css sirve CSS',
     assert.equal(r.cabeceras['content-type'], 'text/html; charset=utf-8');
     assert.equal(r.cabeceras['x-content-type-options'], 'nosniff');
     assert.equal(r.cabeceras['cache-control'], 'no-store');
+    const csp = String(r.cabeceras['content-security-policy']);
+    const nonce = /style-src 'self' 'nonce-([A-Za-z0-9+/=]+)'/.exec(csp)?.[1];
+    assert.ok(nonce !== undefined, csp);
     assert.equal(
-      r.cabeceras['content-security-policy'],
-      "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      csp,
+      `default-src 'self'; script-src 'self'; style-src 'self' 'nonce-${nonce}'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
     );
     assert.match(r.texto, /<html lang="es">/);
     assert.match(r.texto, /name="viewport"/);
-    assert.match(r.texto, /data-testid="mensaje-global"[^>]*aria-live="polite"|aria-live="polite"[^>]*data-testid="mensaje-global"/);
-    assert.match(r.texto, /<script type="module" src="\/navegador\/app\.ts">/);
-    const css = await pedir(s.puerto, { ruta: '/estilos.css' });
-    assert.equal(css.status, 200);
-    assert.equal(css.cabeceras['content-type'], 'text/css; charset=utf-8');
-    assert.equal(css.cabeceras['x-content-type-options'], 'nosniff');
-    assert.match(css.texto, /#1971c2/);
+    assert.ok(r.texto.includes(`<meta name="csp-nonce" content="${nonce}">`));
+    assert.doesNotMatch(r.texto, /<script(?![^>]*\bsrc=)/, 'sin scripts en línea');
+    const otra = await pedir(s.puerto, { ruta: '/' });
+    assert.notEqual(otra.cabeceras['content-security-policy'], csp, 'el nonce cambia en cada respuesta');
+    const js = /<script type="module" crossorigin src="(\/assets\/[^"]+\.js)">/.exec(r.texto)?.[1];
+    const css = /<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)">/.exec(r.texto)?.[1];
+    assert.ok(js !== undefined && css !== undefined, 'falta compilar: npm run build');
+    const rjs = await pedir(s.puerto, { ruta: js });
+    assert.equal(rjs.status, 200);
+    assert.equal(rjs.cabeceras['content-type'], 'text/javascript; charset=utf-8');
+    assert.equal(rjs.cabeceras['x-content-type-options'], 'nosniff');
+    const rcss = await pedir(s.puerto, { ruta: css });
+    assert.equal(rcss.status, 200);
+    assert.equal(rcss.cabeceras['content-type'], 'text/css; charset=utf-8');
+    assert.match(rcss.texto, /#1971c2/);
   } finally { await s.cerrar(); }
 });
 
-test('CA-F4: /navegador/<nombre>.ts se sirve como JavaScript sin tipos', async () => {
-  const s = await levantar();
-  try {
-    for (const nombre of ['app', 'api', 'dom', 'textos', 'simulador', 'pedidos', 'legales', 'transversales']) {
-      const r = await pedir(s.puerto, { ruta: `/navegador/${nombre}.ts` });
-      assert.equal(r.status, 200, nombre);
-      assert.equal(r.cabeceras['content-type'], 'text/javascript; charset=utf-8');
-      assert.equal(r.cabeceras['x-content-type-options'], 'nosniff');
-      assert.doesNotMatch(r.texto, /\bimport type\b|:\s*(string|number|boolean)\b|\binterface\b/, nombre);
-    }
-    const app = await pedir(s.puerto, { ruta: '/navegador/app.ts' });
-    assert.match(app.texto, /from '\.\/api\.ts'/);
-  } finally { await s.cerrar(); }
-});
-
-test('CA-F1: los estáticos rechazan .., %2e, .js, subcarpetas y src/servidor con el 404 único', async () => {
+test('CA-F1: los estáticos rechazan .., %2e, otras extensiones, subcarpetas y src/servidor con el 404 único', async () => {
   const s = await levantar();
   try {
     for (const ruta of [
-      '/navegador/../servidor/http.ts', '/navegador/%2e%2e/servidor/http.ts', '/%2e%2e/package.json', '/navegador/%61pp.ts',
-      '/navegador/x.js', '/navegador/app.js', '/navegador/App.ts', '/navegador/inexistente.ts', '/navegador/a/b.ts', '/navegador/',
-      '/servidor/http.ts', '/src/servidor/http.ts', '/src/navegador/app.ts', '/package.json', '/index.html', '/../package.json',
+      '/assets/../servidor/http.ts', '/assets/%2e%2e/package.json', '/%2e%2e/package.json', '/assets/inexistente.js',
+      '/assets/a/b.js', '/assets/', '/assets/x.ts', '/assets/x.html', '/navegador/app.ts', '/estilos.css',
+      '/servidor/http.ts', '/src/servidor/http.ts', '/web/src/main.tsx', '/package.json', '/index.html', '/../package.json',
     ]) {
       const r = await pedir(s.puerto, { ruta });
       assert.equal(r.status, 404, ruta);

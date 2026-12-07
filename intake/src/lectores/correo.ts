@@ -27,6 +27,12 @@ function aBytes(contenido: ArrayBuffer | Uint8Array | string): Uint8Array {
   return new Uint8Array(contenido);
 }
 
+// Los bytes de cada adjunto, en el orden del correo. El Intake no los guarda (solo el hash);
+// el simulador del front los usa para que quien toma el pedido pueda bajarlos.
+export async function bytesDeAdjuntosDeCorreo(contenido: Uint8Array | string): Promise<Uint8Array[]> {
+  return (await PostalMime.parse(contenido)).attachments.map((a) => aBytes(a.content));
+}
+
 export async function leerCorreo(archivo: string, contenido: Uint8Array | string): Promise<MensajeEntrante> {
   let email: Email;
   try {

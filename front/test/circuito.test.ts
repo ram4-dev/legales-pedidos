@@ -18,12 +18,12 @@ test('CA-F11: T-INC deja el pedido incompleto con falta contraparte y proposito'
   } finally { await s.cerrar(); }
 });
 
-test('CA-F12: T-RESP en el hilo lo deja en_plantilla sin responsable y sin faltantes (el Triage lo recibió)', async () => {
+test('CA-F12: T-RESP en el hilo lo deja en_plantilla, asignado por el despacho a Carla y sin faltantes (el Triage lo recibió)', async () => {
   const s = await levantar();
   try {
     const a = await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
     await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_RESP, respondeA: a.json['mensaje'] });
-    assert.deepEqual(await estado(s.puerto, 'P-0001', 'laura'), { id: 'P-0001', estado: 'en_plantilla', responsable: null, falta: [] });
+    assert.deepEqual(await estado(s.puerto, 'P-0001', 'laura'), { id: 'P-0001', estado: 'en_plantilla', responsable: 'carla', falta: [] });
   } finally { await s.cerrar(); }
 });
 

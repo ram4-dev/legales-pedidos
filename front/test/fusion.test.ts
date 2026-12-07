@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { T_INC, T_RESP, json, levantar, mandar, pedir, tablero } from './ayudas.ts';
+import { T_INC, T_RESP, enTablero, json, levantar, mandar, pedir, tablero } from './ayudas.ts';
 
 const NO_ENCONTRADO = '{"error":"no encontrado"}';
 const T_DUP_1 = { canal: 'correo', asunto: 'NDA Beta SRL', cuerpo: 'Necesito un NDA con Beta SRL para evaluar distribucion' };
@@ -76,8 +76,49 @@ test('CA-F29: (d) Diego con T-DUP-1 y T-DUP-2 tiene un solo ID, una fila, una so
     assert.equal(a.json['pedidoId'], b.json['pedidoId']);
     assert.notEqual(a.json['mensaje'], b.json['mensaje']);
     assert.deepEqual(await misPedidos(s.puerto, 'diego'), [a.json['pedidoId']]);
-    const t = await tablero(s.puerto, 'carla');
-    assert.equal(Object.values(t.colas).flat().length + t.incompletos.length, 1);
+    assert.equal(await enTablero(s.puerto), 1);
     assert.ok((await auditoria(s.puerto, a.json['pedidoId'])).some((e) => e.accion === 'mensaje_asociado'));
+  } finally { await s.cerrar(); }
+});
+
+const avisos = async (puerto: number, u: string): Promise<Record<string, unknown>[]> =>
+  JSON.parse((await pedir(puerto, { ruta: '/api/notificaciones', xUser: u })).texto) as Record<string, unknown>[];
+
+test('duplicado: Diego repite su pedido por chat y recibe «ya lo teníamos» con el ID, por ese mismo chat', async () => {
+  const s = await levantar();
+  try {
+    const a = await mandar(s.puerto, 'diego', T_DUP_1);
+    await mandar(s.puerto, 'diego', T_DUP_2);
+    const id = a.json['pedidoId'] ?? '';
+    const dup = (await avisos(s.puerto, 'diego')).filter((n) => n['motivo'] === 'duplicado');
+    assert.equal(dup.length, 1);
+    assert.deepEqual(Object.keys(dup[0] ?? {}).sort(), ['canal', 'en', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
+    assert.equal(dup[0]?.['pedidoId'], id);
+    assert.equal(dup[0]?.['canal'], 'chat');
+    assert.equal(dup[0]?.['titulo'], `${id}: ya lo teníamos`);
+    assert.match(String(dup[0]?.['mensaje']), new RegExp(`Ya teníamos este pedido como ${id}\\.`));
+    assert.doesNotMatch(String(dup[0]?.['mensaje']), /Beta/);
+  } finally { await s.cerrar(); }
+});
+
+test('duplicado: Ana pide lo mismo que Diego y se entera de que ya existe; Diego y Sofía no reciben ese aviso', async () => {
+  const s = await levantar();
+  try {
+    const d = await mandar(s.puerto, 'diego', T_DUP_1);
+    await mandar(s.puerto, 'ana', T_DUP_1);
+    const id = d.json['pedidoId'] ?? '';
+    const deAna = (await avisos(s.puerto, 'ana')).filter((n) => n['motivo'] === 'duplicado');
+    assert.deepEqual(deAna.map((n) => [n['pedidoId'], n['para'], n['canal']]), [[id, 'ana.torres@empresa.test', 'correo']]);
+    assert.equal((await avisos(s.puerto, 'diego')).filter((n) => n['motivo'] === 'duplicado').length, 0);
+    assert.deepEqual(await avisos(s.puerto, 'sofia'), []);
+  } finally { await s.cerrar(); }
+});
+
+test('duplicado: responder en el hilo no es un duplicado y no lo avisa', async () => {
+  const s = await levantar();
+  try {
+    const a = await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
+    await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_RESP, respondeA: a.json['mensaje'] });
+    assert.equal((await avisos(s.puerto, 'laura')).filter((n) => n['motivo'] === 'duplicado').length, 0);
   } finally { await s.cerrar(); }
 });

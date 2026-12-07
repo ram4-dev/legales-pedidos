@@ -6,7 +6,8 @@ import { CANALES, USUARIOS, esDeLegales, usuarioPorId } from '../../../app/src/c
 import type { Usuario } from '../../../app/src/contrato/index.ts';
 import { crearManejador } from '../../../api-permisos/src/http.ts';
 import { crearCircuito } from './circuito.ts';
-import type { AccionLegales, Circuito, MensajeSimulado, ResultadoAccion } from './circuito.ts';
+import type { AccionLegales, ArchivoSimulado, Circuito, MensajeSimulado, ResultadoAccion } from './circuito.ts';
+import { TOPE_VERSION } from './circuito.ts';
 import { servirEstatico } from './estaticos.ts';
 import { crearReloj } from './reloj.ts';
 
@@ -65,8 +66,11 @@ export function identidad(req: IncomingMessage): Usuario | undefined {
 const publico = (u: Usuario): Record<string, string> =>
   esDeLegales(u) ? { id: u.id, nombre: u.nombre, rol: u.rol, tarea: u.tarea } : { id: u.id, nombre: u.nombre, rol: u.rol };
 
-const ACCIONES: readonly string[] = ['tomar', 'escalar', 'marcar_listo', 'completar'];
+const ACCIONES: readonly string[] = ['escalar', 'marcar_listo', 'completar'];
 const ID_PEDIDO = /^P-\d{4,}$/;
+const RUTA_ENVIADO = /^\/api\/simulador\/enviados\/(m-\d+)$/;
+const RUTA_ADJUNTO = /^\/api\/adjuntos\/(P-\d{4,})\/(\d{1,3})$/;
+const RUTA_ENTREGA = /^\/api\/entregas\/(P-\d{4,})$/;
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const requestIdValido = (v: unknown): v is string => typeof v === 'string' && v.length >= 1 && v.length <= 100;
@@ -112,9 +116,41 @@ async function versionLegales(req: IncomingMessage, res: ServerResponse, u: Usua
 
 const error400 = (res: ServerResponse, error: string): void => { responderJson(res, 400, { clase: 'error', error }); };
 
+// `adjuntos`: hasta 5 archivos { nombre, tipoMime?, base64 }, que juntos no pasan de 1 MB decodificados.
+function leerAdjuntos(v: unknown): readonly ArchivoSimulado[] | 'json_invalido' | 'contenido_vacio' | 'muy_grande' {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.length > 5) return 'json_invalido';
+  const lista: ArchivoSimulado[] = [];
+  let total = 0;
+  for (const a of v as unknown[]) {
+    if (!esObjeto(a)) return 'json_invalido';
+    const { nombre, tipoMime, base64 } = a;
+    if (typeof nombre !== 'string' || nombre.length > 200 || typeof base64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)
+      || (tipoMime !== undefined && (typeof tipoMime !== 'string' || tipoMime.length > 100))) return 'json_invalido';
+    const contenido = Uint8Array.from(Buffer.from(base64, 'base64'));
+    if (contenido.length === 0) return 'contenido_vacio';
+    total += contenido.length;
+    if (total > TOPE_VERSION) return 'muy_grande';
+    lista.push({ nombre, tipoMime: typeof tipoMime === 'string' ? tipoMime : '', contenido });
+  }
+  return lista;
+}
+
+// Descarga con un nombre que viaja seguro en la cabecera: ASCII de respaldo y el nombre real en UTF-8.
+function descargar(res: ServerResponse, nombre: string, contenido: Uint8Array): void {
+  const ascii = nombre.replace(/[^\x20-\x7e]|["\\]/g, '_');
+  res.writeHead(200, {
+    'content-type': 'application/octet-stream',
+    'content-disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nombre)}`,
+    'content-length': String(contenido.length), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+  });
+  res.end(contenido);
+}
+
 async function enviarMensaje(req: IncomingMessage, res: ServerResponse, u: Usuario, circuito: Circuito): Promise<void> {
   if (u.rol === 'admin') { noEncontrado(res); return; }
-  const l = await leerJson(req);
+  // Con adjuntos el cuerpo puede llegar a 1,5 MiB; el texto del mensaje sigue topado en 16 KiB.
+  const l = await leerJson(req, LIMITE_VERSIONES);
   if (!l.ok) {
     if (l.error === 'muy_grande') responderJson(res, 413, { clase: 'error', error: 'muy_grande' });
     else error400(res, 'json_invalido');
@@ -122,14 +158,22 @@ async function enviarMensaje(req: IncomingMessage, res: ServerResponse, u: Usuar
   }
   const b = l.valor;
   if (typeof b !== 'object' || b === null || Array.isArray(b)) { error400(res, 'json_invalido'); return; }
-  const { canal, asunto, cuerpo, respondeA } = b as Record<string, unknown>;
+  const { canal, asunto, cuerpo, respondeA, adjuntos } = b as Record<string, unknown>;
   if (typeof canal !== 'string' || !(CANALES as readonly string[]).includes(canal)) { error400(res, 'canal_invalido'); return; }
   if (typeof cuerpo !== 'string' || (asunto !== undefined && (typeof asunto !== 'string' || asunto.length > 200))
     || (respondeA !== undefined && typeof respondeA !== 'string')) { error400(res, 'json_invalido'); return; }
+  if (Buffer.byteLength(cuerpo) + Buffer.byteLength(typeof asunto === 'string' ? asunto : '') > LIMITE_JSON) {
+    responderJson(res, 413, { clase: 'error', error: 'muy_grande' });
+    return;
+  }
+  const archivos = leerAdjuntos(adjuntos);
+  if (archivos === 'json_invalido' || archivos === 'contenido_vacio') { error400(res, archivos); return; }
+  if (archivos === 'muy_grande') { responderJson(res, 413, { clase: 'error', error: 'muy_grande' }); return; }
   const m: MensajeSimulado = {
     canal: canal as MensajeSimulado['canal'], cuerpo,
     ...(asunto === undefined ? {} : { asunto: asunto as string }),
     ...(respondeA === undefined ? {} : { respondeA: respondeA as string }),
+    ...(archivos.length === 0 ? {} : { archivos }),
   };
   const r = await circuito.recibir(u, m);
   if (r.clase === 'no_encontrado') noEncontrado(res);
@@ -173,6 +217,33 @@ async function responder(
       }
       if (req.method === 'POST' && ruta === '/api/legales/acciones') { await accionLegales(req, res, u, circuito); return; }
       if (req.method === 'POST' && ruta === '/api/legales/versiones') { await versionLegales(req, res, u, circuito); return; }
+      const entrega = RUTA_ENTREGA.exec(ruta)?.[1];
+      if (req.method === 'GET' && entrega !== undefined) {
+        const e = await circuito.entrega(u, entrega);
+        if (e === undefined) { noEncontrado(res); return; }
+        res.writeHead(200, {
+          'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${e.nombre}"`,
+          'content-length': String(e.contenido.length), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+        });
+        res.end(e.contenido);
+        return;
+      }
+      const enviado = RUTA_ENVIADO.exec(ruta)?.[1];
+      if (req.method === 'GET' && enviado !== undefined) {
+        const t = await circuito.textoEnviado(u, enviado);
+        if (t === undefined) { noEncontrado(res); return; }
+        const cuerpo = Buffer.from(t);
+        res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'content-length': String(cuerpo.length), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+        res.end(cuerpo);
+        return;
+      }
+      const adj = RUTA_ADJUNTO.exec(ruta);
+      if (req.method === 'GET' && adj !== null) {
+        const a = await circuito.adjunto(u, adj[1] ?? '', Number(adj[2]));
+        if (a === undefined) { noEncontrado(res); return; }
+        descargar(res, a.nombre, a.contenido);
+        return;
+      }
       if (req.method === 'GET' && ruta === '/api/mis-pedidos') { responderJson(res, 200, await circuito.misPedidos(u)); return; }
       noEncontrado(res);
       return;

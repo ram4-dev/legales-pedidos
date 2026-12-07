@@ -10,7 +10,7 @@ Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de L
 - **Entrada por canales dedicados.** El Intake lee solo el buzón `legales@` y el canal de chat de Legales, con un permiso acotado a ese buzón y ese canal. No lee casillas personales; lo que llegue a otra casilla se reenvía a `legales@`.
 - **El tipo lo identifica el Intake y la ruta la decide el Triage.** El tipo (NDA, proveedor, revisión de documento) es *qué se pide* y define los campos mínimos. La ruta (plantilla, redacción, revisión especializada) es *cómo lo trabaja Legales*.
 - **Criterios del Triage, todos tomados del caso:** si el pedido encaja en una plantilla aprobada, si la contraparte propone cambios importantes y si requiere revisión especializada.
-- **Sin asignación central.** El Gestor arma una cola por ruta y cada persona toma pedidos de la cola de su tarea.
+- **Asignación automática.** Legales no ve colas ni elige pedidos: cuando un pedido queda en una ruta sin responsable, el despacho se lo asigna a una persona de esa tarea. Hoy elige a quien tiene menos pedidos activos (`app/src/despacho/`); la lógica real queda para el dispatcher.
 - **Ver el estado no da acceso al contrato.** Quien no tiene permiso recibe 404, igual que si el pedido no existiera.
 - **Admin de la demo.** Ve la auditoría, las métricas y todos los avisos. Sobre un pedido es otro empleado: 404 y nunca contenido.
 - **Notificaciones, logs y auditoría nunca llevan contenido del contrato.** Solo ID, estado, quién, qué acción y cuándo.
@@ -24,12 +24,20 @@ Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de L
 | Persona de Legales que tomó P | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Otra persona de Legales (supuesto) | ✔ | ✔ | ✔ | ✘ | ✘ |
 
+## Entrega
+
+Cuando Legales completa un pedido, la versión vigente del documento viaja como adjunto de la respuesta al hilo del solicitante: el mismo chat o correo por el que pidió o respondió por última vez. El solicitante no entra a la aplicación para buscarlo. Por eso «Listo» exige haber subido una versión (`sin_version`): no se puede entregar un pedido sin documento. Antes de completarse, el solicitante no recibe borradores. La tabla de arriba no cambia: la entrega no es leer el pedido por la API de permisos, sino la versión final que le llega al solicitante en su hilo, y nadie más la recibe.
+
+## Buzón simulado del solicitante
+
+El solicitante no usa la plataforma: le responden al correo o al chat. El simulador le arma ese buzón con lo que mandó y lo que Legales le contestó. Lo que mandó (asunto, texto y nombres de los adjuntos) se le devuelve solo a quien lo mandó: es su buzón, no el pedido. El contenido del pedido, sus campos y los adjuntos para descargar siguen siendo de la persona de Legales que lo tomó, como dice la tabla de arriba.
+
 ## Supuestos
 
 - Las cuatro personas se reparten entre plantillas, redacción y revisión; la proporción hay que validarla.
-- Cada persona toma pedidos de la cola de su tarea; nadie asigna centralmente.
+- Repartir por menor carga dentro de la tarea alcanza para la demo; el dispatcher tiene que sumar disponibilidad, especialidad y prioridad.
 - Un porcentaje alto de pedidos encaja en plantilla. El número real se desconoce y hay que medirlo.
-- El solicitante no necesita ver el borrador por esta API; se le comparte por otro flujo.
+- El solicitante recibe solo la versión final, adjunta a la respuesta de «completado»; los borradores quedan en Legales.
 - Los pedidos llegan al buzón `legales@` o al canal de chat de Legales.
 - El proveedor de correo permite dar lectura sobre un solo buzón (validar con IT).
 - Los autorizados a ver el contenido son la persona de Legales que tomó el pedido (validar).
