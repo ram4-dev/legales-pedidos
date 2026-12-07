@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { T_INC, T_RESP, comoIdentidad, mandar, pestañas, sinContenido, textoFueraDelDetalle } from './ayudas.ts';
 
@@ -57,7 +58,7 @@ test('Nadie ve «Tomar»: tomar por request da 400 json_invalido', async ({ page
   await sinContenido(page);
 });
 
-test('Carla ya lo tiene asignado: sube un archivo ficticio, ve «Acme SA» en el detalle, marca listo y completa', async ({ page }) => {
+test('Carla ya lo tiene asignado: sube un archivo ficticio, ve «Acme SA» en el detalle, marca listo y lo entrega', async ({ page }) => {
   await comoIdentidad(page, 'carla');
   await page.getByTestId('nav-legales').click();
   const mia = page.getByTestId('legales-mios').getByTestId(`fila-${id}`);
@@ -83,7 +84,9 @@ test('Carla ya lo tiene asignado: sube un archivo ficticio, ve «Acme SA» en el
 
   await page.getByTestId('legales-mios').getByTestId(`fila-${id}`).locator('[data-accion="marcar_listo"]').click();
   await expect(page.getByTestId('columna-listo_para_entrega').getByTestId(`fila-${id}`)).toBeVisible();
-  await page.getByTestId('legales-mios').getByTestId(`fila-${id}`).locator('[data-accion="completar"]').click();
+  const entregar = page.getByTestId('legales-mios').getByTestId(`fila-${id}`).locator('[data-accion="completar"]');
+  await expect(entregar).toHaveText('Entregar');
+  await entregar.click();
   await expect(page.getByTestId('columna-completado').getByTestId(`fila-${id}`)).toBeVisible();
 });
 
@@ -102,7 +105,7 @@ test('Pablo abre el pedido por ID: ve el estado pero no «Acme SA» ni versiones
   await sinContenido(page);
 });
 
-test('Laura ve «Completado» y «Carla Ríos» sin «Acme SA»', async ({ page }) => {
+test('Laura ve «Completado» y «Carla Ríos» sin «Acme SA», y recibe el documento como respuesta en su chat', async ({ page }) => {
   await comoIdentidad(page, 'laura');
   await page.getByTestId('nav-mis-pedidos').click();
   const tarjeta = page.getByTestId(`pedido-${id}`);
@@ -112,6 +115,21 @@ test('Laura ve «Completado» y «Carla Ríos» sin «Acme SA»', async ({ page 
   await page.getByTestId('nav-avisos').click();
   await expect(page.getByTestId('aviso')).toHaveCount(3);
   await sinContenido(page);
+
+  // La entrega es la respuesta de Legales en el mismo hilo (chat), con la versión vigente adjunta.
+  const entrega = page.getByTestId('aviso').filter({ hasText: 'Completado' });
+  await expect(entrega.locator('[data-campo="canal"]')).toHaveText('Chat');
+  await expect(entrega.locator('[data-campo="adjunto"]')).toContainText(`${id}-v1`);
+  await entrega.getByText('Ver mensaje').click();
+  await expect(entrega.locator('[data-campo="mensaje"]')).toContainText(`Va adjunto ${id}-v1.`);
+  const [desdeAviso] = await Promise.all([page.waitForEvent('download'), entrega.getByTestId(`descargar-aviso-${id}`).click()]);
+  expect(desdeAviso.suggestedFilename()).toBe(`${id}-v1`);
+  expect(await readFile(await desdeAviso.path(), 'utf8')).toBe('borrador ficticio');
+
+  // También desde «Mis pedidos».
+  await page.getByTestId('nav-mis-pedidos').click();
+  const [desdeTarjeta] = await Promise.all([page.waitForEvent('download'), tarjeta.getByTestId(`descargar-${id}`).click()]);
+  expect(desdeTarjeta.suggestedFilename()).toBe(`${id}-v1`);
 });
 
 test('Beto busca el ID y P-9999 y ve «No encontrado» en los dos casos', async ({ page }) => {

@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { Inbox, MailWarning, Reply, Search, Send } from 'lucide-react';
-import { pedir } from '@/api.ts';
+import { Download, Inbox, MailWarning, Reply, Search, Send } from 'lucide-react';
+import { descargarEntrega, pedir } from '@/api.ts';
 import type { UsuarioPublico } from '@/api.ts';
 import { BotonAccion, Campo, Dato, Encabezado, EstadoBadge, esObjeto } from '@/components/comunes.tsx';
 import { Button } from '@/components/ui/button.tsx';
@@ -32,7 +32,7 @@ async function leerEstado(id: string): Promise<{ status: number; estado?: Estado
   return r.status === 200 && esObjeto(r.cuerpo) ? { status: 200, estado: r.cuerpo as unknown as Estado } : { status: r.status };
 }
 
-function Tarjeta({ e, usuarios, testid, hilo, alResponder }: { e: Estado; usuarios: readonly UsuarioPublico[]; testid?: string; hilo?: Hilo; alResponder?: () => void }): React.ReactElement {
+function Tarjeta({ e, usuarios, testid, hilo, alResponder, propio = false }: { e: Estado; usuarios: readonly UsuarioPublico[]; testid?: string; hilo?: Hilo; alResponder?: () => void; propio?: boolean }): React.ReactElement {
   const nombre = e.responsable === undefined || e.responsable === null
     ? 'Sin responsable'
     : (usuarios.find((u) => u.id === e.responsable)?.nombre ?? e.responsable);
@@ -61,6 +61,12 @@ function Tarjeta({ e, usuarios, testid, hilo, alResponder }: { e: Estado; usuari
               </Button>
             ) : null}
           </div>
+        ) : null}
+        {propio && e.estado === 'completado' ? (
+          <BotonAccion size="sm" variant="outline" className="justify-self-start" data-testid={`descargar-${e.id}`} alClic={async () => {
+            const s = await descargarEntrega(e.id);
+            if (s !== 200) mostrarMensaje(textoStatus(s), true);
+          }}><Download aria-hidden="true" />Descargar</BotonAccion>
         ) : null}
       </CardContent>
     </Card>
@@ -179,8 +185,8 @@ export function VistaMisPedidos({ usuarios }: { usuarios: readonly UsuarioPublic
             {pedidos.map((p) => {
               const hilo = hilos.get(p.id);
               return hilo?.responderA === undefined
-                ? <Tarjeta key={p.id} e={p} usuarios={usuarios} testid={`pedido-${p.id}`} />
-                : <Tarjeta key={p.id} e={p} usuarios={usuarios} testid={`pedido-${p.id}`} hilo={hilo} alResponder={() => { setRespondiendo(p); }} />;
+                ? <Tarjeta key={p.id} e={p} usuarios={usuarios} testid={`pedido-${p.id}`} propio />
+                : <Tarjeta key={p.id} e={p} usuarios={usuarios} testid={`pedido-${p.id}`} hilo={hilo} alResponder={() => { setRespondiendo(p); }} propio />;
             })}
           </div>
         )}

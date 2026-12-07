@@ -3,7 +3,7 @@ import { claveDeHecho, compararHechos, leerNuevos, unaALaVez } from '../lectura/
 import type { Cursores, Fuentes, ResultadoSync } from '../lectura/index.ts';
 
 export { PEDIDO_DE_DATO, redactarAviso } from './mensaje.ts';
-export type { MensajeAviso } from './mensaje.ts';
+export type { Adjunto, MensajeAviso } from './mensaje.ts';
 
 export type Notificacion = Readonly<{ hechoId: Cursor; pedidoId: string; para: string; en: string }> & (
   | { readonly motivo: 'faltan_datos'; readonly estado: 'incompleto'; readonly faltan: readonly NombreCampo[] }

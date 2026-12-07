@@ -67,6 +67,7 @@ const publico = (u: Usuario): Record<string, string> =>
 
 const ACCIONES: readonly string[] = ['escalar', 'marcar_listo', 'completar'];
 const ID_PEDIDO = /^P-\d{4,}$/;
+const RUTA_ENTREGA = /^\/api\/entregas\/(P-\d{4,})$/;
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const requestIdValido = (v: unknown): v is string => typeof v === 'string' && v.length >= 1 && v.length <= 100;
@@ -173,6 +174,17 @@ async function responder(
       }
       if (req.method === 'POST' && ruta === '/api/legales/acciones') { await accionLegales(req, res, u, circuito); return; }
       if (req.method === 'POST' && ruta === '/api/legales/versiones') { await versionLegales(req, res, u, circuito); return; }
+      const entrega = RUTA_ENTREGA.exec(ruta)?.[1];
+      if (req.method === 'GET' && entrega !== undefined) {
+        const e = await circuito.entrega(u, entrega);
+        if (e === undefined) { noEncontrado(res); return; }
+        res.writeHead(200, {
+          'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${e.nombre}"`,
+          'content-length': String(e.contenido.length), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+        });
+        res.end(e.contenido);
+        return;
+      }
       if (req.method === 'GET' && ruta === '/api/mis-pedidos') { responderJson(res, 200, await circuito.misPedidos(u)); return; }
       noEncontrado(res);
       return;

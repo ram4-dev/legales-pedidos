@@ -17,19 +17,23 @@ Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de L
 
 ## Qué ve cada uno de un pedido
 
-| Rol (sobre el pedido P) | Estado | Quién lo tomó | Qué falta | Contenido | Adjuntos |
-|---|---|---|---|---|---|
-| Solicitante de P | ✔ | ✔ | ✔ | ✘ | ✘ |
-| Otro empleado | ✘ | ✘ | ✘ | ✘ | ✘ (404) |
-| Persona de Legales que tomó P | ✔ | ✔ | ✔ | ✔ | ✔ |
-| Otra persona de Legales (supuesto) | ✔ | ✔ | ✔ | ✘ | ✘ |
+| Rol (sobre el pedido P) | Estado | Quién lo tomó | Qué falta | Contenido | Adjuntos | Documento entregado |
+|---|---|---|---|---|---|---|
+| Solicitante de P | ✔ | ✔ | ✔ | ✘ | ✘ | ✔ al completarse |
+| Otro empleado | ✘ | ✘ | ✘ | ✘ | ✘ (404) | ✘ |
+| Persona de Legales que tomó P | ✔ | ✔ | ✔ | ✔ | ✔ | ✘ (ya tiene las versiones) |
+| Otra persona de Legales (supuesto) | ✔ | ✔ | ✔ | ✘ | ✘ | ✘ |
+
+## Entrega
+
+Cuando Legales completa un pedido, la versión vigente del documento viaja como adjunto de la respuesta al hilo del solicitante: el mismo chat o correo por el que pidió o respondió por última vez. El solicitante no entra a la aplicación para buscarlo. Por eso «Listo» exige haber subido una versión (`sin_version`): no se puede entregar un pedido sin documento. Antes de completarse, el solicitante no recibe borradores.
 
 ## Supuestos
 
 - Las cuatro personas se reparten entre plantillas, redacción y revisión; la proporción hay que validarla.
 - Repartir por menor carga dentro de la tarea alcanza para la demo; el dispatcher tiene que sumar disponibilidad, especialidad y prioridad.
 - Un porcentaje alto de pedidos encaja en plantilla. El número real se desconoce y hay que medirlo.
-- El solicitante no necesita ver el borrador por esta API; se le comparte por otro flujo.
+- El solicitante recibe solo la versión final, adjunta a la respuesta de «completado»; los borradores quedan en Legales.
 - Los pedidos llegan al buzón `legales@` o al canal de chat de Legales.
 - El proveedor de correo permite dar lectura sobre un solo buzón (validar con IT).
 - Los autorizados a ver el contenido son la persona de Legales que tomó el pedido (validar).

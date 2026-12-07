@@ -21,3 +21,20 @@ export async function pedir(metodo: string, ruta: string, cuerpo?: unknown): Pro
     return { status: 0, cuerpo: null };
   }
 }
+
+// La entrega viaja como adjunto de la respuesta al hilo; acá se baja con la misma identidad (X-User).
+export async function descargarEntrega(pedidoId: string): Promise<number> {
+  try {
+    const r = await fetch(`/api/entregas/${encodeURIComponent(pedidoId)}`, { headers: identidad === null ? {} : { 'X-User': identidad } });
+    if (r.status !== 200) return r.status;
+    const nombre = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? pedidoId;
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = nombre;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
+    return 200;
+  } catch {
+    return 0;
+  }
+}

@@ -27,9 +27,13 @@ test('CA-F26: Laura tiene faltan_datos, tomado y completado de su pedido y nada 
     assert.equal(r.status, 200);
     assert.deepEqual(r.cuerpo.map((n) => n['motivo']), ['faltan_datos', 'tomado', 'completado']);
     const claves = r.cuerpo.map((n) => Object.keys(n).sort());
-    assert.deepEqual(claves[0], ['en', 'estado', 'faltan', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'respondido', 'titulo']);
-    assert.deepEqual(claves[1], ['en', 'estado', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
-    assert.deepEqual(claves[2], ['en', 'estado', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
+    assert.deepEqual(claves[0], ['canal', 'en', 'estado', 'faltan', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'respondido', 'titulo']);
+    assert.deepEqual(claves[1], ['canal', 'en', 'estado', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
+    assert.deepEqual(claves[2], ['adjunto', 'canal', 'en', 'estado', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
+    // «Completado» sale como respuesta en el chat de Laura, con la versión vigente adjunta.
+    assert.equal(r.cuerpo[2]?.['canal'], 'chat');
+    assert.deepEqual(r.cuerpo[2]?.['adjunto'], { nombre: `${id}-v1`, bytes: 17, version: 1 });
+    assert.equal(r.cuerpo[2]?.['mensaje'], `${id} está completo. Va adjunto ${id}-v1.\n\nLegales`);
     // El aviso de datos faltantes es un mensaje que pide cada dato y se responde en el mismo hilo.
     assert.equal(r.cuerpo[0]?.['titulo'], `${id}: faltan datos`);
     assert.match(String(r.cuerpo[0]?.['mensaje']), /- Contraparte:\n- Propósito:/);

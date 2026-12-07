@@ -26,7 +26,10 @@ const ESTADO_TOMADO: Readonly<Record<EstadoGestor, string>> = {
   completado: 'completado',
 };
 
-export function redactarAviso(n: Notificacion): MensajeAviso {
+// Lo que viaja adjunto en la respuesta de «completado»: la versión vigente del documento.
+export interface Adjunto { readonly nombre: string; readonly bytes: number }
+
+export function redactarAviso(n: Notificacion, adjunto?: Adjunto): MensajeAviso {
   if (n.motivo === 'faltan_datos') {
     const lista = n.faltan.map((f) => `- ${PEDIDO_DE_DATO[f]}`).join('\n');
     return {
@@ -42,6 +45,6 @@ export function redactarAviso(n: Notificacion): MensajeAviso {
   }
   return {
     titulo: `${n.pedidoId}: listo`,
-    mensaje: `${n.pedidoId} está completo.\n\nLegales`,
+    mensaje: adjunto === undefined ? `${n.pedidoId} está completo.\n\nLegales` : `${n.pedidoId} está completo. Va adjunto ${adjunto.nombre}.\n\nLegales`,
   };
 }

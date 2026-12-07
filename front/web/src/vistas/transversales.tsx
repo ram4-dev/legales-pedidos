@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { Bell, CheckCircle2, Filter, Hand, MailWarning } from 'lucide-react';
-import { pedir } from '@/api.ts';
+import { Bell, CheckCircle2, Download, Filter, Hand, MailWarning, Paperclip } from 'lucide-react';
+import { descargarEntrega, pedir } from '@/api.ts';
 import type { UsuarioPublico } from '@/api.ts';
 import { BotonAccion, Campo, Encabezado, EstadoBadge, Fecha, esObjeto, texto } from '@/components/comunes.tsx';
 import { Card, CardContent } from '@/components/ui/card.tsx';
@@ -8,7 +8,7 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empt
 import { Input } from '@/components/ui/input.tsx';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.tsx';
 import { mostrarMensaje } from '@/mensaje.ts';
-import { FALTANTES, textoStatus } from '@/textos.ts';
+import { CANALES, FALTANTES, textoStatus } from '@/textos.ts';
 
 const MOTIVOS: Readonly<Record<string, string>> = { faltan_datos: 'Faltan datos', tomado: 'Tomado', completado: 'Completado' };
 const ICONO_MOTIVO: Readonly<Record<string, React.ComponentType<{ className?: string }>>> = { faltan_datos: MailWarning, tomado: Hand, completado: CheckCircle2 };
@@ -56,7 +56,21 @@ export function VistaAvisos(): React.ReactElement {
                         : <EstadoBadge estado={texto(n['estado'])} className="ml-auto" />}
                     </div>
                     {faltan === '' ? null : <p className={respondido ? 'text-muted-foreground text-sm' : 'text-sm'}>{respondido ? 'Pedía: ' : 'Falta: '}<span data-campo="faltan" className="font-medium">{faltan}</span></p>}
-                    {typeof n['para'] === 'string' ? <p className="text-muted-foreground truncate text-xs">Para: <span data-campo="para">{n['para']}</span></p> : null}
+                    {typeof n['para'] === 'string' ? (
+                      <p className="text-muted-foreground truncate text-xs">
+                        {typeof n['canal'] === 'string' ? <><span data-campo="canal">{CANALES[n['canal']] ?? n['canal']}</span>{' · '}</> : null}
+                        <span data-campo="para">{n['para']}</span>
+                      </p>
+                    ) : null}
+                    {esObjeto(n['adjunto']) ? (
+                      <div data-campo="adjunto" className="flex flex-wrap items-center gap-2">
+                        <span className="bg-muted inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 font-mono text-xs"><Paperclip className="size-3.5" aria-hidden="true" />{texto(n['adjunto']['nombre'])}</span>
+                        <BotonAccion size="sm" variant="outline" data-testid={`descargar-aviso-${texto(n['pedidoId'])}`} alClic={async () => {
+                          const s = await descargarEntrega(texto(n['pedidoId']));
+                          if (s !== 200) mostrarMensaje(textoStatus(s), true);
+                        }}><Download aria-hidden="true" />Descargar</BotonAccion>
+                      </div>
+                    ) : null}
                     {typeof n['mensaje'] === 'string' ? (
                       <details className="group mt-1">
                         <summary className="text-primary flex min-h-11 cursor-pointer items-center text-sm font-medium">Ver mensaje</summary>

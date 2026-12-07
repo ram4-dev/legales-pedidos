@@ -60,9 +60,9 @@ Arriba de la pantalla elegís quién sos (identidades ficticias `@empresa.test`,
 3. **carla** (Legales, plantilla), en «Legales»: el pedido ya está en «Asignados a mí». No hay colas ni «Tomar»: cada persona ve solo lo que el despacho le asignó y los pedidos que esperan datos.
 4. **julia** (Legales, redacción) y **pablo** (Legales, plantilla): no ven el pedido en su tablero. El próximo de plantilla le toca a Pablo, que tiene menos carga.
 5. **carla**: si lo escala, pasa a revisión especializada y el despacho se lo asigna a Tomás.
-6. **carla**: en el kanban de «Asignados a mí», usá «Versión» con un archivo, «Listo» y «Completar». «Ver» abre el detalle en un diálogo encima del tablero (se cierra con Escape). Solo ella ve el contenido.
+6. **carla**: en el kanban de «Asignados a mí», usá «Versión» con un archivo, «Listo» y «Entregar». Sin versión, «Listo» no avanza. «Ver» abre el detalle en un diálogo encima del tablero (se cierra con Escape). Solo ella ve el contenido.
 7. **pablo**: abrí el pedido por ID. Ve estado, responsable y qué falta, pero no el contenido.
-8. **laura**: en «Mis pedidos» ve «Completado».
+8. **laura**: en «Mis pedidos» ve «Completado». En «Avisos», la respuesta de Legales llega por el mismo chat con el documento adjunto (`P-NNNN-v1`); «Descargar» lo baja, desde el aviso o desde la tarjeta.
 9. **beto** (otro empleado): buscá ese ID en «Buscar por ID» y ves «No encontrado», igual que con un ID que no existe.
 10. **irene** (admin): mirá «Auditoría», «Métricas» y todos los «Avisos». Sobre un pedido es otro empleado: no ve su contenido y no manda mensajes.
 11. **diego** (solicitante): mandá por correo «Necesito un NDA con Beta SRL para evaluar distribucion» (asunto «NDA Beta SRL», `T-DUP-1`) y por chat el mismo texto con «por favor» (`T-DUP-2`). Los dos dan el mismo ID y «Mis pedidos» tiene una sola fila.

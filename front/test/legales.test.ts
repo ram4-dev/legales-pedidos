@@ -141,6 +141,11 @@ test('CA-F17: completar antes de listo da transicion_invalida; otra persona de L
     const ajeno = await accion(s.puerto, 'pablo', 'l-2', 'marcar_listo', id);
     assert.equal(ajeno.status, 409);
     assert.equal(json(ajeno)['error'], 'no_es_responsable');
+    // Sin versión no hay nada para entregar.
+    const vacio = await accion(s.puerto, 'carla', 'l-2b', 'marcar_listo', id);
+    assert.equal(vacio.status, 409);
+    assert.deepEqual(json(vacio), { clase: 'error', error: 'sin_version' });
+    assert.equal((await subir(s.puerto, 'carla', 'l-2c', id, 'documento final')).status, 200);
     assert.equal((await accion(s.puerto, 'carla', 'l-3', 'marcar_listo', id)).status, 200);
     assert.equal(json(await pedir(s.puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' }))['estado'], 'listo_para_entrega');
     assert.equal(json(await accion(s.puerto, 'pablo', 'l-4', 'completar', id))['error'], 'no_es_responsable');

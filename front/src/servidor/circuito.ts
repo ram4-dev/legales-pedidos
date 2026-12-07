@@ -4,7 +4,7 @@ import type { EntradaAuditoria } from '../../../app/src/auditoria/index.ts';
 import { crearMetricas } from '../../../app/src/metricas/index.ts';
 import type { Indicadores } from '../../../app/src/metricas/index.ts';
 import { crearNotificaciones, redactarAviso } from '../../../app/src/notificaciones/index.ts';
-import type { MensajeAviso, Notificacion } from '../../../app/src/notificaciones/index.ts';
+import type { Adjunto, MensajeAviso, Notificacion } from '../../../app/src/notificaciones/index.ts';
 import type { ResultadoSync } from '../../../app/src/lectura/index.ts';
 import { comandosDeTriage } from '../../../app/src/triage/triage.ts';
 import { comandosDeDespacho } from '../../../app/src/despacho/despacho.ts';
@@ -26,7 +26,13 @@ export type ResultadoEnvio =
   | { readonly clase: 'no_encontrado' }
   | { readonly clase: 'error'; readonly error: 'cuerpo_vacio' };
 // `respondido` solo en faltan_datos: el solicitante ya contestó o el pedido ya no espera datos.
-export type AvisoConTexto = Notificacion & MensajeAviso & { readonly respondido?: boolean };
+// `canal`: el hilo del solicitante donde sale la respuesta. `adjunto` solo en completado: la versión entregada.
+export type AvisoConTexto = Notificacion & MensajeAviso & {
+  readonly canal: CanalSimulado; readonly respondido?: boolean; readonly adjunto?: Adjunto & { readonly version: number };
+};
+export interface Entrega { readonly nombre: string; readonly contenido: Uint8Array }
+const nombreEntrega = (pedidoId: string, version: number): string => `${pedidoId}-v${version}`;
+
 export interface Enviado { readonly mensaje: string; readonly canal: CanalSimulado; readonly pedidoId: string; readonly en: string }
 
 export interface ArchivoDemo { readonly archivo: string; readonly canal: CanalSimulado }
@@ -42,7 +48,7 @@ export type ResultadoAccion =
   | { readonly clase: 'aplicado'; readonly version?: number }
   | { readonly clase: 'sin_cambio' }
   | ({ readonly clase: 'error' } & ErrorGestor)
-  | { readonly clase: 'error'; readonly error: 'contenido_vacio' | 'muy_grande' | 'request_id_reusado' }
+  | { readonly clase: 'error'; readonly error: 'contenido_vacio' | 'muy_grande' | 'request_id_reusado' | 'sin_version' }
   | { readonly clase: 'no_encontrado' };
 export interface FilaPedido {
   readonly id: string; readonly tipo: TipoPedido;
@@ -63,6 +69,7 @@ export interface Circuito {
   subirVersion(por: Usuario, p: PedidoVersion): Promise<ResultadoAccion>;
   tablero(u: Usuario): Promise<Tablero | undefined>;
   notificaciones(u: Usuario): Promise<readonly AvisoConTexto[]>;
+  entrega(u: Usuario, pedidoId: string): Promise<Entrega | undefined>;
   auditoria(u: Usuario, pedidoId?: string): Promise<readonly EntradaAuditoria[] | undefined>;
   metricas(u: Usuario): Promise<Indicadores | undefined>;
 }
@@ -101,6 +108,14 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
     }
     cursorIntake = l.cursor;
     await despachar();
+  }
+
+  // El hilo donde sale la respuesta al solicitante: su último mensaje de ese pedido o, si no se sabe, el último del pedido.
+  function canalDelHilo(pedidoId: string, para: string): CanalSimulado {
+    const propio = [...mensajes.values()].filter((m) => m.pedidoId === pedidoId && m.remitente === para).at(-1);
+    if (propio !== undefined) return propio.canal;
+    const ultimo = store.leerResultado().pedidos.find((p) => p.id === pedidoId)?.mensajes.at(-1);
+    return ultimo !== undefined && ultimo.startsWith('chat:') ? 'chat' : 'correo';
   }
 
   // Asigna responsable a lo que quedó en una ruta sin nadie: lo que derivó el Triage y lo escalado.
@@ -156,6 +171,11 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
         .map(([mensaje, r]): Enviado => ({ mensaje, canal: r.canal, pedidoId: r.pedidoId, en: r.en }))),
     accion: (por, p) => enSerie(async (): Promise<ResultadoAccion> => {
       if (!esDeLegales(por)) return { clase: 'no_encontrado' };
+      // Lo que se entrega es la versión vigente: sin documento no hay nada para entregar.
+      if (p.tipo === 'marcar_listo' && (await repo.vigente(p.pedidoId)) === undefined) {
+        const g = await gestor.pedido(p.pedidoId);
+        if (g !== undefined && 'responsable' in g && g.responsable === por.id) return { clase: 'error', error: 'sin_version' };
+      }
       const d = await gestor.ejecutar({ requestId: p.requestId, pedidoId: p.pedidoId, tipo: p.tipo, por: por.id });
       if (d.clase === 'aplicado') { await despachar(); return { clase: 'aplicado' }; }
       if (d.clase === 'sin_cambio') return { clase: 'sin_cambio' };
@@ -211,9 +231,19 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
       const ultimo = new Map<string, number>();
       propias.forEach((n, i) => { if (n.motivo === 'faltan_datos') ultimo.set(`${n.pedidoId}>${n.para}`, i); });
       // Con el texto que recibe el solicitante: un correo o chat, nunca un formulario.
-      return propias.map((n, i): AvisoConTexto => (n.motivo === 'faltan_datos'
-        ? { ...n, ...redactarAviso(n), respondido: ultimo.get(`${n.pedidoId}>${n.para}`) !== i || faltanAhora.get(n.pedidoId) !== true }
-        : { ...n, ...redactarAviso(n) }));
+      const avisos: AvisoConTexto[] = [];
+      for (const [i, n] of propias.entries()) {
+        const canal = canalDelHilo(n.pedidoId, n.para);
+        if (n.motivo === 'faltan_datos') {
+          avisos.push({ ...n, ...redactarAviso(n), canal, respondido: ultimo.get(`${n.pedidoId}>${n.para}`) !== i || faltanAhora.get(n.pedidoId) !== true });
+        } else if (n.motivo === 'completado') {
+          // La respuesta de «completado» lleva adjunta la versión vigente.
+          const v = await repo.vigente(n.pedidoId);
+          const adjunto = v === undefined ? undefined : { nombre: nombreEntrega(n.pedidoId, v.version), bytes: v.bytes, version: v.version };
+          avisos.push(adjunto === undefined ? { ...n, ...redactarAviso(n), canal } : { ...n, ...redactarAviso(n, adjunto), canal, adjunto });
+        } else avisos.push({ ...n, ...redactarAviso(n), canal });
+      }
+      return avisos;
     }),
     auditoria: (u, pedidoId) => enSerie(async () => {
       if (!esAdmin(u)) return undefined;
@@ -242,6 +272,16 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
       }
       await bombear();
       return { clase: 'ok', procesados, repetidos, errores: errores.length };
+    }),
+    // Solo el solicitante de un pedido completado, y solo la versión entregada: lo mismo que le llegó adjunto.
+    entrega: (u, pedidoId) => enSerie(async (): Promise<Entrega | undefined> => {
+      const i = store.leerResultado().pedidos.find((p) => p.id === pedidoId);
+      if (i === undefined) return undefined;
+      const f = fichaDe(i, await gestor.pedido(pedidoId));
+      if (u.rol === 'admin' || rolSobre(u, f) !== 'solicitante' || f.estado !== 'completado') return undefined;
+      const v = await repo.vigente(pedidoId);
+      const contenido = v === undefined ? undefined : await repo.contenido(pedidoId, v.version);
+      return v === undefined || contenido === undefined ? undefined : { nombre: nombreEntrega(pedidoId, v.version), contenido };
     }),
     misPedidos: (u) => enSerie(async () => {
       const ids: string[] = [];

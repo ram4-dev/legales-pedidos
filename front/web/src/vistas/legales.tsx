@@ -105,7 +105,7 @@ function TarjetaMia({ f, ops }: { f: Fila; ops: Ops }): React.ReactElement {
         ) : null}
         {f.estado === 'en_plantilla' ? <BotonAccion size="sm" variant="secondary" data-accion="escalar" alClic={() => ops.accion('escalar', f.id)}><ArrowUpRight aria-hidden="true" />Escalar</BotonAccion> : null}
         {enRuta ? <BotonAccion size="sm" variant="secondary" data-accion="marcar_listo" alClic={() => ops.accion('marcar_listo', f.id)}><PackageCheck aria-hidden="true" />Listo</BotonAccion> : null}
-        {f.estado === 'listo_para_entrega' ? <BotonAccion size="sm" data-accion="completar" alClic={() => ops.accion('completar', f.id)}><CheckCheck aria-hidden="true" />Completar</BotonAccion> : null}
+        {f.estado === 'listo_para_entrega' ? <BotonAccion size="sm" data-accion="completar" alClic={() => ops.accion('completar', f.id)}><CheckCheck aria-hidden="true" />Entregar</BotonAccion> : null}
       </div>
     </li>
   );
