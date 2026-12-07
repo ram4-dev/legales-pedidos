@@ -2,8 +2,8 @@ import * as React from 'react';
 import { Bell, CheckCircle2, Filter, Hand, MailWarning } from 'lucide-react';
 import { pedir } from '@/api.ts';
 import type { UsuarioPublico } from '@/api.ts';
-import { BotonAccion, Campo, Encabezado, EstadoBadge, esObjeto, texto } from '@/components/comunes.tsx';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.tsx';
+import { BotonAccion, Campo, Encabezado, EstadoBadge, Fecha, esObjeto, texto } from '@/components/comunes.tsx';
+import { Card, CardContent } from '@/components/ui/card.tsx';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.tsx';
@@ -42,7 +42,7 @@ export function VistaAvisos(): React.ReactElement {
               const Icono = ICONO_MOTIVO[motivo] ?? Bell;
               const faltan = Array.isArray(n['faltan']) ? (n['faltan'] as string[]).map((f) => FALTANTES[f] ?? f).join(', ') : '';
               return (
-                <li key={i} data-testid="aviso" className="bg-card flex gap-3 rounded-xl border p-4 shadow-xs">
+                <li key={i} data-testid="aviso" className="bg-card border-border/70 flex gap-3 rounded-2xl border p-4 shadow-[0_1px_2px_0_oklch(0.2_0.02_262/0.05)]">
                   <span className={motivo === 'faltan_datos' ? 'bg-amber-soft text-amber grid size-10 shrink-0 place-items-center rounded-xl' : 'bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl'}>
                     <Icono className="size-5" />
                   </span>
@@ -90,15 +90,15 @@ export function VistaAuditoria({ usuarios }: { usuarios: readonly UsuarioPublico
         <CardContent>
           <form className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={(ev) => { ev.preventDefault(); }}>
             <Campo id="auditoria-filtro" etiqueta="Filtrar por ID de pedido">
-              <Input id="auditoria-filtro" data-testid="auditoria-filtro" placeholder="P-0001" value={filtro} onChange={(ev) => { setFiltro(ev.target.value); }} />
+              <Input id="auditoria-filtro" data-testid="auditoria-filtro" placeholder="P-0007…" autoComplete="off" spellCheck={false} value={filtro} onChange={(ev) => { setFiltro(ev.target.value); }} />
             </Campo>
-            <BotonAccion variant="secondary" data-testid="auditoria-aplicar" alClic={() => cargar(filtro.trim())}><Filter aria-hidden="true" />Filtrar</BotonAccion>
+            <BotonAccion type="submit" variant="secondary" data-testid="auditoria-aplicar" alClic={() => cargar(filtro.trim())}><Filter aria-hidden="true" />Filtrar</BotonAccion>
           </form>
         </CardContent>
         <CardContent data-testid="auditoria">
           {entradas === null ? null : entradas.length === 0 ? <p className="text-muted-foreground text-sm">No hay entradas</p> : (
-            <Table>
-              <TableHeader>
+            <Table className="max-md:block">
+              <TableHeader className="max-md:hidden">
                 <TableRow>
                   <TableHead>Cuándo</TableHead>
                   <TableHead>Pedido</TableHead>
@@ -107,14 +107,14 @@ export function VistaAuditoria({ usuarios }: { usuarios: readonly UsuarioPublico
                   <TableHead>Origen</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="max-md:grid max-md:gap-2">
                 {entradas.map((e, i) => (
-                  <TableRow key={i} data-testid="entrada">
-                    <TableCell className="text-muted-foreground text-xs" data-campo="en">{texto(e['en'])}</TableCell>
-                    <TableCell className="font-mono text-xs" data-campo="pedido">{texto(e['pedidoId'])}</TableCell>
-                    <TableCell data-campo="accion" className="font-medium">{texto(e['accion'])}</TableCell>
-                    <TableCell data-campo="quien">{quienDe(e['quien'])}</TableCell>
-                    <TableCell className="text-muted-foreground" data-campo="origen">{texto(e['origen'])}</TableCell>
+                  <TableRow key={i} data-testid="entrada" className="max-md:grid max-md:gap-1.5 max-md:rounded-xl max-md:border max-md:p-3 max-md:hover:bg-transparent">
+                    <TableCell data-label="Cuándo" className="text-muted-foreground text-xs max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]" data-campo="en"><Fecha iso={texto(e['en'])} /></TableCell>
+                    <TableCell data-label="Pedido" className="font-mono text-xs max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]" data-campo="pedido">{texto(e['pedidoId'])}</TableCell>
+                    <TableCell data-label="Acción" data-campo="accion" className="font-medium max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]">{texto(e['accion'])}</TableCell>
+                    <TableCell data-label="Quién" data-campo="quien" className="max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]">{quienDe(e['quien'])}</TableCell>
+                    <TableCell data-label="Origen" className="text-muted-foreground max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]" data-campo="origen">{texto(e['origen'])}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -132,6 +132,7 @@ const proporcion = (p: unknown): string => {
 };
 const minutos = (ms: unknown): string => (typeof ms === 'number' ? `${Math.round(ms / 60000)} min` : 'sin datos');
 const resumen = (r: unknown): string => (esObjeto(r) ? `${String(r['n'])} pedidos · mediana ${minutos(r['medianaMs'])} · p90 ${minutos(r['p90Ms'])}` : '');
+type Valor = string | readonly (readonly [string, string])[];
 const RUTAS: Readonly<Record<string, string>> = { plantilla: 'Plantilla', redaccion: 'Redacción', revision_especializada: 'Revisión especializada' };
 
 const INDICADORES: readonly (readonly [string, string, string])[] = [
@@ -146,19 +147,20 @@ const INDICADORES: readonly (readonly [string, string, string])[] = [
 ];
 
 export function VistaMetricas({ usuarios }: { usuarios: readonly UsuarioPublico[] }): React.ReactElement {
-  const [valores, setValores] = React.useState<Readonly<Record<string, string>> | null>(null);
+  const [valores, setValores] = React.useState<Readonly<Record<string, Valor>> | null>(null);
   React.useEffect(() => {
     void (async () => {
       const r = await pedir('GET', '/api/metricas');
       if (r.status !== 200 || !esObjeto(r.cuerpo)) { mostrarMensaje(textoStatus(r.status), true); return; }
       const m = r.cuerpo;
-      const v: Record<string, string> = {};
+      const v: Record<string, Valor> = {};
       const porPersona = Array.isArray(m['completadosPorPersonaSemana']) ? (m['completadosPorPersonaSemana'] as unknown[]).filter(esObjeto) : [];
       v['completadosPorPersonaSemana'] = porPersona.length === 0 ? 'Sin datos'
-        : porPersona.map((x) => `${usuarios.find((u) => u.id === x['usuario'])?.nombre ?? texto(x['usuario'])} · ${texto(x['semana'])}: ${String(x['completados'])}`).join('; ');
+        : porPersona.map((x) => [`${usuarios.find((u) => u.id === x['usuario'])?.nombre ?? texto(x['usuario'])} · ${texto(x['semana'])}`, String(x['completados'])] as const);
       for (const clave of ['cicloPorRuta', 'colaPorRuta']) {
         const porRuta = esObjeto(m[clave]) ? m[clave] : {};
-        v[clave] = Object.entries(porRuta).map(([ruta, x]) => `${RUTAS[ruta] ?? ruta}: ${resumen(x)}`).join('; ') || 'Sin datos';
+        const filas = Object.entries(porRuta).map(([ruta, x]) => [RUTAS[ruta] ?? ruta, resumen(x)] as const);
+        v[clave] = filas.length === 0 ? 'Sin datos' : filas;
       }
       for (const clave of ['resueltosPorPlantilla', 'incompletosAlIngresar', 'escalamientos', 'accesosDenegados']) v[clave] = proporcion(m[clave]);
       v['duplicadosDetectados'] = String(m['duplicadosDetectados']);
@@ -169,16 +171,29 @@ export function VistaMetricas({ usuarios }: { usuarios: readonly UsuarioPublico[
   return (
     <section data-testid="vista-metricas" className="grid gap-6">
       <Encabezado titulo="Métricas" descripcion="Indicadores del circuito calculados sobre los hechos de cada módulo." />
-      <div data-testid="metricas" className="grid gap-4 sm:grid-cols-2">
-        {valores === null ? null : INDICADORES.map(([clave, titulo, ayuda]) => (
-          <Card key={clave} data-indicador={clave} className={clave === 'cicloPorRuta' || clave === 'colaPorRuta' || clave === 'completadosPorPersonaSemana' ? 'gap-2 sm:col-span-2' : 'gap-2'}>
-            <CardHeader>
-              <CardDescription>{titulo}</CardDescription>
-              <CardTitle className="text-xl font-semibold tabular-nums">{valores[clave]}</CardTitle>
-            </CardHeader>
-            <CardContent><p className="text-muted-foreground text-xs">{ayuda}</p></CardContent>
-          </Card>
-        ))}
+      <div data-testid="metricas" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {valores === null ? null : INDICADORES.map(([clave, titulo, ayuda]) => {
+          const valor = valores[clave] ?? '';
+          const lista = typeof valor !== 'string';
+          return (
+            <Card key={clave} data-indicador={clave} className={lista ? 'gap-3 py-5 sm:col-span-2 lg:col-span-3' : 'gap-1 py-5'}>
+              <CardContent className="grid gap-1">
+                <h3 className="text-muted-foreground text-sm font-medium">{titulo}</h3>
+                {lista ? (
+                  <ul className="divide-border/70 mt-1 grid divide-y">
+                    {valor.map(([nombre, dato]) => (
+                      <li key={nombre} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2 text-sm">
+                        <span className="font-medium">{nombre}</span>
+                        <span className="text-muted-foreground tabular-nums">{dato}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="text-2xl leading-tight font-semibold tracking-tight tabular-nums">{valor}</p>}
+                <p className="text-muted-foreground text-xs">{ayuda}</p>
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
     </section>
   );

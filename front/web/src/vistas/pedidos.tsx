@@ -4,7 +4,7 @@ import { pedir } from '@/api.ts';
 import type { UsuarioPublico } from '@/api.ts';
 import { BotonAccion, Campo, Dato, Encabezado, EstadoBadge, SelectNativo, esObjeto } from '@/components/comunes.tsx';
 import { Button } from '@/components/ui/button.tsx';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.tsx';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog.tsx';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty.tsx';
 import { Input } from '@/components/ui/input.tsx';
@@ -30,7 +30,7 @@ function Tarjeta({ e, usuarios, testid, alCompletar }: { e: Estado; usuarios: re
   const faltan = e.falta ?? [];
   const incompleto = e.estado === 'incompleto' && faltan.length > 0;
   return (
-    <Card {...(testid === undefined ? {} : { 'data-testid': testid })} className={incompleto ? 'border-amber/40 gap-4' : 'gap-4'}>
+    <Card {...(testid === undefined ? {} : { 'data-testid': testid })} className={incompleto ? 'border-amber/45 gap-4' : 'gap-4'}>
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle className="font-mono text-base">{e.id}</CardTitle>
         <EstadoBadge estado={e.estado} />
@@ -89,8 +89,9 @@ function DialogoCompletar({ pedido, alCerrar, alTerminar }: { pedido: Estado | n
           <DialogDescription>Legales necesita estos datos para empezar. Se suman al mismo pedido, con el mismo ID.</DialogDescription>
         </DialogHeader>
         <form
+          id="completar-form"
           className="grid gap-4"
-          onSubmit={(ev) => { ev.preventDefault(); }}
+          onSubmit={(ev) => { ev.preventDefault(); document.querySelector<HTMLButtonElement>('[data-testid="completar-enviar"]')?.click(); }}
         >
           {editables.map((c) => {
             const info = CAMPOS_FORMULARIO[c];
@@ -103,7 +104,7 @@ function DialogoCompletar({ pedido, alCerrar, alTerminar }: { pedido: Estado | n
                     {['nda', 'proveedor', 'revision_documento'].map((t) => <option key={t} value={t}>{TIPOS[t]}</option>)}
                   </SelectNativo>
                 ) : (
-                  <Input id={id} data-testid={id} maxLength={200} value={valores[c] ?? ''} onChange={(ev) => { setValores({ ...valores, [c]: ev.target.value }); }} />
+                  <Input id={id} data-testid={id} maxLength={200} autoComplete="off" value={valores[c] ?? ''} onChange={(ev) => { setValores({ ...valores, [c]: ev.target.value }); }} />
                 )}
               </Campo>
             );
@@ -167,7 +168,7 @@ export function VistaMisPedidos({ usuarios }: { usuarios: readonly UsuarioPublic
             <EmptyHeader>
               <EmptyMedia variant="icon"><Inbox aria-hidden="true" /></EmptyMedia>
               <EmptyTitle data-testid="mis-pedidos-vacio">Todavía no tenés pedidos</EmptyTitle>
-              <EmptyDescription>Mandá uno desde el Simulador.</EmptyDescription>
+              <EmptyDescription>Mandá uno desde el <a href="#simulador" className="text-primary font-medium underline underline-offset-4">Simulador</a>.</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -177,25 +178,23 @@ export function VistaMisPedidos({ usuarios }: { usuarios: readonly UsuarioPublic
         )}
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Search className="text-muted-foreground size-4" aria-hidden="true" />Buscar por ID</CardTitle>
-          <CardDescription>Solo ves los pedidos que te corresponden.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          <form className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={(ev) => { ev.preventDefault(); }}>
-            <Campo id="buscar-id" etiqueta="ID del pedido">
-              <Input id="buscar-id" data-testid="buscar-id" placeholder="P-0001" value={buscado} onChange={(ev) => { setBuscado(ev.target.value); }} />
-            </Campo>
-            <BotonAccion data-testid="buscar-enviar" variant="secondary" alClic={buscar}>Buscar</BotonAccion>
-          </form>
-          <div data-testid="buscar-resultado">
-            {resultado === null ? null : typeof resultado === 'string'
-              ? <p className="text-muted-foreground text-sm">{resultado}</p>
-              : <Tarjeta e={resultado} usuarios={usuarios} />}
-          </div>
-        </CardContent>
-      </Card>
+      <section className="grid gap-4 border-t pt-6">
+        <header>
+          <h3 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Search className="text-muted-foreground size-4" aria-hidden="true" />Buscar por ID</h3>
+          <p className="text-muted-foreground mt-1 text-sm">Solo ves los pedidos que te corresponden.</p>
+        </header>
+        <form className="grid items-end gap-3 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={(ev) => { ev.preventDefault(); }}>
+          <Campo id="buscar-id" etiqueta="ID del pedido">
+            <Input id="buscar-id" data-testid="buscar-id" placeholder="P-0007…" autoComplete="off" spellCheck={false} value={buscado} onChange={(ev) => { setBuscado(ev.target.value); }} />
+          </Campo>
+          <BotonAccion type="submit" data-testid="buscar-enviar" variant="secondary" alClic={buscar}>Buscar</BotonAccion>
+        </form>
+        <div data-testid="buscar-resultado" className="sm:max-w-xl">
+          {resultado === null ? null : typeof resultado === 'string'
+            ? <p className="text-muted-foreground text-sm">{resultado}</p>
+            : <Tarjeta e={resultado} usuarios={usuarios} />}
+        </div>
+      </section>
 
       <DialogoCompletar pedido={completando} alCerrar={() => { setCompletando(null); }} alTerminar={cargar} />
     </section>

@@ -72,6 +72,14 @@ Tokens de color en `web/src/styles.css` (claro y oscuro según el sistema), sobr
 - Una columna en teléfono; desde 768 px, navegación por rol a la izquierda y contenido a la derecha.
 - Objetivos táctiles de 44 px como mínimo y foco visible con el teclado: contorno de 2 px `#1971c2`, sin transición.
 - Los selects son nativos con el estilo de los componentes: se usan con teclado y lector de pantalla, y se automatizan con `selectOption`.
+- Nada por debajo de 13 px. Etiquetas sin mayúsculas espaciadas y títulos con `text-wrap: balance`.
+- Jerarquía sin tarjetas de métricas genéricas: los conteos van junto al título de cada sección (`TituloSeccion`) y no hay tarjetas dentro de tarjetas. Los radios son concéntricos (columna de cola 28 px, fila 12 px).
+- Movimiento corto y con propósito: `ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`; los botones bajan al 97 % al presionarlos y los diálogos cierran en 150 ms. Nunca `transition: all`. Con `prefers-reduced-motion` no hay animaciones.
+- La vista vive en la URL (`#legales`), así que atrás y adelante funcionan. La navegación usa enlaces, hay un enlace «Saltar al contenido» y el título de la pestaña cambia con la vista.
+- Formularios: Enter envía (en el simulador, ⌘ o Ctrl + Enter). Los placeholders terminan en «…». El spinner aparece recién a los 150 ms y el texto del botón no cambia.
+- Fechas con `Intl.DateTimeFormat` en el idioma del navegador (`<Fecha>`), números tabulares y número y unidad unidos por un espacio duro (`conUnidad`).
+- En teléfono, la tabla de auditoría se apila en bloques con su etiqueta por campo y no hay scroll horizontal. Las métricas por persona o por ruta se muestran como listas.
+- Se revisa con el detector de [Impeccable](https://impeccable.style) (`impeccable detect`, con `DO_NOT_TRACK=1`) a 390 y a 1280 px.
 
 ## CSP
 

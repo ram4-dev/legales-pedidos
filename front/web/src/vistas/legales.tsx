@@ -1,10 +1,9 @@
 import * as React from 'react';
-import { ArrowUpRight, CheckCheck, Clock3, Eye, FileUp, FolderOpen, Hand, Inbox, PackageCheck, UserRound } from 'lucide-react';
+import { ArrowUpRight, CheckCheck, Eye, FileUp, FolderOpen, Hand, PackageCheck, UserRound } from 'lucide-react';
 import { pedir } from '@/api.ts';
 import type { UsuarioPublico } from '@/api.ts';
-import { BotonAccion, Dato, Encabezado, EstadoBadge, esObjeto } from '@/components/comunes.tsx';
+import { BotonAccion, Dato, Encabezado, EstadoBadge, Fecha, conUnidad, esObjeto } from '@/components/comunes.tsx';
 import { Badge } from '@/components/ui/badge.tsx';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Separator } from '@/components/ui/separator.tsx';
@@ -35,20 +34,22 @@ function base64De(bytes: Uint8Array): string {
 }
 
 function Vacio({ testid, texto = 'No hay pedidos' }: { testid: string; texto?: string }): React.ReactElement {
-  return <p data-testid={testid} className="text-muted-foreground rounded-lg border border-dashed px-3 py-6 text-center text-sm">{texto}</p>;
+  return <p data-testid={testid} className="text-muted-foreground rounded-xl border border-dashed px-3 py-6 text-center text-sm">{texto}</p>;
 }
 
-function Resumen({ icono: Icono, etiqueta, valor, tono }: { icono: React.ComponentType<{ className?: string }>; etiqueta: string; valor: number; tono?: string }): React.ReactElement {
+// Encabezado de sección con su conteo: el número acompaña al título en lugar de una tarjeta de métricas aparte.
+function TituloSeccion({ titulo, cantidad, descripcion, children }: { titulo: string; cantidad: number; descripcion?: string; children?: React.ReactNode }): React.ReactElement {
   return (
-    <Card className="gap-0 py-4">
-      <CardContent className="flex items-center gap-3 px-4">
-        <span className={cn('bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl', tono)}><Icono className="size-5" /></span>
-        <div className="min-w-0">
-          <p className="text-2xl leading-none font-semibold tabular-nums">{valor}</p>
-          <p className="text-muted-foreground mt-1 truncate text-xs">{etiqueta}</p>
-        </div>
-      </CardContent>
-    </Card>
+    <header className="flex flex-wrap items-end justify-between gap-2">
+      <div className="min-w-0">
+        <h3 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+          {titulo}
+          <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs font-medium tabular-nums">{cantidad}</span>
+        </h3>
+        {descripcion === undefined ? null : <p className="text-muted-foreground mt-1 text-sm">{descripcion}</p>}
+      </div>
+      {children}
+    </header>
   );
 }
 
@@ -62,7 +63,7 @@ interface Ops {
 function FilaPedido({ f, ops, children, destacada }: { f: Fila; ops: Ops; children?: React.ReactNode; destacada?: boolean }): React.ReactElement {
   const falta = textoFalta(f.falta);
   return (
-    <li data-testid={`fila-${f.id}`} className={cn('bg-card grid gap-3 rounded-xl border p-3 shadow-xs', destacada === true && 'border-primary/30')}>
+    <li data-testid={`fila-${f.id}`} className={cn('bg-card grid gap-3 rounded-xl border border-border/70 p-3 shadow-[0_1px_2px_0_oklch(0.2_0.02_262/0.05)]', destacada === true && 'border-primary/35')}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-sm font-semibold">{f.id}</span>
         <Badge variant="secondary" className="px-2 py-0.5">{TIPOS[f.tipo] ?? f.tipo}</Badge>
@@ -159,42 +160,30 @@ export function VistaLegales({ usuarios, yo }: { usuarios: readonly UsuarioPubli
         <form className="flex w-full items-end gap-2 sm:w-auto" onSubmit={(ev) => { ev.preventDefault(); }}>
           <div className="grid min-w-0 flex-1 gap-1.5">
             <label htmlFor="legales-abrir-id" className="text-muted-foreground text-xs font-medium">Abrir por ID</label>
-            <Input id="legales-abrir-id" data-testid="legales-abrir-id" placeholder="P-0001" value={abrirId} onChange={(ev) => { setAbrirId(ev.target.value); }} className="sm:w-36" />
+            <Input id="legales-abrir-id" data-testid="legales-abrir-id" placeholder="P-0007…" autoComplete="off" spellCheck={false} value={abrirId} onChange={(ev) => { setAbrirId(ev.target.value); }} className="sm:w-36" />
           </div>
-          <BotonAccion variant="secondary" data-testid="legales-abrir" alClic={() => abrirDetalle(abrirId.trim())}><FolderOpen aria-hidden="true" />Abrir</BotonAccion>
+          <BotonAccion type="submit" variant="secondary" data-testid="legales-abrir" alClic={() => abrirDetalle(abrirId.trim())}><FolderOpen aria-hidden="true" />Abrir</BotonAccion>
         </form>
       </Encabezado>
 
       {tablero === null ? null : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Resumen icono={Hand} etiqueta="Tomados por mí" valor={tablero.mios.length} tono="bg-primary/10 text-primary" />
-            <Resumen icono={Inbox} etiqueta="En mi cola" valor={enMiCola} tono="bg-sky-soft text-sky" />
-            <Resumen icono={Clock3} etiqueta="Incompletos" valor={tablero.incompletos.length} tono="bg-amber-soft text-amber" />
-            <Resumen icono={PackageCheck} etiqueta="En todas las colas" valor={COLAS.reduce((n, [r]) => n + (tablero.colas[r]?.length ?? 0), 0)} />
-          </div>
+          <section data-testid="legales-mios" className="grid gap-3">
+            <TituloSeccion titulo="Tomados por mí" cantidad={tablero.mios.length} descripcion="Subí versiones, escalá o marcá listo lo que estás trabajando." />
+            {tablero.mios.length === 0 ? <Vacio testid="vacio-mios" texto={enMiCola === 0 ? 'No hay pedidos' : 'No hay pedidos. Tomá uno de tu cola.'} /> : (
+              <ul className="grid gap-3 lg:grid-cols-2">{tablero.mios.map((f) => <FilaMia key={f.id} f={f} ops={ops} />)}</ul>
+            )}
+          </section>
 
-          <Card data-testid="legales-mios" className="gap-4">
-            <CardHeader>
-              <CardTitle>Tomados por mí</CardTitle>
-              <CardDescription>Subí versiones, escalá o marcá listo lo que estás trabajando.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {tablero.mios.length === 0 ? <Vacio testid="vacio-mios" /> : (
-                <ul className="grid gap-3 lg:grid-cols-2">{tablero.mios.map((f) => <FilaMia key={f.id} f={f} ops={ops} />)}</ul>
-              )}
-            </CardContent>
-          </Card>
-
-          <div>
-            <h3 className="mb-3 text-lg font-semibold tracking-tight">Colas</h3>
+          <section className="grid gap-3">
+            <TituloSeccion titulo="Colas" cantidad={COLAS.reduce((n, [r]) => n + (tablero.colas[r]?.length ?? 0), 0)} />
             <div className="grid gap-4 lg:grid-cols-3">
               {COLAS.map(([ruta, titulo]) => {
                 const filas = tablero.colas[ruta] ?? [];
                 const mia = ruta === yo.tarea;
                 return (
-                  <section key={ruta} data-testid={`cola-${ruta}`} className={cn('bg-muted/40 grid content-start gap-3 rounded-2xl border p-3', mia && 'border-primary/40 bg-primary/5')}>
-                    <header className="flex items-center justify-between gap-2 px-1">
+                  <section key={ruta} data-testid={`cola-${ruta}`} className={cn('bg-muted/50 grid content-start gap-3 rounded-[1.75rem] p-3', mia && 'bg-primary/[0.06] ring-primary/25 ring-1')}>
+                    <header className="flex items-center justify-between gap-2 px-2 pt-1">
                       <h4 className="text-sm font-semibold">{titulo}</h4>
                       <div className="flex items-center gap-1.5">
                         {mia ? <Badge className="px-2 py-0.5">Tu cola</Badge> : null}
@@ -214,19 +203,14 @@ export function VistaLegales({ usuarios, yo }: { usuarios: readonly UsuarioPubli
                 );
               })}
             </div>
-          </div>
+          </section>
 
-          <Card data-testid="legales-incompletos" className="gap-4">
-            <CardHeader>
-              <CardTitle>Incompletos</CardTitle>
-              <CardDescription>Esperan datos del solicitante: ya se le avisó qué falta y entran a su cola apenas los complete.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {tablero.incompletos.length === 0 ? <Vacio testid="vacio-incompletos" /> : (
-                <ul className="grid gap-3 md:grid-cols-2">{tablero.incompletos.map((f) => <FilaPedido key={f.id} f={f} ops={ops} />)}</ul>
-              )}
-            </CardContent>
-          </Card>
+          <section data-testid="legales-incompletos" className="grid gap-3">
+            <TituloSeccion titulo="Incompletos" cantidad={tablero.incompletos.length} descripcion="Esperan datos del solicitante. Ya se le avisó qué falta y entran a su cola apenas lo complete." />
+            {tablero.incompletos.length === 0 ? <Vacio testid="vacio-incompletos" /> : (
+              <ul className="grid gap-3 md:grid-cols-2">{tablero.incompletos.map((f) => <FilaPedido key={f.id} f={f} ops={ops} />)}</ul>
+            )}
+          </section>
         </>
       )}
 
@@ -263,7 +247,7 @@ export function VistaLegales({ usuarios, yo }: { usuarios: readonly UsuarioPubli
                         {d.contenido.versiones.map((v) => (
                           <li key={v.version} className="bg-muted/50 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm">
                             <span className="font-medium">{`Versión ${v.version}`}</span>
-                            <span className="text-muted-foreground text-xs">{`${v.bytes} bytes · ${nombreDe(v.subidoPor)} · ${v.en}`}</span>
+                            <span className="text-muted-foreground text-xs">{`${conUnidad(v.bytes, 'bytes')} · ${nombreDe(v.subidoPor)} · `}<Fecha iso={v.en} /></span>
                           </li>
                         ))}
                       </ol>
@@ -276,7 +260,7 @@ export function VistaLegales({ usuarios, yo }: { usuarios: readonly UsuarioPubli
                   <h4 className="text-sm font-semibold">Adjuntos</h4>
                   {d.adjuntos.length === 0 ? <p data-testid="vacio-adjuntos" className="text-muted-foreground text-sm">Sin adjuntos</p> : (
                     <ul className="grid gap-2">
-                      {d.adjuntos.map((a) => <li key={a.nombre} className="bg-muted/50 rounded-lg px-3 py-2 text-sm">{`${a.nombre} · ${a.tipoMime} · ${a.bytes} bytes`}</li>)}
+                      {d.adjuntos.map((a) => <li key={a.nombre} className="bg-muted/50 rounded-lg px-3 py-2 text-sm">{`${a.nombre} · ${a.tipoMime} · ${conUnidad(a.bytes, 'bytes')}`}</li>)}
                     </ul>
                   )}
                 </div>

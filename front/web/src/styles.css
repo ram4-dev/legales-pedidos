@@ -5,6 +5,7 @@
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
 :root {
+  color-scheme: light dark;
   --radius: 0.75rem;
   --background: oklch(0.985 0.003 250);
   --foreground: oklch(0.22 0.02 262);
@@ -12,7 +13,7 @@
   --card-foreground: oklch(0.22 0.02 262);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.22 0.02 262);
-  --primary: oklch(0.5 0.14 252);
+  --primary: #1971c2;
   --primary-foreground: oklch(0.99 0 0);
   --secondary: oklch(0.955 0.008 255);
   --secondary-foreground: oklch(0.27 0.03 262);
@@ -23,7 +24,7 @@
   --destructive: oklch(0.55 0.21 27);
   --border: oklch(0.915 0.008 255);
   --input: oklch(0.88 0.01 255);
-  --ring: oklch(0.5 0.14 252);
+  --ring: #1971c2;
   --amber: oklch(0.55 0.13 70);
   --amber-soft: oklch(0.96 0.05 85);
   --sky: oklch(0.47 0.12 245);
@@ -62,6 +63,12 @@
 }
 
 @theme inline {
+  /* Nada por debajo de 13 px: text-xs pasa de 12 a 13. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  /* Curvas firmes (Emil Kowalski): ease-out para entrar y responder, ease-in-out para moverse. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -97,6 +104,27 @@
   * { @apply border-border; }
   html { -webkit-text-size-adjust: 100%; }
   body { @apply bg-background text-foreground font-sans antialiased; }
+  h1, h2, h3, h4 { text-wrap: balance; }
+  p, li, dd { text-wrap: pretty; }
+  button, a, input, select, textarea, label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  /* Íconos de trazo fino, a tono con el texto de peso 400–500. */
+  .lucide { stroke-width: 1.75; }
+  time, .tabular-nums { font-variant-numeric: tabular-nums; }
+}
+
+/* Con la barra fija (desde tablet), el foco y los anclajes no quedan tapados. */
+@media (min-width: 48rem) {
+  html { scroll-padding-top: 5.5rem; }
+}
+
+/* Quien pide menos movimiento ve los cambios de color y opacidad, sin desplazamientos ni escalas. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    scale: none !important;
+  }
 }
 
 /* Foco visible con el teclado, igual en toda la interfaz (fuera de las capas para que ningún componente lo tape).

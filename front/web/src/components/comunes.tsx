@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, LoaderCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Label } from '@/components/ui/label.tsx';
@@ -32,7 +32,7 @@ export function SelectNativo({ className, children, ...props }: React.ComponentP
     <div className={cn('relative', className)}>
       <select
         {...props}
-        className="border-input bg-background dark:bg-input/30 h-11 w-full appearance-none rounded-md border pr-10 pl-3 text-base shadow-xs transition-[color,box-shadow] md:text-sm"
+        className="border-input bg-background text-foreground dark:bg-input/30 focus-visible:border-ring h-11 w-full appearance-none rounded-md border pr-10 pl-3 text-base shadow-xs transition-[color,box-shadow] md:text-sm"
       >
         {children}
       </select>
@@ -51,19 +51,29 @@ export function Campo({ id, etiqueta, ayuda, children, className }: { id: string
   );
 }
 
-// El botón queda deshabilitado hasta que termina la acción.
-export function BotonAccion({ alClic, children, disabled, ...props }: Omit<React.ComponentProps<typeof Button>, 'onClick'> & { alClic: () => Promise<void> }): React.ReactElement {
+// El botón queda deshabilitado hasta que termina la acción y conserva su texto.
+// El spinner aparece recién a los 150 ms, para que una respuesta rápida no parpadee.
+export function BotonAccion({ alClic, children, disabled, type = 'button', ...props }: Omit<React.ComponentProps<typeof Button>, 'onClick'> & { alClic: () => Promise<void> }): React.ReactElement {
   const [ocupado, setOcupado] = React.useState(false);
+  const [girando, setGirando] = React.useState(false);
+  React.useEffect(() => {
+    if (!ocupado) { setGirando(false); return undefined; }
+    const t = setTimeout(() => { setGirando(true); }, 150);
+    return () => { clearTimeout(t); };
+  }, [ocupado]);
   return (
     <Button
-      type="button"
+      type={type}
       {...props}
       disabled={disabled === true || ocupado}
-      onClick={() => {
+      aria-busy={ocupado || undefined}
+      onClick={(ev) => {
+        if (type === 'submit') ev.preventDefault();
         setOcupado(true);
         void alClic().finally(() => { setOcupado(false); });
       }}
     >
+      {girando ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : null}
       {children}
     </Button>
   );
@@ -84,11 +94,21 @@ export function Encabezado({ titulo, descripcion, children }: { titulo: string; 
 export function Dato({ etiqueta, children, campo }: { etiqueta: string; children: React.ReactNode; campo?: string }): React.ReactElement {
   return (
     <div className="min-w-0">
-      <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{etiqueta}</dt>
+      <dt className="text-muted-foreground text-xs font-medium">{etiqueta}</dt>
       <dd className="mt-1 text-sm break-words" {...(campo === undefined ? {} : { 'data-campo': campo })}>{children}</dd>
     </div>
   );
 }
+
+// Fechas en el idioma del navegador, con la ISO completa como dato de la etiqueta <time>.
+const FORMATO_FECHA = new Intl.DateTimeFormat(navigator.languages as string[], { dateStyle: 'short', timeStyle: 'short' });
+export function Fecha({ iso, className }: { iso: string; className?: string }): React.ReactElement {
+  const d = new Date(iso);
+  return <time dateTime={iso} title={iso} className={className}>{Number.isNaN(d.getTime()) ? iso : FORMATO_FECHA.format(d)}</time>;
+}
+
+// Número y unidad nunca quedan en renglones distintos.
+export const conUnidad = (n: number, unidad: string): string => `${n.toLocaleString(navigator.languages as string[])}\u00a0${unidad}`;
 
 export const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 export const texto = (v: unknown): string => (typeof v === 'string' ? v : '');

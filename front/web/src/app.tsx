@@ -58,18 +58,40 @@ export function App(): React.ReactElement {
 
   const yo = usuarios.find((u) => u.id === usuario);
 
+  // La vista vive en la URL (#mis-pedidos): atrás y adelante funcionan. La identidad no: se elige en cada carga.
+  const vistaDeHash = (): string => decodeURIComponent(window.location.hash.slice(1));
+
   const elegir = (id: string): void => {
     const nuevo = id === '' ? null : id;
     fijarIdentidad(nuevo);
     setUsuario(nuevo);
     const u = usuarios.find((x) => x.id === nuevo);
-    setVista(u === undefined ? null : (vistasDe(u.rol)[0] ?? null));
+    const permitidas = u === undefined ? [] : vistasDe(u.rol);
+    const pedida = vistaDeHash();
+    const v = permitidas.includes(pedida) ? pedida : (permitidas[0] ?? null);
+    setVista(v);
+    if (v !== null && v !== pedida) window.history.replaceState(null, '', `#${v}`);
     mostrarMensaje('');
   };
 
-  // Cambiar de vista es como cambiar de página: el foco vuelve al principio y el próximo Tab arranca por el selector.
+  // Cambiar de vista es como cambiar de página: el foco vuelve al principio y el próximo Tab arranca por el comienzo.
   const inicio = React.useRef<HTMLDivElement>(null);
-  const ir = (v: string): void => { setVista(v); mostrarMensaje(''); inicio.current?.focus({ preventScroll: true }); };
+  React.useEffect(() => {
+    const alCambiar = (): void => {
+      if (yo === undefined) return;
+      const v = vistaDeHash();
+      if (!vistasDe(yo.rol).includes(v)) return;
+      setVista(v);
+      mostrarMensaje('');
+      inicio.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener('hashchange', alCambiar);
+    return () => { window.removeEventListener('hashchange', alCambiar); };
+  }, [yo]);
+
+  React.useEffect(() => {
+    document.title = vista === null ? 'Pedidos a Legales' : `${VISTAS[vista] ?? vista} · Pedidos a Legales`;
+  }, [vista]);
 
   function contenido(): React.ReactElement {
     if (yo === undefined || vista === null) {
@@ -93,7 +115,10 @@ export function App(): React.ReactElement {
 
   return (
     <div ref={inicio} tabIndex={-1} data-inicio="" className="min-h-dvh">
-      <header className="bg-background/80 z-40 border-b backdrop-blur md:sticky md:top-0">
+      <a href="#contenido" onClick={(ev) => { ev.preventDefault(); document.getElementById('contenido')?.focus(); }} className="bg-primary text-primary-foreground sr-only z-50 rounded-lg px-4 py-3 text-sm font-medium focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
+        Saltar al contenido
+      </a>
+      <header className="bg-background z-40 border-b md:sticky md:top-0">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <span className="bg-primary text-primary-foreground grid size-9 shrink-0 place-items-center rounded-xl">
@@ -128,26 +153,25 @@ export function App(): React.ReactElement {
                 const Icono = ICONOS[v] ?? Inbox;
                 const activa = vista === v;
                 return (
-                  <button
+                  <a
                     key={v}
-                    type="button"
+                    href={`#${v}`}
                     data-testid={`nav-${v}`}
-                    aria-pressed={activa}
-                    onClick={() => { ir(v); }}
+                    aria-current={activa ? 'page' : undefined}
                     className={cn(
-                      'flex h-11 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors',
-                      activa ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+                      'flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-[color,background-color,scale] duration-150 ease-out motion-safe:active:scale-[0.97]',
+                      activa ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
                     )}
                   >
                     <Icono className="size-4" aria-hidden="true" />
                     {VISTAS[v] ?? v}
-                  </button>
+                  </a>
                 );
               })}
             </nav>
           )}
         </aside>
-        <main className="grid min-w-0 content-start gap-4">
+        <main id="contenido" tabIndex={-1} data-inicio="" className="grid min-w-0 content-start gap-4">
           <MensajeGlobal />
           {contenido()}
         </main>
