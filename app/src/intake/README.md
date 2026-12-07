@@ -16,19 +16,19 @@ Ataca tres problemas del caso a la vez (canales dispersos, información faltante
 
 ## Requisitos y comandos
 
-Node 26 o superior (ejecuta TypeScript directamente, sin compilar). Todo se corre desde esta carpeta (`intake/`).
+Node 26 o superior (ejecuta TypeScript directamente, sin compilar). Todo se corre desde `app/`.
 
 | Comando | Qué hace |
 |---|---|
 | `npm install` | Instala las dependencias (`postal-mime` y, para desarrollo, `typescript` y `@types/node`). |
-| `npm start` | Procesa la bandeja de demo (`fixtures/bandeja-demo`) e imprime el resumen. |
-| `npm start -- --salida reporte.json` | Lo mismo, y además escribe el reporte completo en `reporte.json` (ignorado por git). |
+| `npm run demo-intake` | Procesa la bandeja de demo (`src/intake/fixtures/bandeja-demo`) e imprime el resumen. |
+| `npm run demo-intake -- --salida reporte.json` | Lo mismo, y además escribe el reporte completo en `reporte.json` (ignorado por git). |
 | `npm test` | Corre todos los tests (`node:test`). |
 | `npm run typecheck` | Chequea los tipos (`tsc --noEmit`). |
 | `npm run autorizar-gmail -- --cuenta <email> [--credenciales <ruta>]` | Autoriza la lectura de `legales@` (una vez) y guarda el refresh token en el archivo de credenciales. Ver «Recepción desde Gmail (`legales@`)». |
 | `npm run recibir -- [--una-vez] [--intervalo <segundos>] [--base <ruta>] [--credenciales <ruta>] [--importar <n>]` | Lee los mails nuevos de Recibidos de `legales@` y los guarda en la base del Intake. Ver «Recepción desde Gmail (`legales@`)». |
 
-Para otra bandeja: `node src/cli.ts <carpeta> [--salida <archivo>]`.
+Para otra bandeja: `node src/intake/cli.ts <carpeta> [--salida <archivo>]`.
 
 El CLI de demo lee archivos locales, no usa la red y no guarda nada: procesa con el mismo motor que la base del Intake, sobre una base SQLite en memoria que se descarta al terminar.
 
@@ -43,7 +43,7 @@ El CLI de demo lee archivos locales, no usa la red y no guarda nada: procesa con
 
 ## Estructura de la bandeja
 
-La bandeja simula el buzón y el canal con archivos. Los formatos exactos están en [`05-spec-tecnica-intake.md`](../.humanlayer/tasks/intake-recepcion/05-spec-tecnica-intake.md), §3.
+La bandeja simula el buzón y el canal con archivos. Los formatos exactos están en [`05-spec-tecnica-intake.md`](../../../.humanlayer/tasks/intake-recepcion/05-spec-tecnica-intake.md), §3.
 
 ```
 <bandeja>/
@@ -53,11 +53,11 @@ La bandeja simula el buzón y el canal con archivos. Los formatos exactos están
   esperado.json       # opcional: resultado esperado, para evaluar
 ```
 
-`fixtures/bandeja-demo` es la bandeja de demo: 12 correos y 8 chats ficticios (dominio `empresa.test`, empresas inventadas), con duplicados, respuestas en hilo, pedidos incompletos y un chat de un autor desconocido (`c08`). Su `esperado.json` describe los 11 pedidos que deberían salir (`m11`, el mismo pedido de `m02` diez días después, se fusiona con P-0002). Los pedidos del esperado se identifican por su mensaje de origen, no por su ID.
+`src/intake/fixtures/bandeja-demo` es la bandeja de demo: 12 correos y 8 chats ficticios (dominio `empresa.test`, empresas inventadas), con duplicados, respuestas en hilo, pedidos incompletos y un chat de un autor desconocido (`c08`). Su `esperado.json` describe los 11 pedidos que deberían salir (`m11`, el mismo pedido de `m02` diez días después, se fusiona con P-0002). Los pedidos del esperado se identifican por su mensaje de origen, no por su ID.
 
 ## Qué muestra el resumen
 
-El resumen es solo texto con cantidades, IDs, tipos, estados, motivos, nombres de campos y de archivos de la bandeja, y métricas. No imprime cuerpos, asuntos, valores de campos, adjuntos ni emails, salvo los solicitantes que aparezcan dentro de las diferencias de la evaluación. Con la demo (`npm start`):
+El resumen es solo texto con cantidades, IDs, tipos, estados, motivos, nombres de campos y de archivos de la bandeja, y métricas. No imprime cuerpos, asuntos, valores de campos, adjuntos ni emails, salvo los solicitantes que aparezcan dentro de las diferencias de la evaluación. Con la demo (`npm run demo-intake`):
 
 ```
 19 mensajes, 11 pedidos
@@ -92,10 +92,10 @@ El reporte de `--salida` es un JSON con el detalle (pedidos con sus campos, fusi
 
 ## Estado persistente (para conectores)
 
-Un conector (por ejemplo, el de Gmail de #14) guarda el estado en un archivo SQLite con `src/store.ts`. El CLI de demo no lo usa.
+Un conector (por ejemplo, el de Gmail de #14) guarda el estado en un archivo SQLite con `src/intake/store.ts`. El CLI de demo no lo usa.
 
 ```ts
-import { abrirStore, resolverRutaBase } from './src/store.ts';
+import { abrirStore, resolverRutaBase } from './src/intake/store.ts';
 
 const store = abrirStore(resolverRutaBase(process.argv[2])); // o la variable INTAKE_BASE
 const desde = store.leerCursor('gmail');                      // string | null
@@ -226,7 +226,7 @@ La consola y los errores muestran solo IDs, `historyId`, cantidades, códigos y 
 
 Estos valores son un punto de partida calibrado con la bandeja de demo; no se midieron con mensajes reales.
 
-**Campos mínimos por tipo** (`src/validar.ts`):
+**Campos mínimos por tipo** (`src/intake/validar.ts`):
 
 | Tipo | Campos mínimos |
 |---|---|
@@ -235,7 +235,7 @@ Estos valores son un punto de partida calibrado con la bandeja de demo; no se mi
 | Revisión de documento | `contraparte`, `proposito`, `documento_adjunto` (al menos un adjunto) |
 | Desconocido | `tipo` (no se puede completar sin saber qué se pide) |
 
-**Detección de duplicados** (`src/similitud.ts`). La confianza de que un mensaje sea un duplicado de un pedido es `min(1, 0,5·texto + 0,3·contraparte + 0,2·adjunto)`: `texto` es la similitud de palabras (Jaccard), `contraparte` vale 1 si las dos contrapartes coinciden y `adjunto` vale 1 si comparten un archivo (mismo SHA-256). Se descarta (0) si los tipos son conocidos y distintos o si las contrapartes son distintas. **La fecha no cuenta:** el mismo pedido se fusiona aunque llegue meses después del original, también si ese pedido ya se derivó a Triage.
+**Detección de duplicados** (`src/intake/similitud.ts`). La confianza de que un mensaje sea un duplicado de un pedido es `min(1, 0,5·texto + 0,3·contraparte + 0,2·adjunto)`: `texto` es la similitud de palabras (Jaccard), `contraparte` vale 1 si las dos contrapartes coinciden y `adjunto` vale 1 si comparten un archivo (mismo SHA-256). Se descarta (0) si los tipos son conocidos y distintos o si las contrapartes son distintas. **La fecha no cuenta:** el mismo pedido se fusiona aunque llegue meses después del original, también si ese pedido ya se derivó a Triage.
 
 | Constante | Valor | Uso |
 |---|---|---|
@@ -252,6 +252,6 @@ Con la demo, los cuatro duplicados dan confianzas de 0,633, 0,65, 0,7 y 0,717 (`
 - La bandeja de demo simula el buzón y el canal con archivos. La recepción real del buzón `legales@` (Google Workspace) se divide en tres issues:
   [#13](https://github.com/ram4-dev/legales-pedidos/issues/13) estado persistente en SQLite y procesamiento incremental (hecho, ver «Estado persistente (para conectores)»),
   [#14](https://github.com/ram4-dev/legales-pedidos/issues/14) lectura desde Gmail por historial con OAuth de `legales@` (solo lectura) (hecho, ver «Recepción desde Gmail (`legales@`)») y
-  [#15](https://github.com/ram4-dev/legales-pedidos/issues/15) avisos por Pub/Sub pull y renovación del watch (hecho como ciclo simulado en `src/fuentes/gmail-avisos.ts`: sin conexión a Google ni integración en `recibir`, la integración real queda fuera de alcance). La bandeja de demo sigue siendo la base de los tests: ningún test usa mails reales.
+  [#15](https://github.com/ram4-dev/legales-pedidos/issues/15) avisos por Pub/Sub pull y renovación del watch (hecho como ciclo simulado en `src/intake/fuentes/gmail-avisos.ts`: sin conexión a Google ni integración en `recibir`, la integración real queda fuera de alcance). La bandeja de demo sigue siendo la base de los tests: ningún test usa mails reales.
 - El canal de chat real sigue simulado con archivos.
 - Validar con Legales los campos mínimos y los umbrales de duplicados con mensajes reales.

@@ -10,21 +10,21 @@ const fila = (md: string, clave: string): string => {
   return f;
 };
 
-test('CA-P2: el perfil suma api-permisos a preparar, verificar y probar la PR sin cambiar los comandos de intake y app', () => {
+test('CA-P2: el perfil suma api-permisos a preparar, verificar y probar la PR sin cambiar los comandos de app', () => {
   const md = leer('../../docs/issue-workflow.md');
   const esperado: [string, string[]][] = [
-    ['preparar', ['`cd intake && npm ci && cd ../app && npm ci`', '`cd api-permisos && npm ci`']],
+    ['preparar', ['`cd app && npm ci`', '`cd api-permisos && npm ci`']],
     [
       'verificar',
       [
-        '`cd intake && npm run typecheck && npm test && cd ../app && npm run typecheck && npm test`',
+        '`cd app && npm run typecheck && npm test`',
         '`cd api-permisos && npm run typecheck && npm test`',
       ],
     ],
     [
       'probar la PR',
       [
-        '`gh pr checkout <PR> && (cd intake && npm ci && npm test && npm start) && (cd app && npm ci && npm test)`',
+        '`gh pr checkout <PR> && (cd app && npm ci && npm test && npm run demo-intake)`',
         '`(cd api-permisos && npm ci && npm test)`',
       ],
     ],

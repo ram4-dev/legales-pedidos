@@ -58,13 +58,13 @@ const g = crearGestor({ ahora: () => new Date().toISOString() });
 
 ## Cómo lo importa un paquete hermano
 
-Un paquete hermano (`intake/`, `api-permisos/`, `front/`) con `"type": "module"` en su `package.json` lo importa por ruta relativa y con extensión:
+Un paquete hermano (`api-permisos/`, `front/`) con `"type": "module"` en su `package.json` lo importa por ruta relativa y con extensión:
 
 ```ts
 import { decidir } from '../../app/src/contrato/index.ts';
 ```
 
-`cd intake && npm ci` alcanza: el contrato no necesita `app/node_modules`.
+`npm ci` en la carpeta del paquete alcanza para importar el contrato: no necesita `app/node_modules`. Importar el Intake (`app/src/intake/`) sí lo necesita: usa `postal-mime`, que se instala con `cd app && npm ci`.
 
 ## Notificaciones, auditoría y métricas
 

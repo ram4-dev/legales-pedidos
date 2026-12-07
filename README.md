@@ -23,7 +23,7 @@ Propuesta para ordenar cómo el equipo de Legales recibe y gestiona pedidos de c
 
 | Pieza | Qué es | Estado |
 |---|---|---|
-| Intake | Módulo de la aplicación de pedidos. Lee **solo** el buzón dedicado `legales@` y el canal de chat de Legales, normaliza, identifica el tipo, valida campos mínimos, detecta duplicados y asigna ID | Hecho: `cd intake && npm start` ([`intake/`](intake/)) |
+| Intake | Módulo de la aplicación de pedidos. Lee **solo** el buzón dedicado `legales@` y el canal de chat de Legales, normaliza, identifica el tipo, valida campos mínimos, detecta duplicados y asigna ID | Hecho: `cd app && npm run demo-intake` ([`app/src/intake/`](app/src/intake/)) |
 | Triage | Módulo. Con el pedido y su tipo decide la ruta: plantilla, redacción o revisión especializada | Mock sin estado en [app/src/triage/](app/src/triage/) (#21) |
 | Despacho | Módulo. Asigna responsable a cada pedido que queda en una ruta sin nadie: la persona de esa tarea con menos pedidos activos. Legales no elige ni toma pedidos | Mínimo, sin estado, en [app/src/despacho/](app/src/despacho/); el dispatcher real lo reemplaza |
 | Gestor de pedidos | Módulo. Estado, quién lo tomó, qué falta, una cola por ruta, link al documento vigente | En memoria en [app/src/gestor/](app/src/gestor/) (`crearGestorEnMemoria`, #24); mocks sin estado de #21 para tests |
@@ -37,7 +37,6 @@ Propuesta para ordenar cómo el equipo de Legales recibe y gestiona pedidos de c
 Hace falta Node 26 o más nuevo. Una vez, en cada paquete:
 
 ```bash
-cd intake && npm ci && cd ..
 cd app && npm ci && cd ..
 cd api-permisos && npm ci && cd ..
 cd front && npm ci && cd ..
@@ -82,6 +81,7 @@ docs/
     construir_visor.py            arma un visor HTML editable
 app/             aplicación de pedidos: un paquete, un módulo por carpeta
   src/contrato/      tipos, reglas y datos ficticios que importan todos los módulos (#20)
+  src/intake/        Intake (2): lee correo y chat, valida, detecta duplicados y asigna ID
   src/triage/        ruta de cada pedido derivado, reglas en una tabla, mock sin estado (#21)
   src/despacho/      asigna responsable a lo que queda en una ruta sin nadie: menor carga de la tarea
   src/gestor/        estado, colas, responsable, qué falta y documento vigente: en memoria con decidir (#24) y mocks sin estado (#21)
@@ -89,7 +89,6 @@ app/             aplicación de pedidos: un paquete, un módulo por carpeta
   src/notificaciones/   bandeja de salida ficticia (#23)
   src/auditoria/     solo agregar (#23)
   src/metricas/      indicadores (#23)
-intake/          Intake (2): lee correo y chat, valida, detecta duplicados y asigna ID
 api-permisos/    API de permisos obligatoria (3): paquete aparte que importa app/src/contrato (#22)
 front/           front y servidor local que conecta los módulos (#24)
 metricas/        cómo sabemos si funciona (4)
@@ -115,5 +114,5 @@ Los issues se parten y se resuelven con [rstack](https://github.com/ram4-dev/pst
 
 ## Próximos pasos
 
-1. Intake: conector real de Gmail (ver [`intake/README.md`](intake/README.md)) y una medición de qué tan bien detecta duplicados y faltantes.
+1. Intake: conector real de Gmail (ver [`app/src/intake/README.md`](app/src/intake/README.md)) y una medición de qué tan bien detecta duplicados y faltantes.
 2. Métricas: tomar la línea de base con el circuito actual y revisar los indicadores pendientes de [`metricas/README.md`](metricas/README.md).

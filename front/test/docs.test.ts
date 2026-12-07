@@ -22,7 +22,7 @@ test('CA-F37: el README raíz explica cómo levantar y recorrer el flujo, y su e
   const md = leer('../../README.md');
   assert.ok(!md.includes('El código de las piezas todavía no está'));
   const levantar = seccion(md, '## Cómo levantarlo');
-  for (const s of ['cd front && npm start', '127.0.0.1:8024', 'npm ci', 'cd intake', 'cd app', 'cd api-permisos', 'playwright install chromium']) {
+  for (const s of ['cd front && npm start', '127.0.0.1:8024', 'npm ci', 'cd app', 'cd api-permisos', 'playwright install chromium']) {
     assert.ok(levantar.includes(s), `«Cómo levantarlo» no tiene «${s}»`);
   }
   const flujo = seccion(md, '## Cómo recorrer el flujo');
@@ -31,7 +31,7 @@ test('CA-F37: el README raíz explica cómo levantar y recorrer el flujo, y su e
   }
   const f = fila(md, 'Front y servidor local');
   assert.ok(f.includes('cd front && npm start') && f.includes('front/'));
-  assert.ok(fila(md, 'Intake').includes('Hecho: `cd intake && npm start`'));
+  assert.ok(fila(md, 'Intake').includes('Hecho: `cd app && npm run demo-intake`'));
   assert.ok(fila(md, 'Triage').includes('Mock sin estado en'));
   assert.ok(fila(md, 'Gestor de pedidos').includes('En memoria en'));
   assert.ok(fila(md, 'API de permisos').includes('GET /pedidos/{id}'));
@@ -63,15 +63,15 @@ test('CA-F38: docs/decisiones.md documenta al admin y mantiene la tabla de 4 fil
 test('CA-F39: el perfil rstack suma front/ a preparar, verificar y probar la PR con dos columnas', () => {
   const md = leer('../../docs/issue-workflow.md');
   const esperado: [string, string[]][] = [
-    ['preparar', ['`cd intake && npm ci && cd ../app && npm ci`', '`cd api-permisos && npm ci`', '`cd front && npm ci`', '`cd front && npx playwright install chromium`', '1.64.1']],
+    ['preparar', ['`cd app && npm ci`', '`cd api-permisos && npm ci`', '`cd front && npm ci`', '`cd front && npx playwright install chromium`', '1.64.1']],
     ['verificar', [
-      '`cd intake && npm run typecheck && npm test && cd ../app && npm run typecheck && npm test`',
+      '`cd app && npm run typecheck && npm test`',
       '`cd api-permisos && npm run typecheck && npm test`',
       '`cd front && npm run typecheck && npm test`',
-      '`cd intake && npm start` y el E2E de `front`',
+      '`cd app && npm run demo-intake` y el E2E de `front`',
     ]],
     ['probar la PR', [
-      '`gh pr checkout <PR> && (cd intake && npm ci && npm test && npm start) && (cd app && npm ci && npm test)`',
+      '`gh pr checkout <PR> && (cd app && npm ci && npm test && npm run demo-intake)`',
       '`(cd api-permisos && npm ci && npm test)`',
       '`(cd front && npm ci && npm test)`',
     ]],
