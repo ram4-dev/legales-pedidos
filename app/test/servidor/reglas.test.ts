@@ -32,3 +32,25 @@ test('#33: nada de app/src importa de api-permisos/ ni de front/', () => {
     }
   }
 });
+
+// Lo que va entre los paréntesis de cada enSerie( en circuito.ts, contando paréntesis.
+function dentroDeEnSerie(texto: string): string[] {
+  const tramos: string[] = [];
+  for (const m of texto.matchAll(/\benSerie\(/g)) {
+    let abiertos = 0;
+    for (let i = m.index + 'enSerie'.length; i < texto.length; i++) {
+      if (texto[i] === '(') abiertos++;
+      else if (texto[i] === ')' && --abiertos === 0) { tramos.push(texto.slice(m.index, i + 1)); break; }
+    }
+  }
+  return tramos;
+}
+
+test('#33: en circuito.ts nada dentro de enSerie( llama a otro servicio (espejo, fetch, permisos)', () => {
+  const tramos = dentroDeEnSerie(readFileSync(new URL('circuito.ts', SERVIDOR), 'utf8'));
+  assert.ok(tramos.length >= 15, `encontró ${tramos.length} tramos`);
+  for (const t of tramos) {
+    assert.match(t, /\)$/);
+    for (const re of [/\bactualizar\(/, /\bfetch\(/, /\bllamarInterno\(/, /\bo\.permisos\b/, /\bespejo\b/]) assert.doesNotMatch(t, re, t.slice(0, 80));
+  }
+});
