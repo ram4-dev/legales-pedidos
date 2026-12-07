@@ -6,14 +6,13 @@ import { palabras, textoDe } from './normalizar.ts';
 
 export class BaseIncompatible extends Error { override name = 'BaseIncompatible'; }
 
-export const VERSION = 2;
+export const VERSION = 3;   // 3: sin la tabla avisos (los avisos los arma Notificaciones a partir de los hechos)
 
 // Tabla -> clave de ResultadoIntake. Los nombres de tabla salen de esta constante, nunca de la entrada.
 export const LISTAS = [
   ['fusiones', 'fusiones'],
   ['posibles_duplicados', 'posiblesDuplicados'],
   ['derivaciones', 'derivaciones'],
-  ['avisos', 'avisos'],
   ['eventos', 'eventos'],
 ] as const satisfies readonly (readonly [string, keyof Listas])[];
 
@@ -33,7 +32,6 @@ export const ESQUEMA = `
   CREATE TABLE fusiones            (orden INTEGER PRIMARY KEY, json TEXT NOT NULL);
   CREATE TABLE posibles_duplicados (orden INTEGER PRIMARY KEY, json TEXT NOT NULL);
   CREATE TABLE derivaciones        (orden INTEGER PRIMARY KEY, pedido_id TEXT NOT NULL UNIQUE, json TEXT NOT NULL);
-  CREATE TABLE avisos              (orden INTEGER PRIMARY KEY, json TEXT NOT NULL);
   CREATE TABLE eventos             (orden INTEGER PRIMARY KEY, json TEXT NOT NULL);
   CREATE TABLE errores_lectura (orden INTEGER PRIMARY KEY, archivo TEXT NOT NULL, motivo TEXT NOT NULL, UNIQUE (archivo, motivo));
   CREATE TABLE cursores (fuente TEXT PRIMARY KEY, valor TEXT NOT NULL);
@@ -71,8 +69,8 @@ export function filas(db: DatabaseSync, tabla: string, ruta: string): unknown[] 
 // El resultado completo, para el reporte. El procesamiento no lo usa.
 export function leerResultado(db: DatabaseSync, ruta: string): ResultadoIntake {
   const pedidos = filas(db, 'pedidos', ruta);
-  const [fusiones, posiblesDuplicados, derivaciones, avisos, eventos] = LISTAS.map(([t]) => filas(db, t, ruta));
-  return { pedidos, fusiones, posiblesDuplicados, derivaciones, avisos, eventos } as ResultadoIntake;
+  const [fusiones, posiblesDuplicados, derivaciones, eventos] = LISTAS.map(([t]) => filas(db, t, ruta));
+  return { pedidos, fusiones, posiblesDuplicados, derivaciones, eventos } as ResultadoIntake;
 }
 
 // Para el canal de hechos (solo lectura). 0 si no hay eventos.

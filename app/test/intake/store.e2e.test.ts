@@ -22,7 +22,7 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const nueva = () => join(tmp, `demo-${(n += 1)}.sqlite`);
 
-const TABLAS = ['mensajes', 'mensaje_palabras', 'pedidos', 'pedido_adjuntos', 'fusiones', 'posibles_duplicados', 'derivaciones', 'avisos', 'eventos', 'errores_lectura', 'cursores'];
+const TABLAS = ['mensajes', 'mensaje_palabras', 'pedidos', 'pedido_adjuntos', 'fusiones', 'posibles_duplicados', 'derivaciones', 'eventos', 'errores_lectura', 'cursores'];
 function volcado(ruta: string): string {
   const db = new DatabaseSync(ruta);
   try {
@@ -109,7 +109,7 @@ test('CA-S11: la demo en el orden de leerBandeja cortada en k = 12 da 12 pedidos
   });
 });
 
-test('CA-S14: un fallo a mitad de la escritura deja las 11 tablas idénticas, el cursor anterior y el store usable', () => {
+test('CA-S14: un fallo a mitad de la escritura deja las 10 tablas idénticas, el cursor anterior y el store usable', () => {
   const ruta = nueva();
   conStore(ruta, (s) => {
     s.procesarNuevos({ mensajes: ordenados.slice(0, 5), cursores: { demo: 'a' } });

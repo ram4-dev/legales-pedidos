@@ -29,7 +29,7 @@ const m01 = (extra: Partial<MensajeEntrante> = {}) =>
 const m02 = (extra: Partial<MensajeEntrante> = {}) =>
   mensaje({ remitente: L, recibidoEn: en(13, 30), cuerpo: M02, ...extra });
 
-const TABLAS = ['mensajes', 'mensaje_palabras', 'pedidos', 'pedido_adjuntos', 'fusiones', 'posibles_duplicados', 'derivaciones', 'avisos', 'eventos', 'errores_lectura', 'cursores'];
+const TABLAS = ['mensajes', 'mensaje_palabras', 'pedidos', 'pedido_adjuntos', 'fusiones', 'posibles_duplicados', 'derivaciones', 'eventos', 'errores_lectura', 'cursores'];
 
 function volcado(ruta: string): string {
   const db = new DatabaseSync(ruta);
@@ -92,12 +92,12 @@ test('CA-S2: una ruta relativa se resuelve contra el cwd', () => {
   assert.ok(existsSync(join(tmp, 'rel.sqlite')));
 });
 
-test('CA-S3: base nueva con modo 0600, user_version 2 y las 11 tablas; reabrir conserva resultado, errores y cursores', () => {
+test('CA-S3: base nueva con modo 0600, user_version 3 y las 10 tablas; reabrir conserva resultado, errores y cursores', () => {
   const ruta = nueva();
   const s = abrirStore(ruta);
   assert.equal(statSync(ruta).mode & 0o777, 0o600);
   const otra = new DatabaseSync(ruta);
-  assert.equal(otra.prepare('PRAGMA user_version').get()?.['user_version'], 2);
+  assert.equal(otra.prepare('PRAGMA user_version').get()?.['user_version'], 3);
   const nombres = otra.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map((f) => f['name']).sort();
   otra.close();
   assert.deepEqual(nombres, [...TABLAS].sort());

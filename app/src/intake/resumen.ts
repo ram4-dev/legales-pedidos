@@ -32,8 +32,9 @@ export function resumen(reporte: Reporte): string {
   l.push(`Posibles duplicados: ${reporte.posiblesDuplicados.length}`);
   for (const d of reporte.posiblesDuplicados) l.push(`  ${d.pedidoId} con ${d.candidato}`);
 
-  const conAviso = unicos(reporte.avisos.map((a) => a.pedidoId));
-  l.push(`Avisos: ${reporte.avisos.length}${conAviso.length > 0 ? ` (${conAviso.join(', ')})` : ''}`);
+  // Los pedidos de datos al solicitante los redacta Notificaciones; acá se cuentan los hechos pedido_incompleto.
+  const conPedido = unicos(reporte.eventos.filter((e) => e.accion === 'pedido_incompleto').map((e) => e.pedidoId));
+  l.push(`Pedidos de datos: ${conPedido.length}${conPedido.length > 0 ? ` (${conPedido.join(', ')})` : ''}`);
   l.push(`Derivaciones a Triage: ${reporte.derivaciones.length}`);
 
   const incompletos = reporte.pedidos.filter((p) => p.estado === 'incompleto');

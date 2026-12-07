@@ -103,7 +103,7 @@ test('§3.4: bandeja chica con --salida: claves en orden, `evaluacion: null` y r
   const reporte = JSON.parse(texto);
   assert.deepEqual(Object.keys(reporte), [
     'mensajesLeidos', 'erroresLectura', 'pedidos', 'fusiones', 'posiblesDuplicados',
-    'derivaciones', 'avisos', 'eventos', 'evaluacion',
+    'derivaciones', 'eventos', 'evaluacion',
   ]);
   assert.equal(reporte.evaluacion, null);
   assert.equal(reporte.pedidos[0].id, 'P-0001');
@@ -142,7 +142,7 @@ test('demo (CA-24, CA-I3): código 0 con el error de c08, cada sección del resu
     'Fusiones: hilo 3, id_en_asunto 1, duplicado 4',
     'Posibles duplicados: 1',
     '  P-0007 con P-0001',
-    'Avisos: 6 (P-0004, P-0005, P-0006, P-0009, P-0010, P-0011)',
+    'Pedidos de datos: 6 (P-0004, P-0005, P-0006, P-0009, P-0010, P-0011)',
     'Derivaciones a Triage: 9',
     'Incompletos al final: P-0009 [plazo], P-0011 [tipo]',
     'Evaluación',

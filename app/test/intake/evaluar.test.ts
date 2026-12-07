@@ -10,7 +10,7 @@ function pedido(p: Partial<Pedido> = {}): Pedido {
   };
 }
 function resultado(p: Partial<ResultadoIntake> = {}): ResultadoIntake {
-  return { pedidos: [], fusiones: [], posiblesDuplicados: [], derivaciones: [], avisos: [], eventos: [], ...p };
+  return { pedidos: [], fusiones: [], posiblesDuplicados: [], derivaciones: [], eventos: [], ...p };
 }
 function esperado(p: Partial<Esperado> = {}): Esperado {
   return { pedidos: [], posiblesDuplicados: [], erroresLectura: [], ...p };
@@ -190,7 +190,6 @@ test('la evaluación no contiene contenido', () => {
       campos: { contraparte: 'SECRETO-CAMPO', proposito: 'SECRETO-PROPOSITO', plazo: 'SECRETO-PLAZO' },
       adjuntos: [{ nombre: 'SECRETO-ADJUNTO.pdf', tipoMime: 'application/pdf', sha256: 'h', bytes: 1 }],
     })],
-    avisos: [{ pedidoId: 'P-0001', para: 'laura.gomez@empresa.test', canal: 'correo', faltantes: ['plazo'], texto: 'SECRETO-AVISO', en: '2026-11-16T13:00:00.000Z' }],
   });
   const ev = JSON.stringify(evaluar(r, [], esperado({ pedidos: [pedEsp('m01@empresa.test')] })));
   assert.ok(!ev.includes('SECRETO'));

@@ -61,7 +61,7 @@ test('CA-C12: leerDesde(null) devuelve un hecho por evento, en orden, con cursor
   s.cerrar();
 });
 
-const TABLAS = ['mensajes', 'mensaje_palabras', 'pedidos', 'pedido_adjuntos', 'fusiones', 'posibles_duplicados', 'derivaciones', 'avisos', 'eventos', 'errores_lectura', 'cursores'];
+const TABLAS = ['mensajes', 'mensaje_palabras', 'pedidos', 'pedido_adjuntos', 'fusiones', 'posibles_duplicados', 'derivaciones', 'eventos', 'errores_lectura', 'cursores'];
 const tmp = mkdtempSync(join(tmpdir(), 'hechos-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
@@ -77,19 +77,19 @@ function volcado(ruta: string): { tablas: string; version: unknown } {
   }
 }
 
-test('CA-C12: leerDesde no escribe en la base y user_version sigue en 2', async () => {
+test('CA-C12: leerDesde no escribe en la base y user_version sigue en 3', async () => {
   const ruta = join(tmp, 'sin-escribir.sqlite');
   const s = abrirStore(ruta);
   s.procesarNuevos({ mensajes: [...tanda1(), ...tanda2()] });
   const antes = volcado(ruta);
-  assert.equal(antes.version, 2);
+  assert.equal(antes.version, 3);
   await s.leerDesde(null);
   await s.leerDesde('intake:2');
   await s.leerDesde('intake:999');
   const despues = volcado(ruta);
   s.cerrar();
   assert.deepEqual(despues, antes);
-  assert.equal(despues.version, 2);
+  assert.equal(despues.version, 3);
 });
 
 test('CA-C12: el Store cumple FuenteHechos<HechoIntake> (typecheck)', () => {

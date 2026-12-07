@@ -1,5 +1,5 @@
 import type {
-  AccionAuditoria, Adjunto, Aviso, Campos, CampoExtraible, DetalleEvento, Derivacion, EventoAuditoria,
+  AccionAuditoria, Adjunto, Campos, CampoExtraible, DetalleEvento, Derivacion, EventoAuditoria,
   ConsultasAsociacion, Fusion, MensajeEntrante, MotivoFusion, NombreCampo, Pedido, PosibleDuplicado,
   ResultadoIntake, TipoConocido,
 } from './tipos.ts';
@@ -12,7 +12,7 @@ import { abrirBaseEnMemoria, leerResultado, RepoSqlite } from './base.ts';
 
 // Lo que el Intake necesita de la base. La implementación es SQL (base.ts): nada se carga entero en memoria.
 export interface Listas {
-  fusiones: Fusion; posiblesDuplicados: PosibleDuplicado; derivaciones: Derivacion; avisos: Aviso; eventos: EventoAuditoria;
+  fusiones: Fusion; posiblesDuplicados: PosibleDuplicado; derivaciones: Derivacion; eventos: EventoAuditoria;
 }
 export interface Repo extends ConsultasAsociacion {
   existeMensaje(idOrigen: string): boolean;
@@ -45,23 +45,9 @@ function emitir(r: Repo, m: MensajeEntrante, pedidoId: string, accion: AccionAud
   r.agregar('eventos', { en: m.recibidoEn, actor: 'intake', pedidoId, accion, detalle });
 }
 
-// El canal del último mensaje de ese solicitante en el pedido; si no tiene, el del mensaje actual.
-function canalDe(mensajes: readonly MensajeEntrante[], solicitante: string, m: MensajeEntrante) {
-  for (let i = mensajes.length - 1; i >= 0; i--) {
-    const x = mensajes[i];
-    if (x !== undefined && x.remitente === solicitante) return x.canal;
-  }
-  return m.canal;
-}
-
-// Emite pedido_incompleto y un aviso por solicitante, en el orden de `solicitantes`.
+// Emite pedido_incompleto. El pedido de datos al solicitante (texto y canal) lo arma Notificaciones a partir de ese hecho.
 function marcarIncompleto(r: Repo, m: MensajeEntrante, p: Pedido): void {
   emitir(r, m, p.id, 'pedido_incompleto', { campos: [...p.faltantes] });
-  const texto = `Pedido ${p.id}: faltan datos (${p.faltantes.join(', ')}). Responda en este mismo hilo o incluya ${p.id} en el asunto o el texto.`;
-  const mensajes = r.mensajesDe(p.id);
-  for (const para of p.solicitantes) {
-    r.agregar('avisos', { pedidoId: p.id, para, canal: canalDe(mensajes, para, m), faltantes: [...p.faltantes], texto, en: m.recibidoEn });
-  }
 }
 
 function derivar(r: Repo, m: MensajeEntrante, p: Pedido): void {
