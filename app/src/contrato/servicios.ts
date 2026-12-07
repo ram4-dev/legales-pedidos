@@ -35,6 +35,9 @@ function objeto(x: unknown): Record<string, unknown> | undefined {
 }
 const texto = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const entero = (v: unknown, min: number): number | undefined => (typeof v === 'number' && Number.isSafeInteger(v) && v >= min ? v : undefined);
+// Mismo formato de ID que exigen el Intake y las rutas públicas de permisos.
+const ID_PEDIDO = /^P-\d{4,}$/;
+const idDePedido = (v: unknown): string | undefined => { const t = texto(v); return t !== undefined && ID_PEDIDO.test(t) ? t : undefined; };
 
 function lista(v: unknown): readonly unknown[] | undefined {
   return Array.isArray(v) ? (v as readonly unknown[]) : undefined;
@@ -169,7 +172,7 @@ function hechoPermisos(x: unknown): HechoPermisos | undefined {
     const cantidad = entero(h.cantidad, 0);
     return cantidad === undefined ? undefined : { id, origen: 'permisos', en, usuario, accion: 'listado', cantidad };
   }
-  const pedidoId = texto(h.pedidoId);
+  const pedidoId = idDePedido(h.pedidoId);
   const accion = ACCIONES_ACCESO.find((a) => a === h.accion);
   if (pedidoId === undefined || accion === undefined) return undefined;
   return { id, origen: 'permisos', en, pedidoId, usuario, accion };
@@ -314,8 +317,7 @@ export interface ConsultaVisibles { readonly usuario: UsuarioId | null; readonly
 export interface ConsultaAcceso { readonly acceso: Acceso; readonly usuario: UsuarioId | null; readonly ficha: FichaEstado }
 
 function fichaPropia(x: unknown): FichaEstado | undefined {
-  const f = objeto(x);
-  const id = texto(f?.id);
+  const id = idDePedido(objeto(x)?.id);
   return id === undefined ? undefined : ficha(x, id);
 }
 

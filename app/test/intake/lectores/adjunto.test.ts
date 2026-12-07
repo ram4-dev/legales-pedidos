@@ -43,3 +43,11 @@ test('sanearNombre corta a 120 code points sin partir surrogates', () => {
   assert.equal(emojis, '😀'.repeat(120));
   assert.equal(sanearNombre('a'.repeat(200)).length, 120);
 });
+
+test('sanearNombre reemplaza un surrogate suelto: el nombre queda bien formado y se puede codificar para la descarga', () => {
+  const n = sanearNombre('doc-\uD800.pdf');
+  assert.equal(n, 'doc-\uFFFD.pdf');
+  assert.ok(n.isWellFormed());
+  assert.doesNotThrow(() => encodeURIComponent(n));
+  assert.equal(sanearNombre('a\uDC00\uD83D\uDE00.pdf'), 'a\uFFFD\uD83D\uDE00.pdf');   // un par válido queda intacto
+});

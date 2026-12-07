@@ -98,7 +98,12 @@ export interface Recibido { status: number; cuerpo: string; crudos: [string, str
 // node:http y no fetch: fetch normaliza paths como //pedidos o ..
 export function pedir(puerto: number, { metodo = 'GET', ruta, headers, cuerpo }: Pedido): Promise<Recibido> {
   return new Promise((resolver, rechazar) => {
-    const req = request({ host: '127.0.0.1', port: puerto, method: metodo, path: ruta, headers }, (res) => {
+    // Con cuerpo y sin enmarcado explícito, se pone content-length: node:http no enmarca solo un GET, DELETE u OPTIONS,
+    // y el servidor leería el cuerpo como otro pedido en la misma conexión (en macOS corta la conexión del caso siguiente).
+    const nombres = Object.keys(headers ?? {}).map((n) => n.toLowerCase());
+    const enmarcado = cuerpo === undefined || nombres.includes('content-length') || nombres.includes('transfer-encoding')
+      ? headers : { ...headers, 'content-length': String(cuerpo.byteLength) };
+    const req = request({ host: '127.0.0.1', port: puerto, method: metodo, path: ruta, headers: enmarcado }, (res) => {
       const trozos: Buffer[] = [];
       res.on('data', (t: Buffer) => { trozos.push(t); });
       res.on('end', () => {
