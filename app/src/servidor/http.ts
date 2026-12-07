@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { CABECERA_FIRMA, CANALES, USUARIOS, esDeLegales, usuarioPorId, verificarFirma } from '../contrato/index.ts';
-import type { FuenteHechos, HechoPermisos, RespuestaDetalle, RespuestaFicha, Usuario } from '../contrato/index.ts';
+import type { DecisorPermisos, FuenteHechos, HechoPermisos, RespuestaDetalle, RespuestaFicha, Usuario } from '../contrato/index.ts';
 import { crearCircuito } from './circuito.ts';
 import type { AccionLegales, ArchivoSimulado, Circuito, MensajeSimulado, ResultadoAccion } from './circuito.ts';
 import { TOPE_VERSION } from './circuito.ts';
@@ -13,6 +13,7 @@ export interface OpcionesServidor {
   readonly puerto: number;
   readonly secreto: string;                              // el de /interno/*, compartido con la API de permisos
   readonly permisos: FuenteHechos<HechoPermisos>;        // los hechos de acceso, que lee Auditoría y Métricas
+  readonly decisor: DecisorPermisos;                     // decide qué ve cada uno de cada pedido; main.ts usa decisorHttp
   readonly reloj?: () => string;
   readonly bandejaDemo?: string;
   readonly avisar?: (linea: string) => void;
@@ -279,6 +280,7 @@ export function iniciar(o: OpcionesServidor): Promise<Servidor> {
     reloj: o.reloj ?? crearReloj(),
     bandejaDemo: o.bandejaDemo ?? fileURLToPath(new URL('../../src/intake/fixtures/bandeja-demo', import.meta.url)),
     permisos: o.permisos,
+    decisor: o.decisor,
   });
   const server = createServer((req, res) => { void responder(req, res, circuito, o.secreto, avisar); });
   return new Promise((resolver, rechazar) => {

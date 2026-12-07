@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { TIEMPO_MAXIMO_MS, fuenteHechosHttp, llamarInterno, rutaFicha } from '../../src/contrato/index.ts';
+import { TIEMPO_MAXIMO_MS, decisorHttp, fuenteHechosHttp, llamarInterno, rutaFicha } from '../../src/contrato/index.ts';
 import type { Llamada } from '../../src/contrato/index.ts';
 import { iniciar } from '../../src/servidor/http.ts';
 import { T_INC, mandar, nuevoSecreto, pedir, relojFijo } from './ayudas.ts';
@@ -25,7 +25,7 @@ test('#33: una operación que espera a permisos no tiene tomada la cola: la fich
   });
   await new Promise<void>((r) => falsa.listen(0, '127.0.0.1', r));
   const urlPermisos = `http://127.0.0.1:${(falsa.address() as AddressInfo).port}`;
-  const s = await iniciar({ puerto: 0, reloj: relojFijo(), avisar: () => {}, secreto, permisos: fuenteHechosHttp({ url: urlPermisos, secreto }) });
+  const s = await iniciar({ puerto: 0, reloj: relojFijo(), avisar: () => {}, secreto, permisos: fuenteHechosHttp({ url: urlPermisos, secreto }), decisor: decisorHttp({ url: urlPermisos, secreto }) });
   urlApp = `http://127.0.0.1:${s.puerto}`;
   try {
     assert.equal((await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC })).json['pedidoId'], 'P-0001');
