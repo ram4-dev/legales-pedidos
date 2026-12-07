@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { ArrowUpRight, CheckCheck, Eye, FileUp, FolderOpen, PackageCheck, UserRound } from 'lucide-react';
-import { pedir } from '@/api.ts';
+import { ArrowUpRight, CheckCheck, Download, Eye, FileUp, FolderOpen, PackageCheck, UserRound } from 'lucide-react';
+import { descargarAdjunto, pedir } from '@/api.ts';
 import type { UsuarioPublico } from '@/api.ts';
 import { BotonAccion, Dato, Encabezado, EstadoBadge, Fecha, conUnidad, esObjeto } from '@/components/comunes.tsx';
 import { Badge } from '@/components/ui/badge.tsx';
@@ -260,7 +260,15 @@ export function VistaLegales({ usuarios, yo }: { usuarios: readonly UsuarioPubli
                   <h4 className="text-sm font-semibold">Adjuntos</h4>
                   {d.adjuntos.length === 0 ? <p data-testid="vacio-adjuntos" className="text-muted-foreground text-sm">Sin adjuntos</p> : (
                     <ul className="grid gap-2">
-                      {d.adjuntos.map((a) => <li key={a.nombre} className="bg-muted/50 rounded-lg px-3 py-2 text-sm">{`${a.nombre} · ${a.tipoMime} · ${conUnidad(a.bytes, 'bytes')}`}</li>)}
+                      {d.adjuntos.map((a, i) => (
+                        <li key={`${a.nombre}-${i}`} data-testid="adjunto" className="bg-muted/50 flex flex-wrap items-center justify-between gap-2 rounded-lg py-1 pr-1 pl-3 text-sm">
+                          <span className="min-w-0 break-all">{`${a.nombre} · ${a.tipoMime} · ${conUnidad(a.bytes, 'bytes')}`}</span>
+                          <BotonAccion size="sm" variant="outline" data-testid={`adjunto-descargar-${i}`} alClic={async () => {
+                            const s = await descargarAdjunto(abierto?.id ?? '', i, a.nombre);
+                            if (s !== 200) mostrarMensaje(textoStatus(s), true);
+                          }}><Download aria-hidden="true" />Descargar</BotonAccion>
+                        </li>
+                      ))}
                     </ul>
                   )}
                 </div>

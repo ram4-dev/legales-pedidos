@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { Inbox, Mail, Send } from 'lucide-react';
 import { enviarMensaje, pedir } from '@/api.ts';
+import type { ArchivoElegido } from '@/api.ts';
+import { Adjuntos } from '@/components/adjuntos.tsx';
 import { BotonAccion, Campo, Encabezado, Fecha, SelectNativo, esObjeto } from '@/components/comunes.tsx';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
 import { Input } from '@/components/ui/input.tsx';
@@ -10,13 +12,14 @@ import { CANALES, textoError, textoStatus } from '@/textos.ts';
 import { Bandeja } from '@/vistas/bandeja.tsx';
 
 interface Enviado { readonly mensaje: string; readonly canal: string; readonly pedidoId: string; readonly en: string }
-interface ArchivoDemo { readonly archivo: string; readonly canal: string }
+interface ArchivoDemo { readonly archivo: string; readonly canal: string; readonly caso?: string }
 
 // Formulario del simulador: canal, asunto (correo), cuerpo y «Responder a» solo con mensajes propios.
 export function VistaSimulador({ conBandeja }: { conBandeja: boolean }): React.ReactElement {
   const [canal, setCanal] = React.useState('chat');
   const [asunto, setAsunto] = React.useState('');
   const [cuerpo, setCuerpo] = React.useState('');
+  const [adjuntos, setAdjuntos] = React.useState<readonly ArchivoElegido[]>([]);
   const [responde, setResponde] = React.useState('');
   const [resultado, setResultado] = React.useState('');
   const [enviados, setEnviados] = React.useState<readonly Enviado[]>([]);
@@ -51,16 +54,18 @@ export function VistaSimulador({ conBandeja }: { conBandeja: boolean }): React.R
       canal, cuerpo,
       ...(canal === 'correo' && asunto !== '' ? { asunto } : {}),
       ...(responde === '' ? {} : { respondeA: responde }),
+      adjuntos,
     });
     if (r.status === 200 && esObjeto(r.cuerpo)) {
       setResultado(`Pedido ${String(r.cuerpo['pedidoId'])} (mensaje ${String(r.cuerpo['mensaje'])})`);
       setCuerpo('');
+      setAdjuntos([]);
       await cargarEnviados();
       return;
     }
     const clave = esObjeto(r.cuerpo) ? r.cuerpo['error'] : undefined;
     setResultado('');
-    mostrarMensaje(r.status === 400 && typeof clave === 'string' ? textoError(clave) : textoStatus(r.status), true);
+    mostrarMensaje((r.status === 400 || r.status === 413) && typeof clave === 'string' ? textoError(clave) : textoStatus(r.status), true);
   }
 
   // Bandeja de demo: los mensajes conservan su remitente original, no la identidad elegida.
@@ -106,6 +111,7 @@ export function VistaSimulador({ conBandeja }: { conBandeja: boolean }): React.R
               <Textarea id="sim-cuerpo" data-testid="sim-cuerpo" rows={4} placeholder="Necesito un NDA con…" value={cuerpo} onChange={(e) => { setCuerpo(e.target.value); }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); document.querySelector<HTMLButtonElement>('[data-testid="sim-enviar"]')?.click(); } }} />
             </Campo>
+            <Adjuntos id="sim-adjuntos" archivos={adjuntos} alCambiar={setAdjuntos} />
             <div className="flex flex-wrap items-center gap-3">
               <BotonAccion data-testid="sim-enviar" alClic={enviar}><Send aria-hidden="true" />Enviar</BotonAccion>
               <p data-testid="sim-resultado" className="text-sm font-medium">{resultado}</p>
@@ -121,7 +127,7 @@ export function VistaSimulador({ conBandeja }: { conBandeja: boolean }): React.R
             <CardContent className="grid gap-3">
               <Campo id="demo-archivo" etiqueta="Archivo">
                 <SelectNativo id="demo-archivo" data-testid="demo-archivo" value={archivo} onChange={(e) => { setArchivo(e.target.value); }}>
-                  {archivos.map((a) => <option key={a.archivo} value={a.archivo}>{`${a.archivo} · ${CANALES[a.canal] ?? a.canal}`}</option>)}
+                  {archivos.map((a) => <option key={a.archivo} value={a.archivo}>{`${a.caso ?? a.archivo} · ${a.archivo}`}</option>)}
                 </SelectNativo>
               </Campo>
               <div className="flex flex-wrap gap-2">

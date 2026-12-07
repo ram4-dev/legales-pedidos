@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { Download, Mail, MessageCircle, Paperclip, Reply, Send, X } from 'lucide-react';
 import { descargarEntrega, enviarMensaje, pedir, textoEnviado } from '@/api.ts';
+import type { ArchivoElegido, TextoEnviado } from '@/api.ts';
+import { Adjuntos } from '@/components/adjuntos.tsx';
 import { BotonAccion, Fecha, esObjeto, texto } from '@/components/comunes.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx';
@@ -11,7 +13,10 @@ import { textoError, textoStatus } from '@/textos.ts';
 
 // Lo que el solicitante ve en su correo y en su chat: lo que mandó y lo que Legales le respondió en ese mismo canal.
 // Las respuestas son los avisos de Notificaciones (`titulo`, `mensaje`, `adjunto`): la plataforma no es su bandeja.
-interface Enviado { readonly tipo: 'enviado'; readonly mensaje: string; readonly canal: string; readonly pedidoId: string; readonly en: string }
+interface Enviado {
+  readonly tipo: 'enviado'; readonly mensaje: string; readonly canal: string; readonly pedidoId: string; readonly en: string;
+  readonly texto?: TextoEnviado;   // lo que escribió, desde su buzón simulado
+}
 interface Respuesta {
   readonly tipo: 'respuesta'; readonly clave: string; readonly canal: string; readonly pedidoId: string; readonly en: string;
   readonly titulo: string; readonly mensaje: string; readonly adjunto?: string; readonly pendiente: boolean;
@@ -19,7 +24,7 @@ interface Respuesta {
 type Item = Enviado | Respuesta;
 
 const LEGALES = 'Legales';
-const SIN_TEXTO = 'Texto no disponible en esta pestaña';
+const SIN_TEXTO = 'Sin texto';
 
 // Por fecha; si coinciden, primero lo propio: la respuesta llega después del mensaje que la causó.
 const cronologico = (a: Item, b: Item): number => a.en.localeCompare(b.en) || (a.tipo === b.tipo ? 0 : a.tipo === 'enviado' ? -1 : 1);
@@ -28,8 +33,12 @@ async function leerBandeja(): Promise<readonly Item[] | number> {
   const [e, n] = await Promise.all([pedir('GET', '/api/simulador/enviados'), pedir('GET', '/api/notificaciones')]);
   if (e.status !== 200 || !Array.isArray(e.cuerpo)) return e.status;
   if (n.status !== 200 || !Array.isArray(n.cuerpo)) return n.status;
-  const enviados = (e.cuerpo as unknown[]).filter(esObjeto).map((x): Enviado => ({
-    tipo: 'enviado', mensaje: texto(x['mensaje']), canal: texto(x['canal']), pedidoId: texto(x['pedidoId']), en: texto(x['en']),
+  const enviados = await Promise.all((e.cuerpo as unknown[]).filter(esObjeto).map(async (x): Promise<Enviado> => {
+    const t = await textoEnviado(texto(x['mensaje']));
+    return {
+      tipo: 'enviado', mensaje: texto(x['mensaje']), canal: texto(x['canal']), pedidoId: texto(x['pedidoId']), en: texto(x['en']),
+      ...(t === undefined ? {} : { texto: t }),
+    };
   }));
   const respuestas = (n.cuerpo as unknown[]).filter(esObjeto).map((x): Respuesta => {
     const adjunto = esObjeto(x['adjunto']) ? texto(x['adjunto']['nombre']) : '';
@@ -58,10 +67,31 @@ function Adjunto({ pedidoId, nombre }: { pedidoId: string; nombre: string }): Re
   );
 }
 
-function Redactor({ id, placeholder, etiqueta, alEnviar }: { id: string; placeholder: string; etiqueta: string; alEnviar: (cuerpo: string) => Promise<boolean> }): React.ReactElement {
-  const [cuerpo, setCuerpo] = React.useState('');
-  const enviar = async (): Promise<void> => { if (await alEnviar(cuerpo)) setCuerpo(''); };
+// Lo que mandó: su texto y los nombres de lo que adjuntó.
+function TextoPropio({ t, claro }: { t: TextoEnviado | undefined; claro?: boolean }): React.ReactElement {
   return (
+    <>
+      <p className="whitespace-pre-line">{t === undefined || t.cuerpo === '' ? <span className="italic opacity-80">{SIN_TEXTO}</span> : t.cuerpo}</p>
+      {t === undefined || t.adjuntos.length === 0 ? null : (
+        <ul data-campo="adjuntos-enviados" className="flex flex-wrap gap-1.5">
+          {t.adjuntos.map((n, i) => (
+            <li key={`${n}-${i}`} className={cn('inline-flex h-7 items-center gap-1 rounded-md px-2 font-mono text-xs', claro === true ? 'bg-primary-foreground/15' : 'bg-background/70 border-border/70 border')}>
+              <Paperclip className="size-3.5" aria-hidden="true" />{n}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function Redactor({ id, placeholder, etiqueta, alEnviar }: { id: string; placeholder: string; etiqueta: string; alEnviar: (cuerpo: string, adjuntos: readonly ArchivoElegido[]) => Promise<boolean> }): React.ReactElement {
+  const [cuerpo, setCuerpo] = React.useState('');
+  const [adjuntos, setAdjuntos] = React.useState<readonly ArchivoElegido[]>([]);
+  const enviar = async (): Promise<void> => { if (await alEnviar(cuerpo, adjuntos)) { setCuerpo(''); setAdjuntos([]); } };
+  return (
+    <div className="grid gap-2">
+    <Adjuntos id={`${id}-adjuntos`} archivos={adjuntos} alCambiar={setAdjuntos} />
     <div className="flex items-end gap-2">
       <label htmlFor={id} className="sr-only">{etiqueta}</label>
       <Textarea id={id} data-testid={id} rows={2} placeholder={placeholder} value={cuerpo} className="min-h-11 flex-1"
@@ -69,15 +99,16 @@ function Redactor({ id, placeholder, etiqueta, alEnviar }: { id: string; placeho
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void enviar(); } }} />
       <BotonAccion data-testid={`${id}-enviar`} alClic={enviar}><Send aria-hidden="true" />{etiqueta}</BotonAccion>
     </div>
+    </div>
   );
 }
 
-async function mandar(canal: string, cuerpo: string, respondeA: string | undefined, alTerminar: () => Promise<void>): Promise<boolean> {
+async function mandar(canal: string, cuerpo: string, adjuntos: readonly ArchivoElegido[], respondeA: string | undefined, alTerminar: () => Promise<void>): Promise<boolean> {
   mostrarMensaje('');
-  const r = await enviarMensaje(respondeA === undefined ? { canal, cuerpo } : { canal, cuerpo, respondeA });
+  const r = await enviarMensaje(respondeA === undefined ? { canal, cuerpo, adjuntos } : { canal, cuerpo, adjuntos, respondeA });
   if (r.status === 200) { await alTerminar(); return true; }
   const clave = esObjeto(r.cuerpo) ? r.cuerpo['error'] : undefined;
-  mostrarMensaje(r.status === 400 && typeof clave === 'string' ? textoError(clave) : textoStatus(r.status), true);
+  mostrarMensaje((r.status === 400 || r.status === 413) && typeof clave === 'string' ? textoError(clave) : textoStatus(r.status), true);
   return false;
 }
 
@@ -91,7 +122,7 @@ function Correo({ items, alTerminar }: { items: readonly Item[]; alTerminar: () 
   const actual = hilos.find((h) => h.pedidoId === abierto) ?? hilos[0];
   const asunto = (h: (typeof hilos)[number]): string => {
     const primero = h.items.find((i): i is Enviado => i.tipo === 'enviado');
-    return (primero === undefined ? undefined : textoEnviado(primero.mensaje)?.asunto) ?? h.items.find((i): i is Respuesta => i.tipo === 'respuesta')?.titulo ?? h.pedidoId;
+    return primero?.texto?.asunto ?? h.items.find((i): i is Respuesta => i.tipo === 'respuesta')?.titulo ?? h.pedidoId;
   };
   if (actual === undefined) return <p data-testid="correo-vacio" className="text-muted-foreground py-6 text-center text-sm">Sin correos</p>;
   const respondeA = ultimoPropio(items, actual.pedidoId);
@@ -127,7 +158,7 @@ function Correo({ items, alTerminar }: { items: readonly Item[]; alTerminar: () 
                 <Fecha iso={i.en} className="text-muted-foreground text-xs" />
               </div>
               {i.tipo === 'enviado'
-                ? <p className="whitespace-pre-line">{textoEnviado(i.mensaje)?.cuerpo ?? <span className="text-muted-foreground italic">{SIN_TEXTO}</span>}</p>
+                ? <TextoPropio t={i.texto} />
                 : <><p className="font-medium">{i.titulo}</p><p data-campo="mensaje" className="whitespace-pre-line">{i.mensaje}</p></>}
               {i.tipo === 'respuesta' && i.adjunto !== undefined ? <Adjunto pedidoId={i.pedidoId} nombre={i.adjunto} /> : null}
             </li>
@@ -135,7 +166,7 @@ function Correo({ items, alTerminar }: { items: readonly Item[]; alTerminar: () 
         </ol>
         {respondeA === undefined ? null : (
           <Redactor key={actual.pedidoId} id="correo-texto" etiqueta="Responder" placeholder="Escribí tu respuesta…"
-            alEnviar={(cuerpo) => mandar('correo', cuerpo, respondeA, alTerminar)} />
+            alEnviar={(cuerpo, adjuntos) => mandar('correo', cuerpo, adjuntos, respondeA, alTerminar)} />
         )}
       </article>
     </div>
@@ -164,7 +195,7 @@ function Chat({ items, alTerminar }: { items: readonly Item[]; alTerminar: () =>
               <Fecha iso={i.en} />
             </span>
             {i.tipo === 'enviado'
-              ? <p className="whitespace-pre-line">{textoEnviado(i.mensaje)?.cuerpo ?? <span className="italic opacity-80">{SIN_TEXTO}</span>}</p>
+              ? <TextoPropio t={i.texto} claro />
               : <p data-campo="mensaje" className="whitespace-pre-line">{i.mensaje}</p>}
             {i.tipo === 'respuesta' && i.adjunto !== undefined ? <Adjunto pedidoId={i.pedidoId} nombre={i.adjunto} /> : null}
             {i.tipo === 'respuesta' && ultimoPropio(items, i.pedidoId) !== undefined ? (
@@ -183,8 +214,8 @@ function Chat({ items, alTerminar }: { items: readonly Item[]; alTerminar: () =>
         </p>
       )}
       <Redactor id="chat-texto" etiqueta="Enviar" placeholder="Escribí un mensaje…"
-        alEnviar={async (cuerpo) => {
-          const ok = await mandar('chat', cuerpo, respondeA, alTerminar);
+        alEnviar={async (cuerpo, adjuntos) => {
+          const ok = await mandar('chat', cuerpo, adjuntos, respondeA, alTerminar);
           if (ok) setElegido(undefined);
           return ok;
         }} />

@@ -22,12 +22,14 @@ export async function pedir(metodo: string, ruta: string, cuerpo?: unknown): Pro
   }
 }
 
-// La entrega viaja como adjunto de la respuesta al hilo; acá se baja con la misma identidad (X-User).
-export async function descargarEntrega(pedidoId: string): Promise<number> {
+// Baja un archivo con la misma identidad (X-User) y lo guarda con el nombre que manda el servidor.
+export async function descargar(ruta: string, porDefecto: string): Promise<number> {
   try {
-    const r = await fetch(`/api/entregas/${encodeURIComponent(pedidoId)}`, { headers: identidad === null ? {} : { 'X-User': identidad } });
+    const r = await fetch(ruta, { headers: identidad === null ? {} : { 'X-User': identidad } });
     if (r.status !== 200) return r.status;
-    const nombre = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? pedidoId;
+    const cabecera = r.headers.get('content-disposition') ?? '';
+    const utf8 = /filename\*=UTF-8''([^;]+)/.exec(cabecera)?.[1];
+    const nombre = utf8 !== undefined ? decodeURIComponent(utf8) : (/filename="([^"]+)"/.exec(cabecera)?.[1] ?? porDefecto);
     const url = URL.createObjectURL(await r.blob());
     const a = document.createElement('a');
     a.href = url; a.download = nombre;
@@ -39,21 +41,56 @@ export async function descargarEntrega(pedidoId: string): Promise<number> {
   }
 }
 
-// El texto de lo que mandó el solicitante vive solo en esta pestaña: el servidor no devuelve contenido
-// (ni asunto ni cuerpo), así que la bandeja simulada lo toma de acá. Al recargar se pierde, y lo que entró
-// por la bandeja de demo no lo tiene.
-export interface TextoEnviado { readonly asunto?: string; readonly cuerpo: string }
-const textosEnviados = new Map<string, TextoEnviado>();
-export const textoEnviado = (mensaje: string): TextoEnviado | undefined =>
-  identidad === null ? undefined : textosEnviados.get(`${identidad}>${mensaje}`);
+// La entrega viaja como adjunto de la respuesta al hilo.
+export const descargarEntrega = (pedidoId: string): Promise<number> => descargar(`/api/entregas/${encodeURIComponent(pedidoId)}`, pedidoId);
+// Un adjunto del pedido: solo lo baja quien lo tomó.
+export const descargarAdjunto = (pedidoId: string, indice: number, nombre: string): Promise<number> =>
+  descargar(`/api/adjuntos/${encodeURIComponent(pedidoId)}/${indice}`, nombre);
 
-export interface Envio { readonly canal: string; readonly cuerpo: string; readonly asunto?: string; readonly respondeA?: string }
-export async function enviarMensaje(e: Envio): Promise<Respuesta> {
-  const quien = identidad;
-  const r = await pedir('POST', '/api/simulador/mensajes', e);
-  const c = r.cuerpo as Record<string, unknown> | null;
-  if (r.status === 200 && quien !== null && c !== null && typeof c['mensaje'] === 'string') {
-    textosEnviados.set(`${quien}>${c['mensaje']}`, e.asunto === undefined ? { cuerpo: e.cuerpo } : { asunto: e.asunto, cuerpo: e.cuerpo });
+// El mensaje tal como quedó en el buzón simulado de quien lo mandó (solo esa persona lo recibe).
+// Formato: «Asunto:» y «Adjuntos:» opcionales, una línea vacía y el texto.
+export interface TextoEnviado { readonly asunto?: string; readonly adjuntos: readonly string[]; readonly cuerpo: string }
+const textos = new Map<string, TextoEnviado>();
+export async function textoEnviado(mensaje: string): Promise<TextoEnviado | undefined> {
+  const clave = `${identidad ?? ''}>${mensaje}`;
+  const guardado = textos.get(clave);
+  if (guardado !== undefined) return guardado;
+  try {
+    const r = await fetch(`/api/simulador/enviados/${encodeURIComponent(mensaje)}`, { headers: identidad === null ? {} : { 'X-User': identidad } });
+    if (r.status !== 200) return undefined;
+    const crudo = await r.text();
+    const corte = crudo.indexOf('\n\n');
+    const encabezados = crudo.slice(0, corte < 0 ? 0 : corte).split('\n');
+    const valor = (nombre: string): string | undefined => encabezados.find((l) => l.startsWith(`${nombre}: `))?.slice(nombre.length + 2);
+    const asunto = valor('Asunto');
+    const adjuntos = valor('Adjuntos');
+    const t: TextoEnviado = {
+      ...(asunto === undefined ? {} : { asunto }),
+      adjuntos: adjuntos === undefined ? [] : adjuntos.split(', '),
+      cuerpo: corte < 0 ? crudo : crudo.slice(corte + 2),
+    };
+    textos.set(clave, t);
+    return t;
+  } catch {
+    return undefined;
   }
-  return r;
+}
+
+// Archivos elegidos en el navegador, listos para mandar en el JSON del mensaje.
+export interface ArchivoElegido { readonly nombre: string; readonly tipoMime: string; readonly base64: string; readonly bytes: number }
+export async function leerArchivo(f: File): Promise<ArchivoElegido> {
+  const b = new Uint8Array(await f.arrayBuffer());
+  let binario = '';
+  for (let i = 0; i < b.length; i += 0x8000) binario += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return { nombre: f.name, tipoMime: f.type, base64: btoa(binario), bytes: b.length };
+}
+
+export interface Envio {
+  readonly canal: string; readonly cuerpo: string; readonly asunto?: string; readonly respondeA?: string; readonly adjuntos?: readonly ArchivoElegido[];
+}
+export async function enviarMensaje(e: Envio): Promise<Respuesta> {
+  const { adjuntos, ...resto } = e;
+  return pedir('POST', '/api/simulador/mensajes', adjuntos === undefined || adjuntos.length === 0
+    ? resto
+    : { ...resto, adjuntos: adjuntos.map(({ nombre, tipoMime, base64 }) => ({ nombre, tipoMime, base64 })) });
 }

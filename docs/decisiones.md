@@ -28,6 +28,10 @@ Primera revisión. Lo que dice «supuesto» hay que validarlo con el equipo de L
 
 Cuando Legales completa un pedido, la versión vigente del documento viaja como adjunto de la respuesta al hilo del solicitante: el mismo chat o correo por el que pidió o respondió por última vez. El solicitante no entra a la aplicación para buscarlo. Por eso «Listo» exige haber subido una versión (`sin_version`): no se puede entregar un pedido sin documento. Antes de completarse, el solicitante no recibe borradores. La tabla de arriba no cambia: la entrega no es leer el pedido por la API de permisos, sino la versión final que le llega al solicitante en su hilo, y nadie más la recibe.
 
+## Buzón simulado del solicitante
+
+El solicitante no usa la plataforma: le responden al correo o al chat. El simulador le arma ese buzón con lo que mandó y lo que Legales le contestó. Lo que mandó (asunto, texto y nombres de los adjuntos) se le devuelve solo a quien lo mandó: es su buzón, no el pedido. El contenido del pedido, sus campos y los adjuntos para descargar siguen siendo de la persona de Legales que lo tomó, como dice la tabla de arriba.
+
 ## Supuestos
 
 - Las cuatro personas se reparten entre plantillas, redacción y revisión; la proporción hay que validarla.

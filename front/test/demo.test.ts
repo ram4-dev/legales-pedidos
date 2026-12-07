@@ -12,14 +12,16 @@ test('CA-F9: la lista tiene 20 archivos con canal, en orden, sin asuntos ni cuer
   try {
     const r = await lista(s.puerto);
     assert.equal(r.status, 200);
-    const archivos = JSON.parse(r.texto) as { archivo: string; canal: string }[];
+    const archivos = JSON.parse(r.texto) as { archivo: string; canal: string; caso: string }[];
     assert.equal(archivos.length, 20);
-    for (const a of archivos) assert.deepEqual(Object.keys(a).sort(), ['archivo', 'canal']);
-    assert.deepEqual(archivos[0], { archivo: 'correo/m01.eml', canal: 'correo' });
-    assert.deepEqual(archivos[11], { archivo: 'correo/m12.eml', canal: 'correo' });
-    assert.deepEqual(archivos[12], { archivo: 'chat/c01.json', canal: 'chat' });
-    assert.deepEqual(archivos[19], { archivo: 'chat/c08.json', canal: 'chat' });
-    assert.doesNotMatch(r.texto, /@|asunto|cuerpo|NDA/);
+    for (const a of archivos) assert.deepEqual(Object.keys(a).sort(), ['archivo', 'canal', 'caso']);
+    // Cada archivo dice qué caso prueba; nunca su asunto ni su texto.
+    assert.equal(new Set(archivos.map((a) => a.caso)).size, 20);
+    assert.deepEqual(archivos[0], { archivo: 'correo/m01.eml', canal: 'correo', caso: 'NDA completo (Laura)' });
+    assert.equal(archivos[11]?.archivo, 'correo/m12.eml');
+    assert.deepEqual([archivos[12]?.archivo, archivos[12]?.canal], ['chat/c01.json', 'chat']);
+    assert.equal(archivos[19]?.archivo, 'chat/c08.json');
+    assert.doesNotMatch(r.texto, /@|asunto|cuerpo|Acme|Beta|Gamma|Delta|Omega/);
   } finally { await s.cerrar(); }
 });
 

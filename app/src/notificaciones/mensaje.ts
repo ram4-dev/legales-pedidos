@@ -32,6 +32,12 @@ export interface Adjunto { readonly nombre: string; readonly bytes: number }
 export function redactarAviso(n: Notificacion, adjunto?: Adjunto): MensajeAviso {
   if (n.motivo === 'faltan_datos') {
     const lista = n.faltan.map((f) => `- ${PEDIDO_DE_DATO[f]}`).join('\n');
+    if (n.reiterado === true) {
+      return {
+        titulo: `${n.pedidoId}: todavía faltan datos`,
+        mensaje: `Recibimos tu respuesta, pero para avanzar con ${n.pedidoId} todavía nos falta:\n${lista}\n\nRespondé este mensaje.\n\nLegales`,
+      };
+    }
     return {
       titulo: `${n.pedidoId}: faltan datos`,
       mensaje: `Para avanzar con ${n.pedidoId} nos falta:\n${lista}\n\nRespondé este mensaje.\n\nLegales`,

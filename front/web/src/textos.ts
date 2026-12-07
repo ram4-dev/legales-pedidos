@@ -13,6 +13,7 @@ const ERRORES: Readonly<Record<string, string>> = {
   muy_grande: 'El archivo supera 1 MB',
   cuerpo_vacio: 'El mensaje está vacío',
   sin_version: 'Subí una versión primero',
+  json_invalido: 'No se pudo mandar',
 };
 
 export const ESTADOS: Readonly<Record<string, string>> = {

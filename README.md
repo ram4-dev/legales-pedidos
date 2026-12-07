@@ -56,7 +56,7 @@ cd front && npm start
 Arriba de la pantalla elegís quién sos (identidades ficticias `@empresa.test`, sin contraseña). Los pasos:
 
 1. **laura** (solicitante), en «Simulador»: mandá por chat «Necesito un NDA» (`T-INC`). Sale «Pedido P-NNNN». En «Mis pedidos» queda «Incompleto» y falta «contraparte, propósito». Abajo, en «Bandeja de entrada», pestaña «Chat», está la respuesta de Legales que pide esos datos.
-2. **laura**: contestá en ese mismo chat (ya queda «Respondiendo a P-NNNN») o, en «Mis pedidos», con «Responder»: completá «Contraparte: Acme SA» y «Propósito: evaluar integracion». También se puede desde el simulador, eligiendo el mensaje en «Responder a» (`T-RESP`). El pedido queda «En plantilla», el despacho se lo asigna a Carla y en el chat llega «P-NNNN está en plantilla.».
+2. **laura**: contestá en ese mismo chat (ya queda «Respondiendo a P-NNNN») o, en «Mis pedidos», con «Responder». Si contestás sin el dato, Legales te lo vuelve a pedir. Completá «Contraparte: Acme SA» y «Propósito: evaluar integracion». También se puede desde el simulador, eligiendo el mensaje en «Responder a» (`T-RESP`). El pedido queda «En plantilla», el despacho se lo asigna a Carla y en el chat llega «P-NNNN está en plantilla.».
 3. **carla** (Legales, plantilla), en «Legales»: el pedido ya está en «Asignados a mí». No hay colas ni «Tomar»: cada persona ve solo lo que el despacho le asignó y los pedidos que esperan datos.
 4. **julia** (Legales, redacción) y **pablo** (Legales, plantilla): no ven el pedido en su tablero. El próximo de plantilla le toca a Pablo, que tiene menos carga.
 5. **carla**: si lo escala, pasa a revisión especializada y el despacho se lo asigna a Tomás.

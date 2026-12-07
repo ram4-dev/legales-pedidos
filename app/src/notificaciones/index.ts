@@ -6,7 +6,8 @@ export { PEDIDO_DE_DATO, redactarAviso } from './mensaje.ts';
 export type { Adjunto, MensajeAviso } from './mensaje.ts';
 
 export type Notificacion = Readonly<{ hechoId: Cursor; pedidoId: string; para: string; en: string }> & (
-  | { readonly motivo: 'faltan_datos'; readonly estado: 'incompleto'; readonly faltan: readonly NombreCampo[] }
+  // `reiterado`: el solicitante contestó el pedido de datos pero su respuesta no completó nada; se le vuelve a pedir.
+  | { readonly motivo: 'faltan_datos'; readonly estado: 'incompleto'; readonly faltan: readonly NombreCampo[]; readonly reiterado?: true }
   | { readonly motivo: 'tomado'; readonly estado: EstadoGestor }
   | { readonly motivo: 'completado'; readonly estado: 'completado' }
   // El mensaje repetía un pedido que ya existía: el Intake lo sumó a ese pedido, y quien lo mandó tiene que saberlo.

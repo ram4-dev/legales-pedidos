@@ -121,7 +121,8 @@ test('Laura ve «Completado» y «Carla Ríos» sin «Acme SA», y recibe el doc
   await page.getByTestId('nav-simulador').click();
   await page.getByTestId('bandeja-chat').click();
   await expect(page.getByTestId('chat-respuesta')).toHaveCount(3);
-  await sinContenido(page);
+  // Su buzón muestra lo que ella misma escribió (es su chat); fuera de la bandeja, la app sigue sin contenido.
+  await expect(page.getByTestId('chat-enviado').filter({ hasText: T_RESP })).toHaveCount(1);
   const entrega = page.getByTestId('chat-respuesta').filter({ hasText: `Va adjunto ${id}-v1.` });
   await expect(entrega.locator('[data-campo="adjunto"]')).toContainText(`${id}-v1`);
   const [desdeChat] = await Promise.all([page.waitForEvent('download'), entrega.getByTestId(`descargar-${id}`).click()]);

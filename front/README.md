@@ -33,9 +33,11 @@ Es simulada: el selector de arriba elige uno de los 11 usuarios ficticios y el n
 | Método y ruta | Qué hace |
 |---|---|
 | `GET /api/usuarios` | Los 11 usuarios (`id`, `nombre`, `rol`, `tarea?`), sin correo |
-| `POST /api/simulador/mensajes` | Manda un mensaje por `correo` o `chat` al Intake real, con `respondeA` opcional (solo mensajes propios) |
-| `GET /api/simulador/enviados` | Mensajes enviados: canal, pedido y fecha, sin cuerpo ni asunto |
-| `GET /api/simulador/demo` | Archivos de la bandeja de demo del Intake |
+| `POST /api/simulador/mensajes` | Manda un mensaje por `correo` o `chat` al Intake real, con `respondeA` opcional (solo mensajes propios) y `adjuntos` opcionales: hasta 5 `{ nombre, tipoMime?, base64 }`, 1 MB en total. Si contestaba un pedido de datos y no completó nada, Legales vuelve a pedirlo (aviso `faltan_datos` con `reiterado: true`) |
+| `GET /api/simulador/enviados/{m}` | El mensaje `m` tal como quedó en el buzón simulado de quien lo mandó, en `text/plain`: `Asunto:` y `Adjuntos:` opcionales, una línea vacía y el texto. Solo a esa persona; a cualquier otra, el 404 único |
+| `GET /api/adjuntos/{id}/{n}` | El adjunto `n` del pedido, como `attachment`. Solo para quien ve los adjuntos (la persona de Legales que lo tomó); si no, el 404 único |
+| `GET /api/simulador/enviados` | Mensajes enviados: canal, pedido y fecha, sin cuerpo ni asunto (el texto va por `GET /api/simulador/enviados/{m}`) |
+| `GET /api/simulador/demo` | Archivos de la bandeja de demo del Intake, cada uno con `caso`: qué prueba (por ejemplo «Respuesta de m09 con el adjunto que faltaba») |
 | `POST /api/simulador/demo` | Procesa un archivo (o todos) con su remitente original |
 | `GET /api/mis-pedidos` | Los IDs de los pedidos propios |
 | `GET /pedidos/{id}/estado` | Estado del pedido, resuelto por `api-permisos` |
@@ -48,15 +50,17 @@ Es simulada: el selector de arriba elige uno de los 11 usuarios ficticios y el n
 | `GET /api/auditoria` | Auditoría, con `?pedidoId=` opcional (solo admin) |
 | `GET /api/metricas` | Indicadores (solo admin) |
 
-Cuerpos JSON de hasta 16 KiB (1,5 MiB en versiones). Cualquier otra ruta o método da el 404 único.
+Cuerpos JSON de hasta 16 KiB (1,5 MiB en versiones y en mensajes con adjuntos; el texto de un mensaje sigue topado en 16 KiB). Cualquier otra ruta o método da el 404 único.
 
 ## Qué ve cada rol
 
 - **Solicitante** (`laura`, `ana`, `sofia`, `martin`, `diego`): Simulador y Mis pedidos (con «Buscar por ID»). No tiene «Avisos»: el solicitante no usa la plataforma para enterarse, le responden al correo o al chat. Ve estado, responsable y qué falta, nunca contenido.
   - **Bandeja de entrada** (en el Simulador): simula su correo y su chat. «Correo» tiene un hilo por pedido, con lo que mandó y las respuestas de Legales (`legales@empresa.test`). «Chat» es una sola conversación con burbujas. Las respuestas son los avisos de Notificaciones que van por ese canal (`titulo`, `mensaje` y `adjunto`, redactados por `redactarAviso`): pedido de datos, en curso, «ya lo teníamos» si repitió un pedido, y listo con el documento adjunto y «Descargar».
   - Se responde desde la bandeja, como contestar el correo o el chat (`POST /api/simulador/mensajes` con `respondeA`, el último mensaje propio de ese pedido). En el chat, el redactor ya apunta al último pedido de datos sin responder («Respondiendo a P-NNNN»); la cruz lo cambia a un mensaje nuevo. También se puede desde «Mis pedidos» con «Responder», que muestra el mensaje de Legales y trae una línea «Etiqueta: » por dato que falta. No es un formulario.
-  - El texto de lo que mandó lo recuerda solo el navegador, en esa pestaña: el servidor no devuelve asunto ni cuerpo. Al recargar, o con lo que entró por la bandeja de demo, dice «Texto no disponible en esta pestaña».
-- **Legales** (`carla`, `pablo`, `julia`, `tomas`): además, el tablero, donde «Entregar» completa el pedido y manda la versión vigente como respuesta al hilo del solicitante («Listo» pide antes una versión): «Asignados a mí» (lo que el despacho le asignó) e incompletos con lo que les falta. No ven colas ni eligen pedidos. «Ver» abre el detalle en un diálogo encima de todo, que se cierra con Escape o con la cruz. Solo quien tomó un pedido ve su contenido y adjuntos.
+  - Lo que mandó (asunto, texto y nombres de los adjuntos) se lee en su propia bandeja, también lo que entró por la bandeja de demo con su remitente original. Es su buzón: el servidor se lo devuelve solo a esa persona (`GET /api/simulador/enviados/{m}`). El pedido sigue sin contenido para el solicitante en el resto de la app.
+  - «Nuevo mensaje» y los redactores de la bandeja tienen «Adjuntar»: hasta 5 archivos, 1 MB en total.
+  - Si contesta un pedido de datos sin el dato, no queda en silencio: Legales responde «Recibimos tu respuesta, pero todavía nos falta…» en el mismo hilo.
+- **Legales** (`carla`, `pablo`, `julia`, `tomas`): además, el tablero, donde «Entregar» completa el pedido y manda la versión vigente como respuesta al hilo del solicitante («Listo» pide antes una versión): «Asignados a mí» (lo que el despacho le asignó) e incompletos con lo que les falta. No ven colas ni eligen pedidos. «Ver» abre el detalle en un diálogo encima de todo, que se cierra con Escape o con la cruz. Solo quien tomó un pedido ve su contenido y adjuntos, y en el detalle cada adjunto tiene «Descargar» (lo que mandó el solicitante desde el simulador o lo que traían los archivos de la demo).
 - **Empleado** (`beto`): ve lo propio; el pedido de otro da «No encontrado».
 - **Admin** (`irene`): Auditoría, Métricas y «Avisos»: la bandeja de salida con lo que se le respondió a cada solicitante (los más nuevos primero; los pedidos de datos ya contestados dicen «Respondido»). Sobre un pedido es otro empleado: 404 y nunca contenido. No manda mensajes, pero puede cargar la bandeja de demo.
 
