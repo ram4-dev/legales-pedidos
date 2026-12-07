@@ -199,6 +199,7 @@ Termina con `Autorización guardada en /srv/intake/gmail.json (permisos 0600). Y
 
   El modo es `inicial`, `incremental`, `resincronizacion` o `importacion`; después vienen el `historyId` leído al empezar (`-` si no había) y el guardado. «Leídos» son los mails de Recibidos que pasaron por la tanda: procesados (nuevos), ya procesados (estaban en la base) y errores de lectura (en el resumen salen como `gmail:<id>: sin_remitente`, por ejemplo). «Omitidos» son los mails que aparecieron en el historial pero ya no estaban en Recibidos (enviados, spam, papelera, archivados) o se borraron antes de bajarlos: no se guardan y no son errores. Si la resincronización o la importación llegaron al tope, la línea termina con `; tope alcanzado: puede haber más mensajes sin leer`.
 - Un solo proceso `recibir` por base: no hay lock propio entre procesos.
+- `recibir` y el servicio app (`app/src/servidor/`, #33) no comparten base. El Intake de app vive en `:memory:` y app no acepta una ruta de base, así que `recibir` escribe solo en la suya (`--base`) y app nunca la abre: nunca hay dos procesos escribiendo la misma base. Cuando app tenga base persistente, el bucle de `recibir` va a correr dentro del proceso de app, como único escritor, y no como un proceso al lado.
 
 ### Códigos de salida y errores
 

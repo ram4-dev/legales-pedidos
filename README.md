@@ -4,7 +4,7 @@ Propuesta para ordenar cómo el equipo de Legales recibe y gestiona pedidos de c
 
 **Objetivo:** atender el doble de pedidos con las mismas cuatro personas, sin perder el seguimiento ni bajar la calidad de la revisión, y sin exponer contratos a quien no corresponde.
 
-> Estado: **modelo y primera versión ejecutable**. El Intake, el Gestor en memoria, la API de permisos y el front con servidor local están construidos y se recorren de punta a punta con datos ficticios (ver [Cómo levantarlo](#cómo-levantarlo)).
+> Estado: **modelo y primera versión ejecutable**. El Intake, el Gestor en memoria, el servicio app, la API de permisos y el front están construidos y se recorren de punta a punta con datos ficticios (ver [Cómo levantarlo](#cómo-levantarlo)). Son tres procesos: app, la API de permisos y el front.
 
 ![Diagrama del circuito](docs/diagrama/legales-circuito.png)
 
@@ -27,8 +27,9 @@ Propuesta para ordenar cómo el equipo de Legales recibe y gestiona pedidos de c
 | Triage | Módulo. Con el pedido y su tipo decide la ruta: plantilla, redacción o revisión especializada | Mock sin estado en [app/src/triage/](app/src/triage/) (#21) |
 | Despacho | Módulo. Asigna responsable a cada pedido que queda en una ruta sin nadie: la persona de esa tarea con menos pedidos activos. Legales no elige ni toma pedidos | Mínimo, sin estado, en [app/src/despacho/](app/src/despacho/); el dispatcher real lo reemplaza |
 | Gestor de pedidos | Módulo. Estado, quién lo tomó, qué falta, una cola por ruta, link al documento vigente | En memoria en [app/src/gestor/](app/src/gestor/) (`crearGestorEnMemoria`, #24); mocks sin estado de #21 para tests |
-| API de permisos | Servicio aparte, gestionado por 021. `GET /pedidos/{id}/estado` y `GET /pedidos/{id}` (contenido solo para quien tomó el pedido) con autorización del lado del servidor | Obligatoria · hecha: `cd api-permisos && npm start` ([`api-permisos/`](api-permisos/)) |
-| Front y servidor local | Un solo proceso que conecta Intake, Triage, Gestor, API de permisos, avisos, auditoría y métricas, con una pantalla por rol e identidades ficticias | Hecho: `cd front && npm start` ([`front/`](front/)) |
+| API de permisos | Servicio aparte, gestionado por 021. `GET /pedidos/{id}/estado` y `GET /pedidos/{id}` (contenido solo para quien tomó el pedido) con autorización del lado del servidor. Lee la ficha y el detalle de app por HTTP firmado | Obligatoria · hecha: `cd api-permisos && npm start` ([`api-permisos/`](api-permisos/)) |
+| Servicio app | Un servidor HTTP con el circuito y su estado: conecta Intake, Triage, Despacho, Gestor, avisos, auditoría y métricas, atiende `/api/*` y le da a la API de permisos la ficha y el detalle de cada pedido | Hecho, en memoria: [`app/src/servidor/`](app/src/servidor/) (lo levanta `cd front && npm start`) |
+| Front | La interfaz, con una pantalla por rol e identidades ficticias. Hace de proxy en el mismo origen: `/api/*` a app y `/pedidos/*` a la API de permisos. No tiene estado ni reglas | Hecho: `cd front && npm start` levanta los tres servicios ([`front/`](front/)) |
 | Repositorio de documentos | Sistema existente y aprobado. Una versión vigente por pedido, sin enlaces públicos | Se integra, no se construye |
 | Notificaciones, auditoría, métricas | Módulos transversales. Reciben eventos, nunca el contenido del contrato | Hecho en la app, en memoria ([`metricas/`](metricas/)) |
 
@@ -48,7 +49,9 @@ Después, desde la raíz:
 cd front && npm start
 ```
 
-`npm start` compila la interfaz (React y componentes de Obsidian UI, con Vite) y arranca el servidor. Abrí `http://127.0.0.1:8024` (otro puerto con la variable `PUERTO`). Escucha solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar. Para el E2E en navegador (`npm test` en `front/`) hace falta el Chromium de Playwright; desde la raíz: `cd front && npx playwright install chromium`.
+`npm start` compila la interfaz (React y componentes de Obsidian UI, con Vite) y levanta los tres servicios como procesos aparte: app en `127.0.0.1:8023`, la API de permisos en `127.0.0.1:8022` y, cuando esos dos ya escuchan, el front en `127.0.0.1:8024`. Abrí `http://127.0.0.1:8024`. Los puertos se cambian con `PUERTO` (front), `PUERTO_APP` y `PUERTO_PERMISOS`. app y la API de permisos comparten `SECRETO_SERVICIOS`; si no lo pasás, se genera uno por arranque que no se imprime, y el front nunca lo recibe. Si un servicio se cae, el comando baja a los otros dos y termina con código 1. Los tres escuchan solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar.
+
+Para el E2E en navegador (`npm test` en `front/`) hace falta el Chromium de Playwright; desde la raíz: `cd front && npx playwright install chromium`.
 
 ## Cómo recorrer el flujo
 
@@ -89,8 +92,9 @@ app/             aplicación de pedidos: un paquete, un módulo por carpeta
   src/notificaciones/   bandeja de salida ficticia (#23)
   src/auditoria/     solo agregar (#23)
   src/metricas/      indicadores (#23)
-api-permisos/    API de permisos obligatoria (3): paquete aparte que importa app/src/contrato (#22)
-front/           front y servidor local que conecta los módulos (#24)
+  src/servidor/      servicio app: el circuito, su estado, /api/* y los endpoints internos para la API de permisos (#33)
+api-permisos/    API de permisos obligatoria (3): servicio aparte que importa app/src/contrato y lee de app por HTTP (#22, #32)
+front/           interfaz y proxy en el mismo origen; `npm start` levanta los tres servicios (#24, #33)
 metricas/        cómo sabemos si funciona (4)
 ```
 

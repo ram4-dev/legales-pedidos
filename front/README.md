@@ -1,6 +1,6 @@
 # front
 
-Front y servidor local de #24: un solo proceso de Node que conecta el Intake, el Triage, el Gestor en memoria, la API de permisos, las notificaciones, la auditoría y las métricas, y sirve una interfaz web con una pantalla por rol. Solo datos ficticios `@empresa.test`. Importa el contrato de `../app/src/contrato/index.ts`; no tiene dependencias de runtime.
+La interfaz web de los pedidos, con una pantalla por rol, y el comando que levanta los tres servicios. Solo datos ficticios `@empresa.test`. Desde #33 el front no tiene estado ni reglas: sirve la interfaz y hace de proxy en el mismo origen, `/api/*` hacia el servicio app (`app/src/servidor/`) y `/pedidos/*` hacia la API de permisos (`api-permisos/`). No importa nada de `app/`, de `api-permisos/` ni del Intake (un test lo revisa sobre `src/`) y no tiene dependencias de runtime.
 
 La interfaz está en `web/`: React, Tailwind v4 y componentes de [Obsidian UI](https://www.obsidianui.dev) (estilo shadcn, sobre Radix), copiados en `web/src/components/ui/`. Vite la compila a `publico/` (no se versiona) y el servidor sirve ese build. Todo eso son devDependencies: el servidor sigue sin dependencias de runtime.
 
@@ -9,26 +9,53 @@ La interfaz está en `web/`: React, Tailwind v4 y componentes de [Obsidian UI](h
 Desde `front/` (hace falta Node 26 o más nuevo, y `npm ci` hecho también en `app/` y `api-permisos/`):
 
 - `npm ci`
-- `npm start`: compila la interfaz (`vite build`), escucha en `http://127.0.0.1:8024` e imprime `front escuchando en http://127.0.0.1:8024`.
-- `npm run build`: solo compila la interfaz a `publico/`. `npm run dev` la recompila con cada cambio (el servidor se arranca aparte con `node src/servidor/main.ts`).
+- `npm start`: compila la interfaz (`vite build`) y corre `node src/levantar.ts`, que levanta los tres servicios (ver «Tres servicios»). El front escucha en `http://127.0.0.1:8024`.
+- `npm run servidor`: solo el front (`node src/servidor/main.ts`), que reenvía a app y a la API de permisos ya levantados aparte.
+- `npm run build`: solo compila la interfaz a `publico/`. `npm run dev` la recompila con cada cambio.
 - `npm run typecheck`: el servidor y los tests (`tsconfig.json`) y la interfaz (`web/tsconfig.json`).
 - `npm test`: compila la interfaz y corre los tests unitarios y el E2E en navegador.
 - `npm run test:unit`: solo los tests unitarios (`node --test`).
 - `npm run test:e2e`: compila y corre solo el E2E (Playwright), en 390×844 (teléfono) y 1280×800 (escritorio).
 
-Otro puerto con la variable `PUERTO` (`PUERTO=9000 npm start`). Un `PUERTO` inválido termina con código 1 y la línea `front: PUERTO inválido`. El servidor escucha solo en `127.0.0.1`, porque `X-User` se puede falsificar, y no hace conexiones de red salientes.
+El E2E usa el Chromium de `@playwright/test` `1.64.1`. Si falta: `npx playwright install chromium`. Cada proyecto (teléfono y escritorio) corre su propio `node src/levantar.ts` con puertos propios y el estado vacío.
 
-El E2E usa el Chromium de `@playwright/test` `1.64.1`. Si falta: `npx playwright install chromium`.
+## Tres servicios
+
+`npm start` lanza tres procesos hijos (no los importa) y no termina hasta que se lo corta con Ctrl+C:
+
+| Proceso | Escucha en | Qué atiende |
+|---|---|---|
+| app (`app/src/servidor/main.ts`) | `127.0.0.1:8023` (`PUERTO_APP`) | `/api/*` y los endpoints internos firmados para la API de permisos |
+| API de permisos (`api-permisos/src/main.ts`) | `127.0.0.1:8022` (`PUERTO_PERMISOS`) | `/pedidos/*`, leyendo de app |
+| front (`src/servidor/main.ts`) | `127.0.0.1:8024` (`PUERTO`) | la interfaz y el proxy |
+
+Arranca app y la API de permisos, espera la línea de arranque de cada una y recién ahí arranca el front: cuando el front responde `/`, los otros dos ya escuchan. stdout son las tres líneas de arranque; stderr, lo que escriban los hijos. Los dos servicios comparten `SECRETO_SERVICIOS`; si no está, `levantar.ts` genera uno al azar por arranque y no lo imprime. El front nunca lo recibe. Si un hijo termina, baja a los otros dos y sale con código 1 y `levantar: terminó <servicio>`. Con SIGINT o SIGTERM baja a los tres.
+
+El front solo, `npm run servidor`, lee:
+
+| Variable | Por defecto | Si es inválida |
+|---|---|---|
+| `PUERTO` | `8024` | `front: PUERTO inválido` |
+| `URL_APP` | `http://127.0.0.1:8023` | `front: URL_APP inválida` |
+| `URL_PERMISOS` | `http://127.0.0.1:8022` | `front: URL_PERMISOS inválida` |
+
+Las URL son un origen sin credenciales, path, query ni fragmento, y con `http` solo hacia `127.0.0.1`, `[::1]` o `localhost`. Con un valor inválido o el puerto ocupado termina con código 1 y una línea fija, sin el valor. Escucha solo en `127.0.0.1`, porque `X-User` se puede falsificar.
+
+## Proxy
+
+Para `/api/*` y `/pedidos/*` el front reenvía el método, la ruta y la query tal como llegaron (sin normalizar `..` ni `%2e`), cada copia de `X-User`, `content-type`, `content-length` y el cuerpo. Devuelve el status, las cabeceras (salvo `connection`, `keep-alive` y `transfer-encoding`) y el cuerpo tal cual, descargas binarias incluidas. Ninguna otra cabecera del navegador pasa. Si el servicio no acepta la conexión o no manda cabeceras en 15 s, responde `502 {"error":"servicio no disponible"}` y escribe `front: app no responde` o `front: permisos no responde` en stderr. Si el servicio corta a mitad del cuerpo, se corta la respuesta. Las demás rutas son `GET /`, `GET /assets/*` o el 404 único del front.
 
 ## Todo vive en memoria
 
-Pedidos, mensajes, versiones, avisos, auditoría y métricas están en memoria y se pierden al reiniciar. No hay base de datos ni archivos nuevos.
+Pedidos, mensajes, versiones, avisos y métricas están en memoria del servicio app, y los accesos de la API de permisos en la suya. Todo se pierde al reiniciar. No hay base de datos ni archivos nuevos. Si se reinicia la API de permisos y app no, auditoría y métricas dan 500 hasta reiniciar app: por eso `npm start` baja los tres si cae uno.
 
 ## Identidad
 
 Es simulada: el selector de arriba elige uno de los 11 usuarios ficticios y el navegador manda su id en la cabecera `X-User`. No hay login ni cookies. El navegador oculta lo que no corresponde, pero quien decide es el servidor: cada ruta responde `404 {"error":"no encontrado"}` ante cualquier denegación.
 
 ## Rutas HTTP
+
+Las mismas que antes de #33, con las mismas respuestas. `/api/*` las responde app y `/pedidos/*` la API de permisos; el front solo las reenvía.
 
 | Método y ruta | Qué hace |
 |---|---|
