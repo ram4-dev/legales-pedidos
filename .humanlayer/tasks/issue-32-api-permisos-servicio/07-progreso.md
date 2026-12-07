@@ -13,3 +13,4 @@
 - Etapa 5: tester todo pasa: intake 315, app 204, api-permisos 73, front 100 (+50 E2E navegador); curl a mano OK; greps de límites vacíos.
 - Próximo: etapa 7, traer main, push y PR.
 - Etapa 7: merge de main (#35, Intake movido a app/src/intake) sin conflictos; tests repetidos: app 526, api-permisos 73, front 100 (+50 E2E navegador). Push y PR.
+- 2026-12-07: el dueño pidió reemplazar el secreto en el header por una firma HMAC por pedido (en esta misma PR #36). Vuelta a etapa 2: architect actualiza 03 (Q3 resuelta), 04, 05, 06.
