@@ -32,6 +32,6 @@ export function leerEntorno(env: Readonly<Record<string, string | undefined>>): 
 
   const s = env[ENTORNO_SECRETO];
   if (s === undefined || s === '') return error(ERROR_FALTA_SECRETO);
-  if (!/^[\x21-\x7e]+$/.test(s)) return error(ERROR_SECRETO);   // ASCII imprimible sin espacios: fetch y node:http recortan o rechazan el resto
+  if (!/^[\x21-\x7e]+$/.test(s)) return error(ERROR_SECRETO);   // ASCII imprimible sin espacios: es la clave HMAC, y así app y permisos derivan la misma clave del mismo texto (Q3)
   return { clase: 'ok', puerto: Number(p), app: { url: url.origin, secreto: s } };
 }

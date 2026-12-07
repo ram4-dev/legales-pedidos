@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { fuenteHechosHttp } from '../../app/src/contrato/index.ts';
+import { CABECERA_FIRMA, RUTA_HECHOS, firmarPedido, fuenteHechosHttp } from '../../app/src/contrato/index.ts';
 import { DETALLE_P0004, pedir, sinDate } from './ayudas.ts';
 import type { Recibido } from './ayudas.ts';
 import { SECRETO_TEST, levantarAppFalso } from './app-falso.ts';
@@ -10,17 +10,17 @@ import type { Recibida } from './app-falso.ts';
 const MAIN = new URL('../src/main.ts', import.meta.url).pathname;
 const CUERPO_404 = '{"error":"no encontrado"}';
 const PRUEBA_A = '{"id":"P-0003","estado":"en_triage","responsable":null,"falta":[]}';
-const RUTA_HECHOS = '/interno/permisos/hechos';
 const usuario = (u: string) => ({ 'x-user': u });
 
 interface Corrida {
   readonly stdout: string; readonly stderr: string;
-  readonly respuestas: Record<'referencia' | 'ana' | 'carla' | 'beto' | 'hechos' | 'sinSecreto' | 'incorrecto' | 'caido' | 'hechosFinal', Recibido>;
+  readonly respuestas: Record<'referencia' | 'ana' | 'carla' | 'beto' | 'hechos' | 'sinFirma' | 'incorrecto' | 'viejo' | 'caido' | 'hechosFinal', Recibido>;
   readonly recibidasApp: readonly Recibida[];
   readonly lecturaFuente: unknown;
+  readonly firmasEnviadas: readonly string[];   // las que mandó el test al endpoint de hechos
 }
 
-// Una sola corrida del proceso real para CA-H22 y CA-H20.
+// Una sola corrida del proceso real para CA-H22, CA-H20 y CA-H28.
 async function correr(): Promise<Corrida> {
   const app = await levantarAppFalso(SECRETO_TEST);
   const hijo = spawn(process.execPath, [MAIN], {
@@ -45,17 +45,24 @@ async function correr(): Promise<Corrida> {
     const ana = await get('/pedidos/P-0003', usuario('ana'));
     const carla = await get('/pedidos/P-0004', usuario('carla'));
     const beto = await get('/pedidos/P-0003', usuario('beto'));
-    const hechos = await get(RUTA_HECHOS, { 'x-secreto-servicio': SECRETO_TEST });
-    const sinSecreto = await get(RUTA_HECHOS);
-    const incorrecto = await get(RUTA_HECHOS, { 'x-secreto-servicio': 'secreto-incorrecto' });
+    const firmasEnviadas: string[] = [];
+    const firmado = async (secreto: string): Promise<Record<string, string>> => {
+      const f = await firmarPedido(secreto, 'GET', RUTA_HECHOS);
+      firmasEnviadas.push(f);
+      return { [CABECERA_FIRMA]: f };
+    };
+    const hechos = await get(RUTA_HECHOS, await firmado(SECRETO_TEST));
+    const sinFirma = await get(RUTA_HECHOS);
+    const incorrecto = await get(RUTA_HECHOS, await firmado('secreto-incorrecto'));
+    const viejo = await get(RUTA_HECHOS, { 'x-secreto-servicio': SECRETO_TEST });
     const lecturaFuente = await fuenteHechosHttp({ url, secreto: SECRETO_TEST }).leerDesde(null);
     await app.cerrar();
     const caido = await get('/pedidos/P-0003', usuario('ana'));
-    const hechosFinal = await get(RUTA_HECHOS, { 'x-secreto-servicio': SECRETO_TEST });
+    const hechosFinal = await get(RUTA_HECHOS, await firmado(SECRETO_TEST));
     for (let i = 0; i < 40 && !stderr.includes('falló la lectura de estado'); i++) await new Promise((r) => setTimeout(r, 50));
     return {
-      stdout, stderr, lecturaFuente, recibidasApp: app.recibidas,
-      respuestas: { referencia, ana, carla, beto, hechos, sinSecreto, incorrecto, caido, hechosFinal },
+      stdout, stderr, lecturaFuente, firmasEnviadas, recibidasApp: app.recibidas,
+      respuestas: { referencia, ana, carla, beto, hechos, sinFirma, incorrecto, viejo, caido, hechosFinal },
     };
   } finally {
     hijo.kill();
@@ -73,7 +80,7 @@ function igualA404(r: Recibido, ref: Recibido, msg: string): void {
   assert.ok(r.crudos.some(([n]) => n.toLowerCase() === 'date'), msg);
 }
 
-test('CA-H22: la API real contra un app falso: solicitante 200 sin contenido, responsable 200 con contenido, otro empleado 404, hechos con secreto sí y sin secreto 404, app caído 404', async () => {
+test('CA-H22: la API real contra un app falso: solicitante 200 sin contenido, responsable 200 con contenido, otro empleado 404, hechos con firma sí y sin firma 404, app caído 404', async () => {
   const c = await corrida();
   const r = c.respuestas;
   assert.equal(r.referencia.status, 404);
@@ -100,27 +107,45 @@ test('CA-H22: la API real contra un app falso: solicitante 200 sin contenido, re
     ['permisos:4', 'beto', 'P-0003', 'acceso_denegado'],
   ]);
   assert.equal(lectura.cursor, 'permisos:4');
-  igualA404(r.sinSecreto, r.referencia, 'sin secreto');
-  igualA404(r.incorrecto, r.referencia, 'secreto incorrecto');
+  igualA404(r.sinFirma, r.referencia, 'sin firma');
+  igualA404(r.incorrecto, r.referencia, 'firma con otro secreto');
+  igualA404(r.viejo, r.referencia, 'solo x-secreto-servicio');
 
   igualA404(r.caido, r.referencia, 'app caído');
   const lineas = c.stderr.split('\n').filter((l) => l.startsWith('api-permisos:'));
   assert.deepEqual(lineas, ['api-permisos: app no responde', 'api-permisos: falló la lectura de estado']);
 
   assert.ok(c.recibidasApp.length > 0);
-  assert.ok(c.recibidasApp.every((x) => x.secreto === SECRETO_TEST));
+  assert.ok(c.recibidasApp.every((x) => x.verificacion === 'valida'));
   assert.deepEqual(c.lecturaFuente, lectura);
 });
 
-test('CA-H20: el secreto no aparece en stdout, stderr, respuestas, headers ni hechos de la corrida completa', async () => {
+test('CA-H20: ni el secreto ni las firmas aparecen en stdout, stderr, respuestas, headers ni hechos de la corrida completa', async () => {
   const c = await corrida();
-  assert.ok(!c.stdout.includes(SECRETO_TEST), 'stdout');
-  assert.ok(!c.stderr.includes(SECRETO_TEST), 'stderr');
+  const firmas = [...c.firmasEnviadas, ...c.recibidasApp.map((x) => x.firma ?? '')];
+  assert.ok(c.firmasEnviadas.length > 0 && c.recibidasApp.length > 0);
+  const prohibidos = [SECRETO_TEST, ...firmas, ...firmas.map((f) => f.split('f=')[1] ?? '')];
+  assert.ok(prohibidos.every((p) => p !== ''));
+  const limpio = (texto: string, donde: string): void => {
+    for (const p of prohibidos) assert.ok(!texto.includes(p), `${donde} contiene un valor secreto`);
+  };
+  limpio(c.stdout, 'stdout');
+  limpio(c.stderr, 'stderr');
   for (const [nombre, r] of Object.entries(c.respuestas)) {
-    assert.ok(!r.cuerpo.includes(SECRETO_TEST), `${nombre}: cuerpo`);
-    for (const [n, v] of r.crudos) assert.ok(!n.includes(SECRETO_TEST) && !v.includes(SECRETO_TEST), `${nombre}: header ${n}`);
+    limpio(r.cuerpo, `${nombre}: cuerpo`);
+    for (const [n, v] of r.crudos) limpio(`${n}: ${v}`, `${nombre}: header ${n}`);
   }
-  assert.ok(!JSON.stringify(c.lecturaFuente).includes(SECRETO_TEST), 'hechos por fuenteHechosHttp');
+  limpio(JSON.stringify(c.lecturaFuente), 'hechos por fuenteHechosHttp');
   const final = JSON.parse(c.respuestas.hechosFinal.cuerpo) as { hechos: unknown[] };
   assert.equal(final.hechos.length, 5);
+});
+
+test('CA-H28: ninguna request que recibe el app falso de la API real trae el secreto ni x-secreto-servicio', async () => {
+  const c = await corrida();
+  assert.ok(c.recibidasApp.length > 0);
+  for (const x of c.recibidasApp) {
+    const visto = `${x.crudos.join('\n')}\n${x.ruta}`.toLowerCase();
+    assert.ok(!visto.includes(SECRETO_TEST), x.ruta);
+    assert.ok(!visto.includes('x-secreto-servicio'), x.ruta);
+  }
 });

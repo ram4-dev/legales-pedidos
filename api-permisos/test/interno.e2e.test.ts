@@ -1,13 +1,15 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { FICHAS } from '../../app/src/contrato/index.ts';
-import { secretoValido } from '../src/http.ts';
+import { CABECERA_FIRMA, FICHAS, RUTA_HECHOS, firmarPedido } from '../../app/src/contrato/index.ts';
 import { contenidoFicticio, depsFicticias, levantar, pedir, sinDate } from './ayudas.ts';
 import { SECRETO_TEST } from './app-falso.ts';
 
 const CUERPO_404 = '{"error":"no encontrado"}';
-const RUTA = '/interno/permisos/hechos';
-const H = { 'x-secreto-servicio': SECRETO_TEST };
+const RUTA = RUTA_HECHOS;
+const ahora = (): number => Math.floor(Date.now() / 1000);
+async function firmado(ruta: string, o: { metodo?: string; t?: number; secreto?: string } = {}): Promise<Record<string, string>> {
+  return { [CABECERA_FIRMA]: await firmarPedido(o.secreto ?? SECRETO_TEST, o.metodo ?? 'GET', ruta, o.t ?? ahora()) };
+}
 
 const cierres: (() => Promise<void>)[] = [];
 after(async () => { for (const c of cierres) await c(); });
@@ -36,10 +38,10 @@ function igualA404(r: Recibido, ref: Recibido, msg: string): void {
   assert.ok(r.crudos.some(([n]) => n.toLowerCase() === 'date'), msg);
 }
 
-test('CA-H17: con el secreto, el endpoint de hechos devuelve leerDesde como JSON con los headers de siempre', async () => {
+test('CA-H17: con firma válida, el endpoint de hechos devuelve leerDesde como JSON con los headers de siempre', async () => {
   const s = await servidor(true);
   const antes = JSON.stringify(await s.registro.leerDesde(null));
-  const r = await pedir(s.puerto, { ruta: RUTA, headers: H });
+  const r = await pedir(s.puerto, { ruta: RUTA, headers: await firmado(RUTA) });
   assert.equal(r.status, 200);
   assert.equal(r.cuerpo, antes);
   assert.equal(cabecera(r, 'content-type'), 'application/json; charset=utf-8');
@@ -52,7 +54,7 @@ test('CA-H17: con el secreto, el endpoint de hechos devuelve leerDesde como JSON
 test('CA-H17: desde en la query: codificado, sin novedades, vacío, de otro origen, posterior al último y repetido', async () => {
   const s = await servidor(true);
   const leer = async (q: string): Promise<unknown> => {
-    const r = await pedir(s.puerto, { ruta: `${RUTA}${q}`, headers: H });
+    const r = await pedir(s.puerto, { ruta: `${RUTA}${q}`, headers: await firmado(`${RUTA}${q}`) });
     assert.equal(r.status, 200, q);
     return JSON.parse(r.cuerpo);
   };
@@ -70,48 +72,66 @@ test('CA-H17: desde en la query: codificado, sin novedades, vacío, de otro orig
   assert.deepEqual(s.avisos, []);
 });
 
-test('CA-H18: sin secreto, con uno incorrecto, vacío o repetido, con otro método o en una ruta casi igual, el endpoint da el 404 de siempre sin hecho ni aviso', async () => {
+test('CA-H17: la misma firma reusada para la misma ruta dentro de la ventana vuelve a dar 200', async () => {
+  const s = await servidor(true);
+  const h = await firmado(RUTA);
+  const a = await pedir(s.puerto, { ruta: RUTA, headers: h });
+  const b = await pedir(s.puerto, { ruta: RUTA, headers: h });
+  assert.equal(a.status, 200);
+  assert.equal(b.status, 200);
+  assert.equal(b.cuerpo, a.cuerpo);
+  assert.deepEqual(s.avisos, []);
+});
+
+test('CA-H18: sin firma, mal formada, repetida, de otro secreto, ruta o método, vencida o del futuro, con el header viejo o en una ruta casi igual, el endpoint da el 404 de siempre sin hecho ni aviso', async () => {
   const s = await servidor(true);
   const ref = await referencia404(s.puerto);
   const antes = JSON.stringify(await s.registro.leerDesde(null));
-  const mismoLargo = 'x'.repeat(SECRETO_TEST.length);
+  const valida = (await firmado(RUTA))[CABECERA_FIRMA] ?? '';
+  const Q = `${RUTA}?desde=permisos%3A1`;
   const casos: readonly (readonly [string, string, string, Record<string, string | string[]> | undefined])[] = [
     ['sin header', 'GET', RUTA, undefined],
-    ['mismo largo', 'GET', RUTA, { 'x-secreto-servicio': mismoLargo }],
-    ['otro largo', 'GET', RUTA, { 'x-secreto-servicio': `${SECRETO_TEST}-mas` }],
-    ['prefijo', 'GET', RUTA, { 'x-secreto-servicio': SECRETO_TEST.slice(0, -1) }],
-    ['vacío', 'GET', RUTA, { 'x-secreto-servicio': '' }],
-    ['repetido', 'GET', RUTA, { 'x-secreto-servicio': [SECRETO_TEST, 'otro'] }],
-    ['POST', 'POST', RUTA, H], ['PUT', 'PUT', RUTA, H], ['DELETE', 'DELETE', RUTA, H],
-    ['barra final', 'GET', `${RUTA}/`, H], ['ruta casi igual', 'GET', `${RUTA}x`, H],
-    ['otro prefijo', 'GET', '/interno/permisos', H],
+    ['header vacío', 'GET', RUTA, { [CABECERA_FIRMA]: '' }],
+    ['header viejo', 'GET', RUTA, { 'x-secreto-servicio': SECRETO_TEST }],
+    ['mayúsculas', 'GET', RUTA, { [CABECERA_FIRMA]: valida.toUpperCase() }],
+    ['f de 63', 'GET', RUTA, { [CABECERA_FIRMA]: valida.slice(0, -1) }],
+    ['repetida', 'GET', RUTA, { [CABECERA_FIRMA]: [valida, valida] }],
+    ['otro secreto', 'GET', RUTA, await firmado(RUTA, { secreto: 'secreto-incorrecto' })],
+    ['firma de la ruta sin query mandada con query', 'GET', Q, await firmado(RUTA)],
+    ['firma con query mandada sin query', 'GET', RUTA, await firmado(Q)],
+    ['firma de otra ruta', 'GET', RUTA, await firmado('/interno/pedidos/P-0003/ficha')],
+    ['vencida', 'GET', RUTA, await firmado(RUTA, { t: ahora() - 65 })],
+    ['del futuro', 'GET', RUTA, await firmado(RUTA, { t: ahora() + 65 })],
+    ['POST con firma de GET', 'POST', RUTA, await firmado(RUTA)], ['PUT con firma de GET', 'PUT', RUTA, await firmado(RUTA)], ['DELETE con firma de GET', 'DELETE', RUTA, await firmado(RUTA)],
+    ['POST con firma de POST', 'POST', RUTA, await firmado(RUTA, { metodo: 'POST' })], ['PUT con firma de PUT', 'PUT', RUTA, await firmado(RUTA, { metodo: 'PUT' })], ['DELETE con firma de DELETE', 'DELETE', RUTA, await firmado(RUTA, { metodo: 'DELETE' })],
+    ['barra final', 'GET', `${RUTA}/`, await firmado(`${RUTA}/`)], ['ruta casi igual', 'GET', `${RUTA}x`, await firmado(`${RUTA}x`)],
+    ['otro prefijo', 'GET', '/interno/permisos', await firmado('/interno/permisos')],
   ];
   for (const [d, metodo, ruta, headers] of casos) {
     igualA404(await pedir(s.puerto, { metodo, ruta, headers }), ref, d);
   }
-  const head = await pedir(s.puerto, { metodo: 'HEAD', ruta: RUTA, headers: H });
+  const head = await pedir(s.puerto, { metodo: 'HEAD', ruta: RUTA, headers: await firmado(RUTA, { metodo: 'HEAD' }) });
   assert.equal(head.status, 404);
   assert.equal(head.cuerpo, '');
   assert.equal(JSON.stringify(await s.registro.leerDesde(null)), antes);
   assert.deepEqual(s.avisos, []);
 });
 
-test('CA-H19: secretoValido acepta solo el texto idéntico y rechaza undefined, listas, vacío y otros largos sin lanzar', () => {
-  assert.equal(secretoValido(SECRETO_TEST, SECRETO_TEST), true);
-  assert.equal(secretoValido('s', 's'), true);
-  for (const r of [undefined, [SECRETO_TEST], [], '', 'x'.repeat(SECRETO_TEST.length), `${SECRETO_TEST}x`, SECRETO_TEST.slice(1)]) {
-    assert.equal(secretoValido(r, SECRETO_TEST), false, JSON.stringify(r));
+test('CA-H18: una firma de hace 55 s o para dentro de 55 s da 200', async () => {
+  const s = await servidor(true);
+  for (const t of [ahora() - 55, ahora() + 55]) {
+    const r = await pedir(s.puerto, { ruta: RUTA, headers: await firmado(RUTA, { t }) });
+    assert.equal(r.status, 200, String(t));
   }
-  assert.equal(secretoValido('', ''), true);
-  assert.equal(secretoValido(SECRETO_TEST, ''), false);
+  assert.deepEqual(s.avisos, []);
 });
 
-test('CA-H21: sin interno en Dependencias, el endpoint de hechos da el 404 aun con secreto y las rutas públicas responden como antes', async () => {
+test('CA-H21: sin interno en Dependencias, el endpoint de hechos da el 404 aun con firma válida y las rutas públicas responden como antes', async () => {
   const s = await servidor(false);
   const ref = await referencia404(s.puerto);
   const antes = JSON.stringify(await s.registro.leerDesde(null));
-  igualA404(await pedir(s.puerto, { ruta: RUTA, headers: H }), ref, 'con secreto');
-  igualA404(await pedir(s.puerto, { ruta: RUTA }), ref, 'sin secreto');
+  igualA404(await pedir(s.puerto, { ruta: RUTA, headers: await firmado(RUTA) }), ref, 'con firma válida');
+  igualA404(await pedir(s.puerto, { ruta: RUTA }), ref, 'sin firma');
   assert.equal(JSON.stringify(await s.registro.leerDesde(null)), antes);
   const a = await pedir(s.puerto, { ruta: '/pedidos/P-0003/estado', headers: { 'x-user': 'ana' } });
   assert.equal(a.status, 200);

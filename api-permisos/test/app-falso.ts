@@ -1,11 +1,13 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { CABECERA_SECRETO, FICHAS } from '../../app/src/contrato/index.ts';
+import { CABECERA_FIRMA, FICHAS, verificarFirma } from '../../app/src/contrato/index.ts';
+import type { VerificacionFirma } from '../../app/src/contrato/index.ts';
 import { DETALLE_P0004, TRAMPAS, TRAMPAS_CONTENIDO } from './ayudas.ts';
 
 export type ModoApp = 'normal' | 'lento' | 'cuerpo_colgado' | 'basura' | 'error500' | 'ajena' | 'trampa' | 'redirige';
-export interface Recibida { readonly metodo: string; readonly ruta: string; readonly secreto: string | undefined }
+// firma = valor de x-firma-servicio si es texto; verificacion = verificarFirma al recibir; crudos = req.rawHeaders
+export interface Recibida { readonly metodo: string; readonly ruta: string; readonly firma: string | undefined; readonly verificacion: VerificacionFirma; readonly crudos: readonly string[] }
 export interface AppFalso {
   readonly url: string;                       // http://127.0.0.1:<puerto>
   readonly recibidas: Recibida[];
@@ -83,16 +85,19 @@ export async function levantarAppFalso(secreto: string): Promise<AppFalso> {
     cerrar: async () => { /* se reemplaza abajo */ },
   };
   const s: Server = createServer((req, res) => {
-    const enviado = req.headers[CABECERA_SECRETO];
-    recibidas.push({ metodo: req.method ?? '', ruta: req.url ?? '', secreto: typeof enviado === 'string' ? enviado : undefined });
-    const m = RUTA.exec(req.url ?? '');
-    if (req.method !== 'GET' || m === null || enviado !== secreto) {
-      json(res, 404, { error: 'no encontrado' });
-      return;
-    }
-    const que = m[2] ?? '';
-    const modo = que === 'detalle' && app.modoDetalle !== undefined ? app.modoDetalle : app.modo;
-    responder(modo, que, decodeURIComponent(m[1] ?? ''), req, res, app.redirigirA);
+    void (async () => {
+      const enviado = req.headers[CABECERA_FIRMA];
+      const verificacion = await verificarFirma(enviado, secreto, req.method ?? '', req.url ?? '');
+      recibidas.push({ metodo: req.method ?? '', ruta: req.url ?? '', firma: typeof enviado === 'string' ? enviado : undefined, verificacion, crudos: req.rawHeaders });
+      const m = RUTA.exec(req.url ?? '');
+      if (req.method !== 'GET' || m === null || verificacion !== 'valida') {
+        json(res, 404, { error: 'no encontrado' });
+        return;
+      }
+      const que = m[2] ?? '';
+      const modo = que === 'detalle' && app.modoDetalle !== undefined ? app.modoDetalle : app.modo;
+      responder(modo, que, decodeURIComponent(m[1] ?? ''), req, res, app.redirigirA);
+    })();
   });
   await new Promise<void>((r) => { s.listen(0, '127.0.0.1', r); });
   const url = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;

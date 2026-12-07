@@ -6,7 +6,8 @@ import type { Faltante } from './vocabulario.ts';
 import { linkInterno } from './documentos.ts';
 import type { VersionDocumento } from './documentos.ts';
 
-export const CABECERA_SECRETO = 'x-secreto-servicio';   // en minúsculas, como lo da node:http
+export const CABECERA_FIRMA = 'x-firma-servicio';       // en minúsculas, como lo da node:http
+export const VENTANA_FIRMA_S = 60;                       // segundos aceptados hacia atrás y hacia adelante
 export const ENTORNO_SECRETO = 'SECRETO_SERVICIOS';     // mismo nombre de variable en los dos servicios
 export const TIEMPO_MAXIMO_MS = 2000;                   // por llamada, cuerpo incluido
 export const rutaFicha = (id: string): string => `/interno/pedidos/${encodeURIComponent(id)}/ficha`;
@@ -176,12 +177,25 @@ export function lecturaHechosPermisos(x: unknown): LecturaHechos<HechoPermisos> 
 
 const esTiempo = (e: unknown) => typeof e === 'object' && e !== null && 'name' in e && e.name === 'TimeoutError';
 
-// Nunca rechaza. El resultado de falla lleva solo la FallaInterna: ni el error, ni la URL, ni el secreto.
+// Nunca rechaza. El resultado de falla lleva solo la FallaInterna: ni el error, ni la URL, ni el secreto, ni la firma.
 export async function llamarInterno(d: DestinoInterno, ruta: string): Promise<Llamada> {
   const senal = AbortSignal.timeout(d.tiempoMs ?? TIEMPO_MAXIMO_MS);
+  let u: URL;
+  try {
+    u = new URL(ruta, d.url);
+  } catch {
+    return { clase: 'falla', falla: 'sin_respuesta' };
+  }
+  let firma: string;
+  try {
+    // new URL normaliza la ruta (por ejemplo ..): se firma la que viajará, no la pedida
+    firma = await firmarPedido(d.secreto, 'GET', u.pathname + u.search);
+  } catch {
+    return { clase: 'falla', falla: 'rechazado' };
+  }
   let r: Response;
   try {
-    r = await fetch(new URL(ruta, d.url), { method: 'GET', headers: { [CABECERA_SECRETO]: d.secreto }, redirect: 'error', signal: senal });
+    r = await fetch(u, { method: 'GET', headers: { [CABECERA_FIRMA]: firma }, redirect: 'error', signal: senal });
   } catch (e) {
     return { clase: 'falla', falla: esTiempo(e) ? 'tiempo_agotado' : 'sin_respuesta' };
   }
@@ -212,4 +226,38 @@ export function fuenteHechosHttp(d: DestinoInterno): FuenteHechos<HechoPermisos>
       return v;
     },
   };
+}
+
+export type VerificacionFirma = 'valida' | 'invalida';
+
+const FORMATO_FIRMA = /^t=([1-9]\d{0,11}),f=([0-9a-f]{64})$/;
+const textoFirmado = (metodo: string, ruta: string, t: number): string => `v1\n${metodo}\n${ruta}\n${t}`;
+const segundosAhora = (): number => Math.floor(Date.now() / 1000);
+const claveHmac = (secreto: string, uso: 'sign' | 'verify'): Promise<CryptoKey> =>
+  crypto.subtle.importKey('raw', new TextEncoder().encode(secreto), { name: 'HMAC', hash: 'SHA-256' }, false, [uso]);
+const hex = (b: ArrayBuffer): string => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join('');
+function bytesDeHex(h: string): Uint8Array<ArrayBuffer> {
+  const r = new Uint8Array(new ArrayBuffer(h.length / 2));
+  for (let i = 0; i < r.length; i++) r[i] = parseInt(h.slice(2 * i, 2 * i + 2), 16);
+  return r;
+}
+
+// Con secreto vacío, importKey rechaza y la promesa también.
+export async function firmarPedido(secreto: string, metodo: string, ruta: string, t: number = segundosAhora()): Promise<string> {
+  const f = hex(await crypto.subtle.sign('HMAC', await claveHmac(secreto, 'sign'), new TextEncoder().encode(textoFirmado(metodo, ruta, t))));
+  return `t=${t},f=${f}`;
+}
+
+// Nunca rechaza. La firma se verifica con subtle.verify (tiempo constante), sin calcular la esperada como texto.
+export async function verificarFirma(valor: unknown, secreto: string, metodo: string, ruta: string, ahora: number = segundosAhora()): Promise<VerificacionFirma> {
+  if (typeof valor !== 'string') return 'invalida';
+  const m = FORMATO_FIRMA.exec(valor);
+  if (m === null) return 'invalida';
+  const t = Number(m[1]);
+  if (Math.abs(ahora - t) > VENTANA_FIRMA_S) return 'invalida';
+  try {
+    return (await crypto.subtle.verify('HMAC', await claveHmac(secreto, 'verify'), bytesDeHex(m[2] ?? ''), new TextEncoder().encode(textoFirmado(metodo, ruta, t)))) ? 'valida' : 'invalida';
+  } catch {
+    return 'invalida';
+  }
 }

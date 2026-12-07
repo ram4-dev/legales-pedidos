@@ -6,7 +6,7 @@ import { DETALLE_P0004 } from './ayudas.ts';
 import { SECRETO_TEST, levantarAppFalso, urlCaida } from './app-falso.ts';
 import type { ModoApp } from './app-falso.ts';
 
-test('CA-H9: con app sano, ficha y detalle devuelven lo de app o undefined, cada request lleva el secreto y no hay avisos', async () => {
+test('CA-H9: con app sano, ficha y detalle devuelven lo de app o undefined, cada request lleva una firma válida sin el secreto y no hay avisos', async () => {
   const app = await levantarAppFalso(SECRETO_TEST);
   try {
     const avisos: string[] = [];
@@ -16,7 +16,8 @@ test('CA-H9: con app sano, ficha y detalle devuelven lo de app o undefined, cada
     assert.deepEqual(await contenido.detalle('P-0004'), DETALLE_P0004);
     assert.equal(await contenido.detalle('P-0003'), undefined);
     assert.equal(app.recibidas.length, 4);
-    assert.ok(app.recibidas.every((r) => r.secreto === SECRETO_TEST && r.metodo === 'GET'));
+    assert.ok(app.recibidas.every((r) => r.verificacion === 'valida' && r.metodo === 'GET'));
+    assert.ok(app.recibidas.every((r) => !`${r.crudos.join('\n')}\n${r.ruta}`.includes(SECRETO_TEST)));
     assert.deepEqual(avisos, []);
   } finally {
     await app.cerrar();

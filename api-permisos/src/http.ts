@@ -1,7 +1,6 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, RequestListener, Server, ServerResponse } from 'node:http';
-import { CABECERA_SECRETO, RUTA_HECHOS } from '../../app/src/contrato/index.ts';
+import { CABECERA_FIRMA, RUTA_HECHOS, verificarFirma } from '../../app/src/contrato/index.ts';
 import { avisarPorDefecto, consultarEstado, consultarPedido } from './consulta.ts';
 import type { Dependencias } from './consulta.ts';
 
@@ -23,20 +22,14 @@ function noEncontrado(res: ServerResponse): void {
   res.end(CUERPO_404);
 }
 
-// Compara los SHA-256: largo fijo de 32 bytes, así timingSafeEqual no lanza y el largo del secreto no cambia el camino.
-export function secretoValido(recibido: string | string[] | undefined, esperado: string): boolean {
-  if (typeof recibido !== 'string') return false;
-  const h = (s: string): Buffer => createHash('sha256').update(s, 'utf8').digest();
-  return timingSafeEqual(h(recibido), h(esperado));
-}
-
 async function responder(req: IncomingMessage, res: ServerResponse, deps: Dependencias): Promise<void> {
   try {
     const url = req.url ?? '';
     const ruta = url.split('?', 1)[0] ?? '';
     if (ruta === RUTA_HECHOS) {
       const interno = deps.interno;
-      if (req.method !== 'GET' || interno === undefined || !secretoValido(req.headers[CABECERA_SECRETO], interno.secreto)) {
+      // url es req.url crudo: la firma cubre la ruta con su query tal como llegó. El || corta antes de verificar.
+      if (req.method !== 'GET' || interno === undefined || (await verificarFirma(req.headers[CABECERA_FIRMA], interno.secreto, 'GET', url)) !== 'valida') {
         noEncontrado(res);
         return;
       }
