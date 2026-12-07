@@ -19,6 +19,7 @@ import { aAdjunto } from '../intake/lectores/adjunto.ts';
 import { bytesDeAdjuntos, leerArchivoDemo, leerTodaLaDemo, listarDemo } from './demo.ts';
 import { adjuntoDelPedido, detalleDe, fichaDe, nombresDeAdjuntos } from './ficha.ts';
 import { crearReloj } from './reloj.ts';
+import { crearEspejo } from './espejo-permisos.ts';
 
 export type CanalSimulado = 'correo' | 'chat';
 export interface ArchivoSimulado { readonly nombre: string; readonly tipoMime: string; readonly contenido: Uint8Array }
@@ -94,7 +95,8 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
   const store = abrirStore(':memory:');
   const gestor = crearGestorEnMemoria({ ahora: reloj });
   const repo = crearRepositorioEnMemoria({ ahora: reloj });
-  const fuentes = { intake: store, gestor, permisos: o.permisos };
+  const espejo = crearEspejo(o.permisos);
+  const fuentes = { intake: store, gestor, permisos: espejo.fuente };
   const avisosDeLegales = crearNotificaciones({ intake: store, gestor });
   const auditoria = crearAuditoria(fuentes);
   const indicadores = crearMetricas(fuentes);
@@ -106,6 +108,7 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
   let cursorIntake: Cursor | null = null;
 
   // Una cadena de promesas: cada operación corre después de la anterior; un rechazo no corta la cadena.
+  // Adentro solo hay trabajo local: nada espera a otro servicio con la cola tomada, así /interno/* se atiende siempre.
   let cola: Promise<unknown> = Promise.resolve();
   function enSerie<T>(f: () => Promise<T>): Promise<T> {
     const r = cola.then(f);
@@ -266,16 +269,23 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
       }
       return avisos;
     }),
-    auditoria: (u, pedidoId) => enSerie(async () => {
+    // Primero el HTTP a permisos, fuera de la cola; después, en la cola, lo local.
+    auditoria: async (u, pedidoId) => {
       if (!esAdmin(u)) return undefined;
-      sincronizado(await auditoria.sincronizar());
-      return auditoria.entradas(pedidoId === undefined ? undefined : { pedidoId });
-    }),
-    metricas: (u) => enSerie(async () => {
+      await espejo.actualizar();
+      return enSerie(async () => {
+        sincronizado(await auditoria.sincronizar());
+        return auditoria.entradas(pedidoId === undefined ? undefined : { pedidoId });
+      });
+    },
+    metricas: async (u) => {
       if (!esAdmin(u)) return undefined;
-      sincronizado(await indicadores.sincronizar());
-      return indicadores.calcular();
-    }),
+      await espejo.actualizar();
+      return enSerie(async () => {
+        sincronizado(await indicadores.sincronizar());
+        return indicadores.calcular();
+      });
+    },
     archivosDemo: () => enSerie(() => listarDemo(o.bandejaDemo)),
     cargarDemo: (archivo) => enSerie(async (): Promise<ResultadoDemo> => {
       if (archivo !== undefined && !(await listarDemo(o.bandejaDemo)).some((a) => a.archivo === archivo)) return { clase: 'no_encontrado' };
