@@ -1,10 +1,11 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, RequestListener, Server, ServerResponse } from 'node:http';
-import { avisarPorDefecto, consultarEstado } from './consulta.ts';
+import { avisarPorDefecto, consultarEstado, consultarPedido } from './consulta.ts';
 import type { Dependencias } from './consulta.ts';
 
 // Mismo formato de ID que valida el Intake (intake/src/hechos.ts). El contrato no lo exporta.
 export const RUTA_ESTADO = /^\/pedidos\/(P-\d{4,})\/estado$/;
+export const RUTA_PEDIDO = /^\/pedidos\/(P-\d{4,})$/;
 export const AVISO_INESPERADO = 'api-permisos: error inesperado';
 
 const CUERPO_404 = Buffer.from(JSON.stringify({ error: 'no encontrado' }));
@@ -23,13 +24,15 @@ function noEncontrado(res: ServerResponse): void {
 async function responder(req: IncomingMessage, res: ServerResponse, deps: Dependencias): Promise<void> {
   try {
     const ruta = (req.url ?? '').split('?', 1)[0] ?? '';
-    const id = RUTA_ESTADO.exec(ruta)?.[1];
-    if (req.method !== 'GET' || id === undefined) {
+    const idEstado = RUTA_ESTADO.exec(ruta)?.[1];
+    const idPedido = RUTA_PEDIDO.exec(ruta)?.[1];
+    if (req.method !== 'GET' || (idEstado === undefined && idPedido === undefined)) {
       noEncontrado(res);
       return;
     }
     const x = req.headers['x-user'];
-    const r = await consultarEstado(id, typeof x === 'string' ? x : undefined, deps);
+    const usuario = typeof x === 'string' ? x : undefined;
+    const r = idEstado !== undefined ? await consultarEstado(idEstado, usuario, deps) : await consultarPedido(idPedido ?? '', usuario, deps);
     if (r.clase === 'no_encontrado') {
       noEncontrado(res);
       return;

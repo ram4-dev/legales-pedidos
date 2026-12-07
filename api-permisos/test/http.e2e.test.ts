@@ -7,7 +7,7 @@ import type { FichaEstado, LecturaEstado } from '../../app/src/contrato/index.ts
 import { AVISO_INESPERADO } from '../src/http.ts';
 import { AVISO_LECTURA } from '../src/consulta.ts';
 import { lecturaEnMemoria } from '../src/lectura-memoria.ts';
-import { TRAMPAS, depsFicticias, levantar, pedir, sinDate } from './ayudas.ts';
+import { DETALLE_P0004, TRAMPAS, contenidoFicticio, depsFicticias, levantar, pedir, sinDate } from './ayudas.ts';
 
 const PRUEBA_A = '{"id":"P-0003","estado":"en_triage","responsable":null,"falta":[]}';
 const CUERPO_404 = '{"error":"no encontrado"}';
@@ -118,11 +118,22 @@ test('CA-P10: IDs mal formados, otras rutas y otros métodos reciben el mismo 40
   const h = { 'x-user': 'ana' };
   const casos: [string, string][] = [
     ['GET', '/pedidos/P-001/estado'], ['GET', '/pedidos/P%2D0003/estado'], ['GET', '//pedidos/P-0003/estado'],
-    ['GET', '/pedidos/P-0003/estado/'], ['GET', '/pedidos/P-0003'], ['GET', '/'],
+    ['GET', '/pedidos/P-0003/estado/'], ['GET', '/pedidos/P-0003/'], ['GET', '/pedidos/P-0003/contenido'], ['GET', '/'],
     ['POST', ruta('P-0003')], ['PUT', ruta('P-0003')], ['DELETE', ruta('P-0003')],
+    ['POST', '/pedidos/P-0003'], ['PUT', '/pedidos/P-0003'], ['DELETE', '/pedidos/P-0003'],
   ];
   for (const [metodo, rt] of casos) igualA404(await pedir(s.puerto, { metodo, ruta: rt, headers: h }), ref, `${metodo} ${rt}`);
   assert.equal((await hechos(s.registro)).length, antes);
+});
+
+test('CA-P10: HEAD sobre /pedidos/{id} y /estado recibe 404 sin cuerpo ni hecho', async () => {
+  const s = await servidor();
+  for (const rt of ['/pedidos/P-0003', ruta('P-0003')]) {
+    const head = await pedir(s.puerto, { metodo: 'HEAD', ruta: rt, headers: { 'x-user': 'ana' } });
+    assert.equal(head.status, 404, rt);
+    assert.equal(head.cuerpo, '', rt);
+  }
+  assert.equal((await hechos(s.registro)).length, 0);
 });
 
 test('CA-P10: HEAD recibe 404 sin cuerpo ni hecho, y la query se ignora', async () => {
@@ -207,4 +218,51 @@ test('CA-P19: X-Rol, ?rol= y ?campos= no cambian la respuesta, y ninguna respues
 test('CA-P20: escuchar abre el puerto solo en 127.0.0.1', async () => {
   const s = await servidor();
   assert.equal((s.servidor.address() as AddressInfo).address, '127.0.0.1');
+});
+
+const rutaPedido = (id: string): string => `/pedidos/${id}`;
+
+test('CA-F22: GET /pedidos/{id} por HTTP sigue la tabla de 05 §3.3', async () => {
+  const s = await servidor({ contenido: contenidoFicticio() });
+  const esperado: [string, number, string[]][] = [
+    ['carla', 200, ['adjuntos', 'contenido', 'estado', 'falta', 'id', 'responsable']],
+    ['laura', 200, CUATRO], ['sofia', 200, CUATRO], ['pablo', 200, CUATRO],
+    ['beto', 404, ['error']], ['irene', 404, ['error']], ['martin', 404, ['error']], ['nadie', 404, ['error']],
+  ];
+  for (const [u, status, claves] of esperado) {
+    const r = await pedir(s.puerto, { ruta: rutaPedido('P-0004'), headers: { 'x-user': u } });
+    assert.equal(r.status, status, u);
+    assert.deepEqual(Object.keys(JSON.parse(r.cuerpo)).sort(), claves, u);
+  }
+  const sin = await pedir(s.puerto, { ruta: rutaPedido('P-0004') });
+  assert.equal(sin.cuerpo, CUERPO_404);
+  const carla = await pedir(s.puerto, { ruta: rutaPedido('P-0004'), headers: { 'x-user': 'carla' } });
+  assert.deepEqual(JSON.parse(carla.cuerpo).contenido, DETALLE_P0004.contenido);
+  assert.deepEqual(JSON.parse(carla.cuerpo).adjuntos, DETALLE_P0004.adjuntos);
+});
+
+test('CA-F22: el 404 de un pedido denegado es idéntico al de P-9999 y deja un hecho por consulta', async () => {
+  const s = await servidor({ contenido: contenidoFicticio() });
+  const ref = await pedir(s.puerto, { ruta: rutaPedido('P-9999'), headers: { 'x-user': 'beto' } });
+  assert.equal(ref.status, 404);
+  assert.equal(ref.cuerpo, CUERPO_404);
+  for (const u of ['beto', 'irene']) igualA404(await pedir(s.puerto, { ruta: rutaPedido('P-0004'), headers: { 'x-user': u } }), ref, u);
+  igualA404(await pedir(s.puerto, { ruta: rutaPedido('P-0004') }), ref, 'sin X-User');
+  const h = await hechos(s.registro);
+  assert.equal(h.length, 4);
+  assert.ok(h.every((x) => x.accion === 'acceso_denegado'));
+});
+
+test('CA-F25: por HTTP, una fuente de contenido que falla da el 404 único y una sola línea fija', async () => {
+  const s = await servidor({ contenido: { detalle: async () => { throw new Error(TRAMPAS.error); } } });
+  const ref = await pedir(s.puerto, { ruta: rutaPedido('P-9999'), headers: { 'x-user': 'beto' } });
+  igualA404(await pedir(s.puerto, { ruta: rutaPedido('P-0004'), headers: { 'x-user': 'carla' } }), ref, 'carla');
+  assert.deepEqual(s.avisos, ['api-permisos: falló la lectura de contenido']);
+});
+
+test('CA-F23: /estado por HTTP sigue con cuatro claves para el responsable aunque haya fuente', async () => {
+  const s = await servidor({ contenido: contenidoFicticio() });
+  const r = await pedir(s.puerto, { ruta: ruta('P-0004'), headers: { 'x-user': 'carla' } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(JSON.parse(r.cuerpo)).sort(), CUATRO);
 });
