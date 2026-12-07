@@ -72,3 +72,15 @@ test('CA-H24: main.ts usa leerEntorno y lecturasHttp, y no menciona FICHAS ni le
   assert.ok(main.includes('lecturasHttp'));
   assert.ok(!/FICHAS|lectura-memoria/.test(main));
 });
+
+test('CA-U12: http.ts verifica las consultas con verificarFirmaConCuerpo antes de JSON.parse y no importa node:crypto', () => {
+  const http = fuentes().find((f) => f.nombre === 'http.ts')?.texto ?? '';
+  const verificar = http.indexOf('verificarFirmaConCuerpo(');
+  const parsear = http.indexOf('JSON.parse(');
+  assert.ok(verificar >= 0 && parsear >= 0);
+  assert.ok(http.indexOf('leerCuerpo(') < verificar, 'primero el cuerpo con tope');
+  assert.ok(verificar < parsear, 'la firma se verifica antes de parsear');
+  assert.ok(!http.includes('node:crypto'));
+  const cuerpo = fuentes().find((f) => f.nombre === 'cuerpo.ts')?.texto ?? '';
+  assert.ok(cuerpo.length > 0 && !cuerpo.includes('node:crypto'));
+});

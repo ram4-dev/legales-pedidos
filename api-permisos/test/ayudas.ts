@@ -92,11 +92,11 @@ export async function levantar(deps: Dependencias): Promise<{ puerto: number; se
   };
 }
 
-export interface Pedido { metodo?: string; ruta: string; headers?: Record<string, string | string[]> }
+export interface Pedido { metodo?: string; ruta: string; headers?: Record<string, string | string[]>; cuerpo?: Uint8Array }
 export interface Recibido { status: number; cuerpo: string; crudos: [string, string][] }
 
 // node:http y no fetch: fetch normaliza paths como //pedidos o ..
-export function pedir(puerto: number, { metodo = 'GET', ruta, headers }: Pedido): Promise<Recibido> {
+export function pedir(puerto: number, { metodo = 'GET', ruta, headers, cuerpo }: Pedido): Promise<Recibido> {
   return new Promise((resolver, rechazar) => {
     const req = request({ host: '127.0.0.1', port: puerto, method: metodo, path: ruta, headers }, (res) => {
       const trozos: Buffer[] = [];
@@ -108,7 +108,7 @@ export function pedir(puerto: number, { metodo = 'GET', ruta, headers }: Pedido)
       });
     });
     req.once('error', rechazar);
-    req.end();
+    req.end(cuerpo);
   });
 }
 
