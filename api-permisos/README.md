@@ -9,9 +9,28 @@ Desde `api-permisos/`:
 - `npm ci`
 - `npm run typecheck`
 - `npm test`
-- `npm start`: escucha en `http://127.0.0.1:8022` (otro puerto con la variable `PUERTO`) y usa los usuarios y las fichas ficticios del contrato, en memoria.
+- `npm start`: escucha en `http://127.0.0.1:8022` (otro puerto con la variable `PUERTO`) y lee las fichas y el detalle de los pedidos del servicio app por HTTP. Necesita `URL_APP` y `SECRETO_SERVICIOS` (ver «Levantarla con app»).
 
 Ejemplo: `curl -i -H 'X-User: ana' http://127.0.0.1:8022/pedidos/P-0003/estado`
+
+## Levantarla con app
+
+```bash
+URL_APP=http://127.0.0.1:8023 SECRETO_SERVICIOS=<secreto> npm start
+```
+
+- `URL_APP`: origen de app, sin path, query, fragmento ni credenciales. `http://` solo hacia `127.0.0.1`, `[::1]` o `localhost`; `https://` hacia cualquier host.
+- `SECRETO_SERVICIOS`: el mismo valor en app y en la API. Viaja en el header `x-secreto-servicio`, se compara en tiempo constante y nunca se escribe en logs ni en respuestas. Usá un valor de ejemplo ficticio en las pruebas locales.
+- Si falta algo, el proceso termina con código 1 y una línea: `api-permisos: falta URL_APP`, `api-permisos: URL_APP inválida` o `api-permisos: falta SECRETO_SERVICIOS`.
+
+Lo que la API pide a app:
+
+- `GET /interno/pedidos/{id}/ficha` y `GET /interno/pedidos/{id}/detalle` (el detalle, solo para el responsable).
+- La respuesta es `200 {"clase":"ok",…}` o `200 {"clase":"no_existe"}`; todo otro status es una falla.
+- Tiempo máximo de 2 s por llamada; no sigue redirecciones. El contrato está en `app/src/contrato/servicios.ts`.
+- Si app falla, el usuario recibe el 404 de siempre y stderr una de estas líneas, seguida de la línea de siempre: `api-permisos: app no responde`, `api-permisos: app tardó de más`, `api-permisos: app rechazó la consulta`, `api-permisos: respuesta de app fuera de contrato`.
+
+Lo que app pide a la API: `GET /interno/permisos/hechos?desde=<cursor>` con el secreto, que devuelve `LecturaHechos<HechoPermisos>`. Sin el secreto, la respuesta es el 404 igual a cualquier otro. App lo lee con `fuenteHechosHttp({ url, secreto })` del contrato.
 
 ## Reglas
 
@@ -62,4 +81,4 @@ La API escucha solo en `127.0.0.1`, porque `X-User` se puede falsificar. Los avi
 
 ## Fuera de la v1
 
-Escritura, login, base de datos, despliegue, endpoint de auditoría y persistencia de hechos.
+Escritura, login, base de datos, despliegue, persistencia de hechos, consultas por lote y rotación del secreto.

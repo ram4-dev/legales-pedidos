@@ -56,6 +56,34 @@ test('CA-P3: el README de api-permisos documenta comandos, PUERTO, las pruebas A
   assert.ok(!md.includes('## Pendiente'), 'no debe quedar la sección Pendiente');
 });
 
+test('CA-H23: el README de api-permisos explica cómo levantarla con app, el secreto, las rutas internas y los avisos', () => {
+  const md = leer('../README.md');
+  for (const s of [
+    '## Levantarla con app',
+    'URL_APP=http://127.0.0.1:8023 SECRETO_SERVICIOS=<secreto> npm start',
+    'x-secreto-servicio',
+    '/interno/pedidos/{id}/ficha',
+    '/interno/pedidos/{id}/detalle',
+    '/interno/permisos/hechos?desde=<cursor>',
+    '{"clase":"no_existe"}',
+    'fuenteHechosHttp',
+    '2 s',
+    '[::1]',
+    'https://',
+    'api-permisos: falta URL_APP',
+    'api-permisos: URL_APP inválida',
+    'api-permisos: falta SECRETO_SERVICIOS',
+    'api-permisos: app no responde',
+    'api-permisos: app tardó de más',
+    'api-permisos: app rechazó la consulta',
+    'api-permisos: respuesta de app fuera de contrato',
+  ]) {
+    assert.ok(md.includes(s), `falta «${s}»`);
+  }
+  assert.ok(!md.includes('usa los usuarios y las fichas ficticios del contrato'));
+  assert.ok(!md.includes('endpoint de auditoría'));
+});
+
 test('CA-P3: el README raíz marca la API de permisos como hecha con su comando', () => {
   const md = leer('../../README.md');
   const f = fila(md, 'API de permisos');
