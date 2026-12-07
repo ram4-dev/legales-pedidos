@@ -1,6 +1,6 @@
 # app
 
-`app/` es la aplicación de pedidos de Legales. Hoy tiene el contrato (`src/contrato/`: los tipos, las reglas y los datos ficticios que importan todos los módulos), el Triage (`src/triage/`) y el Gestor de pedidos (`src/gestor/`), ambos mocks sin estado, el lector común de hechos (`src/lectura/`) y los módulos transversales de #23 (`src/notificaciones/`, `src/auditoria/`, `src/metricas/`). Cada módulo nuevo va en su carpeta de `src/`.
+`app/` es la aplicación de pedidos de Legales. Hoy tiene el contrato (`src/contrato/`: los tipos, las reglas y los datos ficticios que importan todos los módulos), el Triage (`src/triage/`, mock sin estado) y el Gestor de pedidos (`src/gestor/`, en memoria y con mocks sin estado para tests), el lector común de hechos (`src/lectura/`) y los módulos transversales de #23 (`src/notificaciones/`, `src/auditoria/`, `src/metricas/`). Cada módulo nuevo va en su carpeta de `src/`.
 
 ## Comandos
 
@@ -15,12 +15,12 @@ npm test
 
 `src/contrato/index.ts` re-exporta todo:
 
-- **Vocabulario y usuarios**: canales, tipos de pedido, estados del Intake y del Gestor, rutas, faltantes, áreas, roles y `Usuario`.
+- **Vocabulario y usuarios**: canales, tipos de pedido, estados del Intake y del Gestor, rutas, faltantes, áreas, roles (`solicitante`, `legales`, `empleado` y `admin`, con `esAdmin`) y `Usuario`.
 - **Hechos**: `HechoIntake`, `HechoGestor` y `HechoPermisos`, la interfaz `FuenteHechos<H>` con `leerDesde(cursor)`, y `cursor`/`numeroDeCursor` para el formato del cursor. Los hechos nunca llevan contenido.
 - **Gestor**: `decidir` (función pura de transición e idempotencia por `requestId`), `huellaDe`, `ComandoGestor`, `PedidoGestor` y la interfaz `Gestor`.
-- **Permisos**: `QUE_VE`, `rolSobre`, `camposVisibles` y `LecturaEstado`.
+- **Permisos**: `QUE_VE`, `rolSobre`, `camposVisibles`, `LecturaEstado` y `LecturaContenido` (con `DetallePedido`, `ContenidoPedido` y `AdjuntoVisible`: el contenido que solo ve quien tomó el pedido).
 - **Documentos**: `RepositorioDocumentos`, `VersionDocumento` y `linkInterno`.
-- **Datos ficticios**: `USUARIOS`, `usuarioPorId`, `contextoFicticio`, `FICHAS` y `HECHOS_EJEMPLO`, todos con correos `empresa.test`.
+- **Datos ficticios** (11 usuarios, con el admin `irene`): `USUARIOS`, `usuarioPorId`, `contextoFicticio`, `FICHAS` y `HECHOS_EJEMPLO`, todos con correos `empresa.test`.
 
 ## Triage (`src/triage/`)
 
@@ -36,7 +36,11 @@ Es un mock sin estado: una consulta a una tabla a partir del input, con datos fi
 
 ## Gestor (`src/gestor/`)
 
-El Triage y el Gestor son **mocks sin estado**: responden con el input o con datos ficticios fijos, y nada se guarda entre llamadas. La lógica real (estado, validaciones, idempotencia) queda pendiente.
+Hay dos versiones del Gestor.
+
+**En memoria** (`memoria.ts`, la que usa `front/`): `crearGestorEnMemoria` y `crearRepositorioEnMemoria` guardan pedidos, hechos y versiones en el proceso, aplican `decidir` (transiciones, idempotencia por `requestId`) y se pierden al reiniciar.
+
+**Mocks sin estado** (para tests): `crearGestor` y `crearRepositorioMock` siguen como mocks sin estado: responden con el input o con datos ficticios fijos, y nada se guarda entre llamadas. El Triage también es un mock sin estado.
 
 ```ts
 const g = crearGestor({ ahora: () => new Date().toISOString() });

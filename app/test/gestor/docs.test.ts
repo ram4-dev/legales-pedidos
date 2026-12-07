@@ -10,7 +10,7 @@ const fila = (md: string, clave: string): string => {
   return f;
 };
 
-test('CA-T31: el README raíz marca Triage y Gestor como mocks sin estado', () => {
+test('CA-T31: el README raíz marca Triage como mock sin estado y el Gestor como en memoria', () => {
   const md = leer('../../../README.md');
   const i = md.indexOf('## Estructura del repo');
   assert.ok(i >= 0, 'falta la sección «Estructura del repo»');
@@ -20,17 +20,18 @@ test('CA-T31: el README raíz marca Triage y Gestor como mocks sin estado', () =
   assert.ok(estructura.includes('src/triage/'));
   assert.ok(estructura.includes('src/gestor/'));
   assert.ok(!estructura.includes('(#21, pendiente)'));
-  for (const pieza of ['Triage', 'Gestor de pedidos']) {
-    assert.ok(fila(md, pieza).includes('Mock sin estado en'), `«${pieza}» no dice «Mock sin estado en»`);
-  }
+  assert.ok(fila(md, 'Triage').includes('Mock sin estado en'), '«Triage» no dice «Mock sin estado en»');
+  assert.ok(fila(md, 'Gestor de pedidos').includes('En memoria en'), '«Gestor de pedidos» no dice «En memoria en»');
 });
 
 test('CA-T31: app/README.md explica el Triage y el Gestor', () => {
   const md = leer('../../README.md');
   for (const s of [
     '## Triage', '## Gestor', 'CRITERIOS_POR_TIPO', 'validar con Legales', 'crearGestor',
-    'mocks sin estado', 'datos ficticios fijos', 'ejecutar', 'ficha', 'cola', 'leerDesde', 'crearRepositorioMock', 'queda pendiente',
+    'mocks sin estado', 'datos ficticios fijos', 'ejecutar', 'ficha', 'cola', 'leerDesde', 'crearRepositorioMock',
+    'crearGestorEnMemoria', 'crearRepositorioEnMemoria',
   ]) {
     assert.ok(md.includes(s), `falta «${s}»`);
   }
+  assert.ok(!md.includes('queda pendiente'));
 });
