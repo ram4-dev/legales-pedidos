@@ -89,7 +89,7 @@ export function VistaSimulador(): React.ReactElement {
                   <option value="correo">Correo</option>
                 </SelectNativo>
               </Campo>
-              <Campo id="sim-responde-a" etiqueta="Responder a" ayuda="Para sumar datos a un pedido que ya mandaste.">
+              <Campo id="sim-responde-a" etiqueta="Responder a">
                 <SelectNativo id="sim-responde-a" data-testid="sim-responde-a" value={responde} onChange={(e) => { setResponde(e.target.value); }}>
                   <option value="">Mensaje nuevo</option>
                   {enviados.map((e) => <option key={e.mensaje} value={e.mensaje}>{`${e.mensaje} · ${e.pedidoId}`}</option>)}
