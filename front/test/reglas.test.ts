@@ -76,9 +76,10 @@ test('CA-F36: la interfaz tiene la región aria-live de mensajes y el HTML carga
 });
 
 // El front no importa nada de app/, api-permisos/ ni del Intake, ni siquiera tipos: levantar.ts los lanza como procesos.
-test('#33: front/src no importa nada de app/, api-permisos/ ni del Intake', () => {
-  const fuentes = todoSrc();
-  assert.ok(fuentes.some(({ nombre }) => nombre === 'levantar.ts'));
+test('#33: front/src y web/src no importan nada de app/, api-permisos/ ni del Intake', () => {
+  const fuentes = [...todoSrc().map((f) => ({ ...f, nombre: `src/${f.nombre}` })), ...navegador().map((f) => ({ ...f, nombre: `web/src/${f.nombre}` }))];
+  assert.ok(fuentes.some(({ nombre }) => nombre === 'src/levantar.ts'));
+  assert.ok(fuentes.some(({ nombre }) => nombre === 'web/src/app.tsx'));
   for (const { nombre, texto } of fuentes) {
     for (const { especificador } of importacionesDe(texto)) {
       assert.doesNotMatch(especificador, /(^|\/)(app|api-permisos|intake)(\/|$)/, `${nombre}: ${especificador}`);
