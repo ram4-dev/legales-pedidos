@@ -1,8 +1,8 @@
 import { cursor, numeroDeCursor } from '../../app/src/contrato/index.ts';
-import type { Cursor, FuenteHechos, HechoPermisos, LecturaHechos } from '../../app/src/contrato/index.ts';
+import type { Cursor, DatosHechoPermisos, FuenteHechos, HechoPermisos, LecturaHechos } from '../../app/src/contrato/index.ts';
 
 // Lo único que elige quien registra. id, origen y en los pone el registro.
-export type DatosAcceso = Pick<HechoPermisos, 'pedidoId' | 'usuario' | 'accion'>;
+export type DatosAcceso = DatosHechoPermisos;
 
 export class RegistroAccesos implements FuenteHechos<HechoPermisos> {
   readonly #hechos: HechoPermisos[] = [];   // solo agrega: no hay métodos para editar ni borrar
@@ -12,16 +12,13 @@ export class RegistroAccesos implements FuenteHechos<HechoPermisos> {
     this.#reloj = reloj;
   }
 
-  async registrar(d: DatosAcceso): Promise<HechoPermisos> {
-    // El id y el push corren sin await en el medio: las llamadas concurrentes no repiten id.
-    const hecho: HechoPermisos = Object.freeze({
-      id: cursor('permisos', this.#hechos.length + 1),
-      origen: 'permisos',
-      en: this.#reloj(),
-      pedidoId: d.pedidoId,
-      usuario: d.usuario,
-      accion: d.accion,
-    });
+  async registrar(d: DatosHechoPermisos): Promise<HechoPermisos> {
+    // El id y el push corren sin await en el medio: las llamadas concurrentes no repiten id. Clave por clave, nunca spread de d.
+    const id = cursor('permisos', this.#hechos.length + 1);
+    const en = this.#reloj();
+    const hecho: HechoPermisos = Object.freeze(d.accion === 'listado'
+      ? { id, origen: 'permisos', en, usuario: d.usuario, accion: 'listado', cantidad: d.cantidad } as const
+      : { id, origen: 'permisos', en, pedidoId: d.pedidoId, usuario: d.usuario, accion: d.accion } as const);
     this.#hechos.push(hecho);
     return hecho;
   }

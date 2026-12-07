@@ -311,3 +311,18 @@ test('CA-N21: calcular devuelve valores iguales en objetos distintos y solo sinc
   await m.sincronizar();
   assert.deepEqual(m.calcular().accesosDenegados, { numerador: 3, denominador: 9, porcentaje: 3 * 100 / 9 });
 });
+
+test('CA-U26: los listado no cuentan en accesosDenegados y releerlos no cambia nada', async () => {
+  const listados: readonly Hecho[] = [9, 10, 11].map((n): Hecho => ({
+    id: `permisos:${n}`, origen: 'permisos', en: enMin(600 + n), usuario: n === 11 ? null : 'carla', accion: 'listado', cantidad: n,
+  }));
+  const f = fuentesFicticias([...escenaMetricas, ...listados]);
+  const m = crearMetricas(f);
+  const r = await m.sincronizar();
+  assert.equal(r.clase, 'ok');
+  const antes = m.calcular();
+  assert.deepEqual(antes.accesosDenegados, { numerador: 2, denominador: 8, porcentaje: 25 });
+  assert.deepEqual(await m.sincronizar(), { clase: 'ok', nuevos: 0 });
+  assert.deepEqual(m.calcular(), antes);
+  assert.deepEqual(antes, ESPERADOS);
+});

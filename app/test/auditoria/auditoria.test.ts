@@ -258,3 +258,21 @@ test('CA-N12: no hay operación para editar ni borrar entradas (typecheck)', asy
   void intentos;
   assert.equal(typeof a.sincronizar, 'function');
 });
+
+test('CA-U26: un listado da una entrada con id, origen, en, quien, accion y cantidad, sin pedidoId, que el filtro por pedido excluye', async () => {
+  const en = '2026-12-01T09:30:00.000Z';
+  const a = await auditada([
+    ...escenaMixta,
+    { id: 'permisos:4', origen: 'permisos', en, usuario: 'carla', accion: 'listado', cantidad: 5 },
+    { id: 'permisos:5', origen: 'permisos', en: '2026-12-01T09:31:00.000Z', usuario: null, accion: 'listado', cantidad: 0 },
+  ]);
+  const e4 = a.entradas().find((e) => e.id === 'permisos:4');
+  const e5 = a.entradas().find((e) => e.id === 'permisos:5');
+  assert.deepEqual(e4, { id: 'permisos:4', origen: 'permisos', en, quien: { clase: 'usuario', id: 'carla' }, accion: 'listado', cantidad: 5 });
+  assert.deepEqual(e5, { id: 'permisos:5', origen: 'permisos', en: '2026-12-01T09:31:00.000Z', quien: { clase: 'sin_identificar' }, accion: 'listado', cantidad: 0 });
+  assert.equal(e4 !== undefined && 'pedidoId' in e4, false);
+  assert.ok(Object.isFrozen(e4));
+  for (const p of ['P-0004', 'P-0201']) assert.ok(!ids(a.entradas({ pedidoId: p })).some((i) => i === 'permisos:4' || i === 'permisos:5'));
+  assert.deepEqual(await a.sincronizar(), { clase: 'ok', nuevos: 0 });
+  assert.equal(a.entradas().length, 25);
+});

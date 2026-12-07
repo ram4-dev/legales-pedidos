@@ -71,3 +71,18 @@ test('CA-P18: RegistroAccesos cumple FuenteHechos<HechoPermisos> y registrar rec
   // @ts-expect-error el hecho no lleva contenido
   await r.registrar({ ...base, cuerpo: 'x' });
 });
+
+test('CA-U16: registrar un listado guarda exactamente id, origen, en, usuario, accion y cantidad, congelado y con cursor contiguo', async () => {
+  const r = nuevo();
+  const a = await r.registrar(acceso);
+  const l = await r.registrar({ usuario: 'carla', accion: 'listado', cantidad: 4 });
+  const vacio = await r.registrar({ usuario: null, accion: 'listado', cantidad: 0 });
+  assert.deepEqual(l, { id: 'permisos:2', origen: 'permisos', en: RELOJ, usuario: 'carla', accion: 'listado', cantidad: 4 });
+  assert.deepEqual(Object.keys(l), ['id', 'origen', 'en', 'usuario', 'accion', 'cantidad']);
+  assert.deepEqual(vacio, { id: 'permisos:3', origen: 'permisos', en: RELOJ, usuario: null, accion: 'listado', cantidad: 0 });
+  assert.ok(Object.isFrozen(l) && Object.isFrozen(vacio));
+  assert.deepEqual(Object.keys(a), ['id', 'origen', 'en', 'pedidoId', 'usuario', 'accion']);
+  const leidos = await r.leerDesde(null);
+  assert.equal(leidos.clase === 'ok' ? leidos.hechos.length : -1, 3);
+  assert.equal(leidos.clase === 'ok' ? leidos.cursor : null, 'permisos:3');
+});

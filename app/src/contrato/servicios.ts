@@ -149,18 +149,23 @@ export function respuestaDetalle(x: unknown, pedidoId: string): RespuestaDetalle
   return d === undefined ? undefined : { clase: 'ok', detalle: d };
 }
 
-const ACCIONES_PERMISOS = ['acceso_permitido', 'acceso_denegado'] as const;
+const ACCIONES_ACCESO = ['acceso_permitido', 'acceso_denegado'] as const;
 
 function hechoPermisos(x: unknown): HechoPermisos | undefined {
   const h = objeto(x);
   if (h === undefined || Object.keys(h).length !== 6) return undefined;
   const id = texto(h.id);
   const en = texto(h.en);
-  const pedidoId = texto(h.pedidoId);
   const usuario = h.usuario === null ? null : texto(h.usuario);
-  const accion = ACCIONES_PERMISOS.find((a) => a === h.accion);
   if (id === undefined || numeroDeCursor('permisos', id) === undefined || h.origen !== 'permisos') return undefined;
-  if (en === undefined || Number.isNaN(Date.parse(en)) || pedidoId === undefined || usuario === undefined || accion === undefined) return undefined;
+  if (en === undefined || Number.isNaN(Date.parse(en)) || usuario === undefined) return undefined;
+  if (h.accion === 'listado') {
+    const cantidad = entero(h.cantidad, 0);
+    return cantidad === undefined ? undefined : { id, origen: 'permisos', en, usuario, accion: 'listado', cantidad };
+  }
+  const pedidoId = texto(h.pedidoId);
+  const accion = ACCIONES_ACCESO.find((a) => a === h.accion);
+  if (pedidoId === undefined || accion === undefined) return undefined;
   return { id, origen: 'permisos', en, pedidoId, usuario, accion };
 }
 
