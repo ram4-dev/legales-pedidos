@@ -27,9 +27,13 @@ test('CA-F26: Laura tiene faltan_datos, tomado y completado de su pedido y nada 
     assert.equal(r.status, 200);
     assert.deepEqual(r.cuerpo.map((n) => n['motivo']), ['faltan_datos', 'tomado', 'completado']);
     const claves = r.cuerpo.map((n) => Object.keys(n).sort());
-    assert.deepEqual(claves[0], ['en', 'estado', 'faltan', 'hechoId', 'motivo', 'para', 'pedidoId']);
-    assert.deepEqual(claves[1], ['en', 'estado', 'hechoId', 'motivo', 'para', 'pedidoId']);
-    assert.deepEqual(claves[2], ['en', 'estado', 'hechoId', 'motivo', 'para', 'pedidoId']);
+    assert.deepEqual(claves[0], ['en', 'estado', 'faltan', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
+    assert.deepEqual(claves[1], ['en', 'estado', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
+    assert.deepEqual(claves[2], ['en', 'estado', 'hechoId', 'mensaje', 'motivo', 'para', 'pedidoId', 'titulo']);
+    // El aviso de datos faltantes es un mensaje que pide cada dato y se responde en el mismo hilo.
+    assert.equal(r.cuerpo[0]?.['titulo'], `${id}: Legales necesita más datos`);
+    assert.match(String(r.cuerpo[0]?.['mensaje']), /- Contraparte: la empresa o persona con quien se firma\.\n- Propósito: para qué se necesita\./);
+    assert.match(String(r.cuerpo[0]?.['mensaje']), /Respondé este mensaje/);
     for (const n of r.cuerpo) {
       assert.equal(n['pedidoId'], id);
       assert.equal(n['para'], 'laura.gomez@empresa.test');

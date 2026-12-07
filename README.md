@@ -55,7 +55,7 @@ cd front && npm start
 Arriba de la pantalla elegís quién sos (identidades ficticias `@empresa.test`, sin contraseña). Los pasos:
 
 1. **laura** (solicitante), en «Simulador»: mandá por chat «Necesito un NDA» (`T-INC`). Sale «Pedido P-NNNN». En «Mis pedidos» queda «Incompleto» y falta «contraparte, propósito»; en «Avisos» hay un aviso «Faltan datos».
-2. **laura**: en «Mis pedidos», la tarjeta dice qué necesita Legales. «Completar datos» abre un formulario con un campo por dato que falta: cargá «Acme SA» y «evaluar integracion». También se puede responder en el hilo desde el simulador: elegí ese mensaje en «Responder a» y mandá «Es con Acme SA para evaluar integracion» (`T-RESP`). El pedido queda «En plantilla» y entra a la cola «Plantilla».
+2. **laura**: en «Avisos», «Ver el mensaje enviado» muestra el correo o chat que le pide los datos que faltan; «Mis pedidos» dice qué necesita Legales. El solicitante no usa formularios: responde ese mensaje. En el simulador elegí tu mensaje en «Responder a» y mandá «Es con Acme SA para evaluar integracion» (`T-RESP`). El pedido queda «En plantilla» y entra a la cola «Plantilla».
 3. **julia** (Legales, redacción), en «Legales»: ve el pedido en la cola «Plantilla» pero sin «Tomar»: cada persona toma solo de la cola de su tarea (si lo intenta por la API, el servidor responde «Es de otra tarea»).
 4. **carla** (Legales, plantilla): tomá el pedido. Pasa a «Tomados por mí».
 5. **pablo** (Legales, plantilla): el pedido ya no está en la cola «Plantilla», porque lo tomó Carla.

@@ -38,13 +38,12 @@ Es simulada: el selector de arriba elige uno de los 11 usuarios ficticios y el n
 | `GET /api/simulador/demo` | Archivos de la bandeja de demo del Intake |
 | `POST /api/simulador/demo` | Procesa un archivo (o todos) con su remitente original |
 | `GET /api/mis-pedidos` | Los IDs de los pedidos propios |
-| `POST /api/pedidos/{id}/completar` | El solicitante de un pedido incompleto manda los datos que faltan (`{campos: {tipo?, contraparte?, proposito?, objeto_servicio?, plazo?}}`, hasta 200 caracteres cada uno). El servidor los escribe como respuesta en el hilo del pedido, una línea `Etiqueta: valor` por dato, y los lee el Intake real. Devuelve lo que todavía falta |
 | `GET /pedidos/{id}/estado` | Estado del pedido, resuelto por `api-permisos` |
 | `GET /pedidos/{id}` | Estado y, solo para quien tomó el pedido, contenido y adjuntos (`api-permisos`) |
 | `GET /api/legales/tablero` | Incompletos, colas por ruta y «Tomados por mí» (solo Legales) |
 | `POST /api/legales/acciones` | `tomar`, `escalar`, `marcar_listo` y `completar`, con `requestId` (solo Legales) |
 | `POST /api/legales/versiones` | Sube una versión del documento, hasta 1 MB (solo Legales) |
-| `GET /api/notificaciones` | Avisos, sin contenido |
+| `GET /api/notificaciones` | Avisos, sin contenido del pedido, cada uno con el texto que recibe el solicitante (`titulo` y `mensaje`) |
 | `GET /api/auditoria` | Auditoría, con `?pedidoId=` opcional (solo admin) |
 | `GET /api/metricas` | Indicadores (solo admin) |
 
@@ -52,7 +51,7 @@ Cuerpos JSON de hasta 16 KiB (1,5 MiB en versiones). Cualquier otra ruta o méto
 
 ## Qué ve cada rol
 
-- **Solicitante** (`laura`, `ana`, `sofia`, `martin`, `diego`): Simulador, Mis pedidos (con «Buscar por ID») y Avisos propios. Ve estado, responsable y qué falta, nunca contenido. Si a un pedido le faltan datos, «Completar datos» abre un formulario con un campo por dato que falta (el tipo se elige de una lista; el documento adjunto se manda respondiendo el correo).
+- **Solicitante** (`laura`, `ana`, `sofia`, `martin`, `diego`): Simulador, Mis pedidos (con «Buscar por ID») y Avisos propios. Ve estado, responsable y qué falta, nunca contenido. Si a un pedido le faltan datos, el aviso es un mensaje (`titulo` y `mensaje`, redactados por `redactarAviso` de Notificaciones) que pide cada dato y se responde en el mismo hilo; en la demo, con «Responder a» del simulador. No hay formulario: el solicitante no usa la aplicación.
 - **Legales** (`carla`, `pablo`, `julia`, `tomas`): además, el tablero: resumen, «Tomados por mí», una columna por cola con «Tomar» solo en la de su tarea, e incompletos con lo que les falta. «Ver» abre el detalle en un diálogo encima de todo, que se cierra con Escape o con la cruz. Solo quien tomó un pedido ve su contenido y adjuntos.
 - **Empleado** (`beto`): ve lo propio; el pedido de otro da «No encontrado».
 - **Admin** (`irene`): Auditoría, Métricas y todos los avisos. Sobre un pedido es otro empleado: 404 y nunca contenido. No manda mensajes, pero puede cargar la bandeja de demo.

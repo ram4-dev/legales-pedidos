@@ -3,12 +3,12 @@ import { crearAuditoria } from '../../../app/src/auditoria/index.ts';
 import type { EntradaAuditoria } from '../../../app/src/auditoria/index.ts';
 import { crearMetricas } from '../../../app/src/metricas/index.ts';
 import type { Indicadores } from '../../../app/src/metricas/index.ts';
-import { crearNotificaciones } from '../../../app/src/notificaciones/index.ts';
-import type { Notificacion } from '../../../app/src/notificaciones/index.ts';
+import { crearNotificaciones, redactarAviso } from '../../../app/src/notificaciones/index.ts';
+import type { MensajeAviso, Notificacion } from '../../../app/src/notificaciones/index.ts';
 import type { ResultadoSync } from '../../../app/src/lectura/index.ts';
 import { comandosDeTriage } from '../../../app/src/triage/triage.ts';
 import { RUTAS, camposVisibles, esAdmin, esDeLegales, rolSobre } from '../../../app/src/contrato/index.ts';
-import type { Cursor, ErrorGestor, EstadoPedido, Faltante, Ruta, TipoConocido, TipoPedido, Usuario, UsuarioId } from '../../../app/src/contrato/index.ts';
+import type { Cursor, ErrorGestor, EstadoPedido, Faltante, Ruta, TipoPedido, Usuario, UsuarioId } from '../../../app/src/contrato/index.ts';
 import type { Dependencias } from '../../../api-permisos/src/consulta.ts';
 import { RegistroAccesos } from '../../../api-permisos/src/registro.ts';
 import { createHash } from 'node:crypto';
@@ -24,20 +24,6 @@ export type ResultadoEnvio =
   | { readonly clase: 'procesado'; readonly pedidoId: string; readonly mensaje: string }
   | { readonly clase: 'no_encontrado' }
   | { readonly clase: 'error'; readonly error: 'cuerpo_vacio' };
-// Datos que el solicitante completa desde la pantalla: viajan como una respuesta en el hilo y los lee el Intake.
-export type CampoCompletable = 'tipo' | 'contraparte' | 'proposito' | 'objeto_servicio' | 'plazo';
-export const CAMPOS_COMPLETABLES: readonly CampoCompletable[] = ['tipo', 'contraparte', 'proposito', 'objeto_servicio', 'plazo'];
-export const TIPOS_ELEGIBLES: readonly TipoConocido[] = ['nda', 'proveedor', 'revision_documento'];
-export const TOPE_CAMPO = 200;
-export type ResultadoCompletar =
-  | { readonly clase: 'procesado'; readonly pedidoId: string; readonly mensaje: string; readonly falta: readonly Faltante[] }
-  | { readonly clase: 'no_encontrado' }
-  | { readonly clase: 'error'; readonly error: 'sin_datos' | 'transicion_invalida' };
-const ETIQUETA_CAMPO: Readonly<Record<Exclude<CampoCompletable, 'tipo'>, string>> = {
-  contraparte: 'Contraparte', proposito: 'Propósito', objeto_servicio: 'Objeto del servicio', plazo: 'Plazo',
-};
-const TEXTO_TIPO: Readonly<Record<TipoConocido, string>> = { nda: 'NDA', proveedor: 'contrato con proveedor', revision_documento: 'revisión de documento' };
-
 export interface Enviado { readonly mensaje: string; readonly canal: CanalSimulado; readonly pedidoId: string; readonly en: string }
 
 export interface ArchivoDemo { readonly archivo: string; readonly canal: CanalSimulado }
@@ -64,7 +50,6 @@ export const TOPE_VERSION = 1024 * 1024;   // bytes decodificados
 export interface Circuito {
   readonly permisos: Dependencias;
   recibir(por: Usuario, m: MensajeSimulado): Promise<ResultadoEnvio>;
-  completar(por: Usuario, pedidoId: string, campos: Readonly<Partial<Record<CampoCompletable, string>>>): Promise<ResultadoCompletar>;
   enviados(por: Usuario): Promise<readonly Enviado[]>;
   archivosDemo(): Promise<readonly ArchivoDemo[]>;
   cargarDemo(archivo?: string): Promise<ResultadoDemo>;
@@ -72,7 +57,7 @@ export interface Circuito {
   accion(por: Usuario, p: PedidoAccion): Promise<ResultadoAccion>;
   subirVersion(por: Usuario, p: PedidoVersion): Promise<ResultadoAccion>;
   tablero(u: Usuario): Promise<Tablero | undefined>;
-  notificaciones(u: Usuario): Promise<readonly Notificacion[]>;
+  notificaciones(u: Usuario): Promise<readonly (Notificacion & MensajeAviso)[]>;
   auditoria(u: Usuario, pedidoId?: string): Promise<readonly EntradaAuditoria[] | undefined>;
   metricas(u: Usuario): Promise<Indicadores | undefined>;
 }
@@ -129,24 +114,6 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
     ...(o.avisar === undefined ? {} : { avisar: o.avisar }),
   };
 
-  // Entra un mensaje del simulador al Intake real y lo registra como enviado por `por`.
-  async function ingresar(por: Usuario, m: MensajeSimulado, hilo: string[]): Promise<{ pedidoId: string; mensaje: string }> {
-    const n = ++contador;
-    const idOrigen = m.canal === 'correo' ? `sim-${n}@empresa.test` : `chat:sim-${n}`;
-    const en = reloj();
-    const entrante: MensajeEntrante = {
-      canal: m.canal, idOrigen, hiloOrigen: hilo, remitente: por.email.toLowerCase(), recibidoEn: en,
-      ...(m.canal === 'correo' && m.asunto !== undefined && m.asunto.trim() !== '' ? { asunto: m.asunto } : {}),
-      cuerpo: m.cuerpo, adjuntos: [],
-    };
-    const r = store.procesarNuevos({ mensajes: [entrante] })[0];
-    if (r === undefined || r.clase !== 'procesado') throw new Error('mensaje_no_procesado');
-    await bombear();
-    const mensaje = `m-${mensajes.size + 1}`;
-    mensajes.set(mensaje, { idOrigen, remitente: entrante.remitente, canal: m.canal, pedidoId: r.pedidoId, en });
-    return { pedidoId: r.pedidoId, mensaje };
-  }
-
   return {
     permisos,
     recibir: (por, m) => enSerie(async (): Promise<ResultadoEnvio> => {
@@ -158,30 +125,20 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
         if (previo === undefined || previo.remitente !== por.email.toLowerCase()) return { clase: 'no_encontrado' };
         hilo = [previo.idOrigen];
       }
-      return { clase: 'procesado', ...(await ingresar(por, m, hilo)) };
-    }),
-    // Solo el solicitante de un pedido incompleto; cada dato va en su línea «Etiqueta: valor», que el Intake ya sabe leer.
-    completar: (por, pedidoId, campos) => enSerie(async (): Promise<ResultadoCompletar> => {
-      if (por.rol === 'admin') return { clase: 'no_encontrado' };
-      const i = store.leerResultado().pedidos.find((p) => p.id === pedidoId);
-      if (i === undefined || rolSobre(por, fichaDe(i, await gestor.pedido(pedidoId))) !== 'solicitante') return { clase: 'no_encontrado' };
-      if (i.estado !== 'incompleto') return { clase: 'error', error: 'transicion_invalida' };
-      const faltan = new Set<string>(i.faltantes);
-      const lineas: string[] = [];
-      for (const campo of CAMPOS_COMPLETABLES) {
-        const valor = campos[campo]?.replace(/\s+/gu, ' ').trim();
-        if (valor === undefined || valor === '' || !faltan.has(campo)) continue;
-        if (campo === 'tipo') lineas.push(`Tipo de pedido: ${TEXTO_TIPO[valor as TipoConocido]}`);
-        else lineas.push(`${ETIQUETA_CAMPO[campo]}: ${valor}`);
-      }
-      if (lineas.length === 0) return { clase: 'error', error: 'sin_datos' };
-      const ultimo = i.mensajes[i.mensajes.length - 1];
-      if (ultimo === undefined) return { clase: 'no_encontrado' };
-      const canal: CanalSimulado = ultimo.startsWith('chat:') ? 'chat' : 'correo';
-      const r = await ingresar(por, { canal, cuerpo: lineas.join('\n') }, [ultimo]);
-      const despues = store.leerResultado().pedidos.find((p) => p.id === r.pedidoId);
-      const falta = despues === undefined ? [] : fichaDe(despues, await gestor.pedido(r.pedidoId)).falta;
-      return { clase: 'procesado', pedidoId: r.pedidoId, mensaje: r.mensaje, falta };
+      const n = ++contador;
+      const idOrigen = m.canal === 'correo' ? `sim-${n}@empresa.test` : `chat:sim-${n}`;
+      const en = reloj();
+      const entrante: MensajeEntrante = {
+        canal: m.canal, idOrigen, hiloOrigen: hilo, remitente: por.email.toLowerCase(), recibidoEn: en,
+        ...(m.canal === 'correo' && m.asunto !== undefined && m.asunto.trim() !== '' ? { asunto: m.asunto } : {}),
+        cuerpo: m.cuerpo, adjuntos: [],
+      };
+      const r = store.procesarNuevos({ mensajes: [entrante] })[0];
+      if (r === undefined || r.clase !== 'procesado') throw new Error('mensaje_no_procesado');
+      await bombear();
+      const mensaje = `m-${mensajes.size + 1}`;
+      mensajes.set(mensaje, { idOrigen, remitente: entrante.remitente, canal: m.canal, pedidoId: r.pedidoId, en });
+      return { clase: 'procesado', pedidoId: r.pedidoId, mensaje };
     }),
     enviados: (por) => enSerie(async () =>
       [...mensajes].filter(([, r]) => r.remitente === por.email.toLowerCase())
@@ -236,7 +193,9 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
     notificaciones: (u) => enSerie(async () => {
       sincronizado(await avisosDeLegales.sincronizar());
       const email = u.email.toLowerCase();
-      return esAdmin(u) ? avisosDeLegales.bandeja() : avisosDeLegales.bandeja().filter((n) => n.para === email);
+      const propias = esAdmin(u) ? avisosDeLegales.bandeja() : avisosDeLegales.bandeja().filter((n) => n.para === email);
+      // Con el texto que recibe el solicitante: un correo o chat, nunca un formulario.
+      return propias.map((n) => ({ ...n, ...redactarAviso(n) }));
     }),
     auditoria: (u, pedidoId) => enSerie(async () => {
       if (!esAdmin(u)) return undefined;

@@ -6,8 +6,7 @@ import { CANALES, USUARIOS, esDeLegales, usuarioPorId } from '../../../app/src/c
 import type { Usuario } from '../../../app/src/contrato/index.ts';
 import { crearManejador } from '../../../api-permisos/src/http.ts';
 import { crearCircuito } from './circuito.ts';
-import { CAMPOS_COMPLETABLES, TIPOS_ELEGIBLES, TOPE_CAMPO } from './circuito.ts';
-import type { AccionLegales, CampoCompletable, Circuito, MensajeSimulado, ResultadoAccion } from './circuito.ts';
+import type { AccionLegales, Circuito, MensajeSimulado, ResultadoAccion } from './circuito.ts';
 import { servirEstatico } from './estaticos.ts';
 import { crearReloj } from './reloj.ts';
 
@@ -68,7 +67,6 @@ const publico = (u: Usuario): Record<string, string> =>
 
 const ACCIONES: readonly string[] = ['tomar', 'escalar', 'marcar_listo', 'completar'];
 const ID_PEDIDO = /^P-\d{4,}$/;
-const RUTA_COMPLETAR = /^\/api\/pedidos\/(P-\d{4,})\/completar$/;
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const requestIdValido = (v: unknown): v is string => typeof v === 'string' && v.length >= 1 && v.length <= 100;
@@ -139,24 +137,6 @@ async function enviarMensaje(req: IncomingMessage, res: ServerResponse, u: Usuar
   else responderJson(res, 200, { pedidoId: r.pedidoId, mensaje: r.mensaje });
 }
 
-// Cuerpo: {campos: {contraparte?, proposito?, objeto_servicio?, plazo?, tipo?}}, cada valor texto de hasta TOPE_CAMPO.
-async function completarDatos(req: IncomingMessage, res: ServerResponse, u: Usuario, circuito: Circuito, pedidoId: string): Promise<void> {
-  const l = await leerJson(req);
-  if (!l.ok) { responderJson(res, l.error === 'muy_grande' ? 413 : 400, { clase: 'error', error: l.error }); return; }
-  const campos = esObjeto(l.valor) ? l.valor['campos'] : undefined;
-  if (!esObjeto(campos)) { error400(res, 'json_invalido'); return; }
-  const limpios: Partial<Record<CampoCompletable, string>> = {};
-  for (const [clave, valor] of Object.entries(campos)) {
-    if (!(CAMPOS_COMPLETABLES as readonly string[]).includes(clave) || typeof valor !== 'string' || valor.length > TOPE_CAMPO) { error400(res, 'json_invalido'); return; }
-    if (clave === 'tipo' && valor !== '' && !(TIPOS_ELEGIBLES as readonly string[]).includes(valor)) { error400(res, 'json_invalido'); return; }
-    limpios[clave as CampoCompletable] = valor;
-  }
-  const r = await circuito.completar(u, pedidoId, limpios);
-  if (r.clase === 'no_encontrado') noEncontrado(res);
-  else if (r.clase === 'error') responderJson(res, r.error === 'sin_datos' ? 400 : 409, r);
-  else responderJson(res, 200, { pedidoId: r.pedidoId, mensaje: r.mensaje, falta: r.falta });
-}
-
 async function responder(
   req: IncomingMessage, res: ServerResponse, circuito: Circuito, permisos: RequestListener, avisar: (linea: string) => void,
 ): Promise<void> {
@@ -193,8 +173,6 @@ async function responder(
       }
       if (req.method === 'POST' && ruta === '/api/legales/acciones') { await accionLegales(req, res, u, circuito); return; }
       if (req.method === 'POST' && ruta === '/api/legales/versiones') { await versionLegales(req, res, u, circuito); return; }
-      const completar = RUTA_COMPLETAR.exec(ruta)?.[1];
-      if (req.method === 'POST' && completar !== undefined) { await completarDatos(req, res, u, circuito, completar); return; }
       if (req.method === 'GET' && ruta === '/api/mis-pedidos') { responderJson(res, 200, await circuito.misPedidos(u)); return; }
       noEncontrado(res);
       return;

@@ -26,7 +26,7 @@ export function VistaAvisos(): React.ReactElement {
 
   return (
     <section data-testid="vista-avisos" className="grid gap-6">
-      <Encabezado titulo="Avisos" descripcion="Lo que el circuito te avisó por correo o chat." />
+      <Encabezado titulo="Avisos" descripcion="Los correos o chats que el circuito te mandó. Para sumar datos se responde ese mismo mensaje." />
       <div data-testid="avisos">
         {avisos === null ? null : avisos.length === 0 ? (
           <Empty className="border border-dashed">
@@ -54,6 +54,15 @@ export function VistaAvisos(): React.ReactElement {
                     </div>
                     {faltan === '' ? null : <p className="text-sm">Falta: <span data-campo="faltan" className="font-medium">{faltan}</span></p>}
                     {typeof n['para'] === 'string' ? <p className="text-muted-foreground truncate text-xs">Para: <span data-campo="para">{n['para']}</span></p> : null}
+                    {typeof n['mensaje'] === 'string' ? (
+                      <details className="group mt-1">
+                        <summary className="text-primary flex min-h-11 cursor-pointer items-center text-sm font-medium">Ver el mensaje enviado</summary>
+                        <div data-campo="mensaje" className="bg-muted/60 grid gap-2 rounded-xl p-3 text-sm">
+                          <p className="font-medium">{texto(n['titulo'])}</p>
+                          <p className="whitespace-pre-line">{n['mensaje']}</p>
+                        </div>
+                      </details>
+                    ) : null}
                   </div>
                 </li>
               );
