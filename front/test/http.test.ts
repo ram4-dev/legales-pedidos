@@ -86,7 +86,7 @@ test('CA-F1: GET / sirve la interfaz con CSP y nosniff; /estilos.css sirve CSS',
 test('CA-F4: /navegador/<nombre>.ts se sirve como JavaScript sin tipos', async () => {
   const s = await levantar();
   try {
-    for (const nombre of ['app', 'api', 'dom', 'textos', 'simulador', 'pedidos', 'legales']) {
+    for (const nombre of ['app', 'api', 'dom', 'textos', 'simulador', 'pedidos', 'legales', 'transversales']) {
       const r = await pedir(s.puerto, { ruta: `/navegador/${nombre}.ts` });
       assert.equal(r.status, 200, nombre);
       assert.equal(r.cabeceras['content-type'], 'text/javascript; charset=utf-8');

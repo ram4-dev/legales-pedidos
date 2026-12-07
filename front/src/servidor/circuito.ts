@@ -1,6 +1,13 @@
 import { crearGestorEnMemoria, crearRepositorioEnMemoria } from '../../../app/src/gestor/memoria.ts';
+import { crearAuditoria } from '../../../app/src/auditoria/index.ts';
+import type { EntradaAuditoria } from '../../../app/src/auditoria/index.ts';
+import { crearMetricas } from '../../../app/src/metricas/index.ts';
+import type { Indicadores } from '../../../app/src/metricas/index.ts';
+import { crearNotificaciones } from '../../../app/src/notificaciones/index.ts';
+import type { Notificacion } from '../../../app/src/notificaciones/index.ts';
+import type { ResultadoSync } from '../../../app/src/lectura/index.ts';
 import { comandosDeTriage } from '../../../app/src/triage/triage.ts';
-import { RUTAS, camposVisibles, esDeLegales, rolSobre } from '../../../app/src/contrato/index.ts';
+import { RUTAS, camposVisibles, esAdmin, esDeLegales, rolSobre } from '../../../app/src/contrato/index.ts';
 import type { Cursor, ErrorGestor, EstadoPedido, Faltante, Ruta, TipoPedido, Usuario, UsuarioId } from '../../../app/src/contrato/index.ts';
 import type { Dependencias } from '../../../api-permisos/src/consulta.ts';
 import { RegistroAccesos } from '../../../api-permisos/src/registro.ts';
@@ -50,6 +57,9 @@ export interface Circuito {
   accion(por: Usuario, p: PedidoAccion): Promise<ResultadoAccion>;
   subirVersion(por: Usuario, p: PedidoVersion): Promise<ResultadoAccion>;
   tablero(u: Usuario): Promise<Tablero | undefined>;
+  notificaciones(u: Usuario): Promise<readonly Notificacion[]>;
+  auditoria(u: Usuario, pedidoId?: string): Promise<readonly EntradaAuditoria[] | undefined>;
+  metricas(u: Usuario): Promise<Indicadores | undefined>;
 }
 export interface OpcionesCircuito { readonly reloj?: () => string; readonly bandejaDemo: string; readonly avisar?: (linea: string) => void }
 
@@ -61,6 +71,11 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
   const gestor = crearGestorEnMemoria({ ahora: reloj });
   const repo = crearRepositorioEnMemoria({ ahora: reloj });
   const registro = new RegistroAccesos(reloj);
+  const fuentes = { intake: store, gestor, permisos: registro };
+  const avisosDeLegales = crearNotificaciones({ intake: store, gestor });
+  const auditoria = crearAuditoria(fuentes);
+  const indicadores = crearMetricas(fuentes);
+  const sincronizado = (r: ResultadoSync): void => { if (r.clase !== 'ok') throw new Error('cursor_invalido'); };
   const mensajes = new Map<string, Registrado>();
   let contador = 0;
   let cursorIntake: Cursor | null = null;
@@ -174,6 +189,21 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
         colas,
         mios: filasDe([...delGestor.values()].filter((g) => 'responsable' in g && g.responsable === u.id)),
       };
+    }),
+    notificaciones: (u) => enSerie(async () => {
+      sincronizado(await avisosDeLegales.sincronizar());
+      const email = u.email.toLowerCase();
+      return esAdmin(u) ? avisosDeLegales.bandeja() : avisosDeLegales.bandeja().filter((n) => n.para === email);
+    }),
+    auditoria: (u, pedidoId) => enSerie(async () => {
+      if (!esAdmin(u)) return undefined;
+      sincronizado(await auditoria.sincronizar());
+      return auditoria.entradas(pedidoId === undefined ? undefined : { pedidoId });
+    }),
+    metricas: (u) => enSerie(async () => {
+      if (!esAdmin(u)) return undefined;
+      sincronizado(await indicadores.sincronizar());
+      return indicadores.calcular();
     }),
     archivosDemo: () => enSerie(() => listarDemo(o.bandejaDemo)),
     cargarDemo: (archivo) => enSerie(async (): Promise<ResultadoDemo> => {

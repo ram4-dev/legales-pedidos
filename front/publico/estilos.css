@@ -77,3 +77,4 @@ td { display: block; padding: var(--e1) 0; }
 .lista li { padding: var(--e1) 0; }
 .tarjeta { margin-bottom: var(--e3); padding: var(--e3); border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
 .tarjeta p { margin: var(--e1) 0; }
+th[scope="row"] { text-align: left; }

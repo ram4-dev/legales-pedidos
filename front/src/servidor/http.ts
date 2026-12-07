@@ -142,6 +142,7 @@ async function responder(
 ): Promise<void> {
   try {
     const ruta = (req.url ?? '').split('?', 1)[0] ?? '';
+    const consulta = new URLSearchParams((req.url ?? '').split('?').slice(1).join('?'));
     if (ruta.startsWith('/pedidos/')) { permisos(req, res); return; }
     if (req.method === 'GET' && ruta === '/api/usuarios') {
       responderJson(res, 200, USUARIOS.map(publico));
@@ -154,6 +155,17 @@ async function responder(
       if (req.method === 'GET' && ruta === '/api/simulador/enviados') { responderJson(res, 200, await circuito.enviados(u)); return; }
       if (req.method === 'GET' && ruta === '/api/simulador/demo') { responderJson(res, 200, await circuito.archivosDemo()); return; }
       if (req.method === 'POST' && ruta === '/api/simulador/demo') { await cargarDemo(req, res, circuito); return; }
+      if (req.method === 'GET' && ruta === '/api/notificaciones') { responderJson(res, 200, await circuito.notificaciones(u)); return; }
+      if (req.method === 'GET' && ruta === '/api/auditoria') {
+        const a = await circuito.auditoria(u, consulta.get('pedidoId') ?? undefined);
+        if (a === undefined) noEncontrado(res); else responderJson(res, 200, a);
+        return;
+      }
+      if (req.method === 'GET' && ruta === '/api/metricas') {
+        const m = await circuito.metricas(u);
+        if (m === undefined) noEncontrado(res); else responderJson(res, 200, m);
+        return;
+      }
       if (req.method === 'GET' && ruta === '/api/legales/tablero') {
         const t = await circuito.tablero(u);
         if (t === undefined) noEncontrado(res); else responderJson(res, 200, t);
