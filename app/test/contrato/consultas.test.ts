@@ -333,7 +333,8 @@ test('CA-U9: decisorHttp pregunta por POST y devuelve lo validado; ante cada fal
       // la respuesta del modo "otra consulta" es válida para visibles; lo que importa es que acceso niegue
       if (nombre !== 'respuesta de la otra consulta') assert.deepEqual(v, [], nombre);
       assert.equal(a, 'denegado', nombre);
-      assert.ok(avisos.length >= 1 && avisos.every((l) => l === AVISO_DECISOR), nombre);
+      // una línea por consulta negada: dos, salvo si la respuesta de visibles es válida (solo niega acceso)
+      assert.deepEqual(avisos, nombre === 'respuesta de la otra consulta' ? [AVISO_DECISOR] : [AVISO_DECISOR, AVISO_DECISOR], nombre);
       for (const l of avisos) for (const prohibido of [url, SECRETO, 't=', 'P-0', '@']) assert.ok(!l.includes(prohibido), `${nombre}: ${prohibido}`);
     };
     if (urlFija !== undefined) await probar(urlFija);

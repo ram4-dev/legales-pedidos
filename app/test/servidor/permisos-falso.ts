@@ -30,7 +30,9 @@ export async function levantarPermisosFalso(modo: ModoPermisos): Promise<Permiso
       if (modo === 'basura') { responder(res, 200, 'no es json'); return; }
       if (req.url === RUTA_VISIBLES) {
         const ids = fichasPedidas(cuerpo);
-        const decision = (id: string): Record<string, unknown> => ({ id, rol: 'legales_responsable', campos: [...CAMPOS_VISIBLES] });
+        // Con un solicitante la respuesta es la de un solicitante: si app la aceptara, «mis pedidos» no daría [].
+        const rol = (cuerpo as { usuario?: unknown } | null)?.usuario === 'laura' ? 'solicitante' : 'legales_responsable';
+        const decision = (id: string): Record<string, unknown> => ({ id, rol, campos: [...CAMPOS_VISIBLES] });
         const visibles = modo === 'vacio' ? []
           : modo === 'clave_de_mas' ? ids.map((id) => ({ ...decision(id), estado: 'x' }))
             : [...ids.map(decision), decision('P-9999')];
