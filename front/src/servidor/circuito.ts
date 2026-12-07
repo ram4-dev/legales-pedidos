@@ -7,6 +7,7 @@ import { RegistroAccesos } from '../../../api-permisos/src/registro.ts';
 import { createHash } from 'node:crypto';
 import { abrirStore } from '../../../intake/src/store.ts';
 import type { MensajeEntrante } from '../../../intake/src/tipos.ts';
+import { leerArchivoDemo, leerTodaLaDemo, listarDemo } from './demo.ts';
 import { detalleDe, fichaDe } from './ficha.ts';
 import { crearReloj } from './reloj.ts';
 
@@ -17,6 +18,11 @@ export type ResultadoEnvio =
   | { readonly clase: 'no_encontrado' }
   | { readonly clase: 'error'; readonly error: 'cuerpo_vacio' };
 export interface Enviado { readonly mensaje: string; readonly canal: CanalSimulado; readonly pedidoId: string; readonly en: string }
+
+export interface ArchivoDemo { readonly archivo: string; readonly canal: CanalSimulado }
+export type ResultadoDemo =
+  | { readonly clase: 'ok'; readonly procesados: number; readonly repetidos: number; readonly errores: number }
+  | { readonly clase: 'no_encontrado' };
 
 export type AccionLegales = 'tomar' | 'escalar' | 'marcar_listo' | 'completar';
 export interface PedidoAccion { readonly requestId: string; readonly tipo: AccionLegales; readonly pedidoId: string }
@@ -38,6 +44,8 @@ export interface Circuito {
   readonly permisos: Dependencias;
   recibir(por: Usuario, m: MensajeSimulado): Promise<ResultadoEnvio>;
   enviados(por: Usuario): Promise<readonly Enviado[]>;
+  archivosDemo(): Promise<readonly ArchivoDemo[]>;
+  cargarDemo(archivo?: string): Promise<ResultadoDemo>;
   misPedidos(u: Usuario): Promise<readonly string[]>;
   accion(por: Usuario, p: PedidoAccion): Promise<ResultadoAccion>;
   subirVersion(por: Usuario, p: PedidoVersion): Promise<ResultadoAccion>;
@@ -166,6 +174,24 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
         colas,
         mios: filasDe([...delGestor.values()].filter((g) => 'responsable' in g && g.responsable === u.id)),
       };
+    }),
+    archivosDemo: () => enSerie(() => listarDemo(o.bandejaDemo)),
+    cargarDemo: (archivo) => enSerie(async (): Promise<ResultadoDemo> => {
+      if (archivo !== undefined && !(await listarDemo(o.bandejaDemo)).some((a) => a.archivo === archivo)) return { clase: 'no_encontrado' };
+      const { mensajes: entrantes, errores } = archivo === undefined ? await leerTodaLaDemo(o.bandejaDemo) : await leerArchivoDemo(o.bandejaDemo, archivo);
+      const resultados = store.procesarNuevos({ mensajes: entrantes, errores });
+      let procesados = 0;
+      let repetidos = 0;
+      for (const r of resultados) {
+        if (r.clase === 'ya_procesado') { repetidos++; continue; }
+        if (r.clase !== 'procesado') continue;
+        procesados++;
+        const m = entrantes.find((e) => e.idOrigen === r.idOrigen);
+        if (m === undefined) continue;
+        mensajes.set(`m-${mensajes.size + 1}`, { idOrigen: m.idOrigen, remitente: m.remitente, canal: m.canal, pedidoId: r.pedidoId, en: m.recibidoEn });
+      }
+      await bombear();
+      return { clase: 'ok', procesados, repetidos, errores: errores.length };
     }),
     misPedidos: (u) => enSerie(async () => {
       const ids: string[] = [];

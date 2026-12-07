@@ -59,7 +59,39 @@ export function vistaSimulador(): HTMLElement {
     });
   });
 
+  // Bandeja de demo: los mensajes conservan su remitente original, no la identidad elegida.
+  const archivo = el('select', { 'data-testid': 'demo-archivo', id: 'demo-archivo' });
+  const mandarDemo = el('button', { type: 'button', 'data-testid': 'demo-enviar' }, 'Mandar');
+  const cargarTodo = el('button', { type: 'button', 'data-testid': 'demo-cargar-todo' }, 'Cargar todo');
+  const demoResultado = el('p', { 'data-testid': 'demo-resultado' });
+
+  async function cargarArchivos(): Promise<void> {
+    const r = await pedir('GET', '/api/simulador/demo');
+    if (r.status !== 200 || !esLista(r.cuerpo)) { mostrarMensaje(textoStatus(r.status), true); return; }
+    reemplazar(archivo, ...(r.cuerpo as unknown as { archivo: string; canal: string }[]).map((a) =>
+      el('option', { value: a.archivo }, `${a.archivo} · ${CANALES[a.canal] ?? a.canal}`)));
+  }
+
+  async function enviarDemo(nombre?: string): Promise<void> {
+    mostrarMensaje('');
+    const r = await pedir('POST', '/api/simulador/demo', nombre === undefined ? {} : { archivo: nombre });
+    if (r.status !== 200 || typeof r.cuerpo !== 'object' || r.cuerpo === null) {
+      demoResultado.textContent = '';
+      mostrarMensaje(textoStatus(r.status), true);
+      return;
+    }
+    const { procesados, repetidos, errores } = r.cuerpo as { procesados: number; repetidos: number; errores: number };
+    demoResultado.textContent = nombre !== undefined && procesados === 0 && repetidos === 1 && errores === 0
+      ? 'Ya procesado'
+      : `${procesados} procesados, ${repetidos} repetidos, ${errores} ${errores === 1 ? 'error de lectura' : 'errores de lectura'}`;
+    await cargarEnviados();
+  }
+
+  mandarDemo.addEventListener('click', () => { void conEspera(mandarDemo, () => enviarDemo(archivo.value)); });
+  cargarTodo.addEventListener('click', () => { void conEspera(cargarTodo, () => enviarDemo()); });
+
   void cargarEnviados();
+  void cargarArchivos();
   return el('section', { class: 'vista', 'data-testid': 'vista-simulador' },
     el('h2', {}, 'Simulador'),
     el('p', { class: 'secundario' }, 'Mandá un mensaje como si llegara por correo o por chat.'),
@@ -68,5 +100,9 @@ export function vistaSimulador(): HTMLElement {
     el('div', { class: 'campo' }, el('label', { for: 'sim-cuerpo' }, 'Mensaje'), cuerpo),
     el('div', { class: 'campo' }, el('label', { for: 'sim-responde-a' }, 'Responder a'), responde),
     enviar, resultado,
-    el('h3', {}, 'Enviados'), lista);
+    el('h3', {}, 'Enviados'), lista,
+    el('h3', {}, 'Bandeja de demo'),
+    el('p', { class: 'secundario' }, 'Cada mensaje conserva su remitente original.'),
+    el('div', { class: 'campo' }, el('label', { for: 'demo-archivo' }, 'Archivo'), archivo),
+    mandarDemo, cargarTodo, demoResultado);
 }

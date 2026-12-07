@@ -79,6 +79,15 @@ function resultadoAccion(res: ServerResponse, r: ResultadoAccion): void {
   } else responderJson(res, 200, r);
 }
 
+async function cargarDemo(req: IncomingMessage, res: ServerResponse, circuito: Circuito): Promise<void> {
+  const l = await leerJson(req);
+  if (!l.ok) { responderJson(res, l.error === 'muy_grande' ? 413 : 400, { clase: 'error', error: l.error }); return; }
+  if (!esObjeto(l.valor) || (l.valor['archivo'] !== undefined && typeof l.valor['archivo'] !== 'string')) { error400(res, 'json_invalido'); return; }
+  const r = await circuito.cargarDemo(l.valor['archivo']);
+  if (r.clase === 'no_encontrado') noEncontrado(res);
+  else responderJson(res, 200, { procesados: r.procesados, repetidos: r.repetidos, errores: r.errores });
+}
+
 async function accionLegales(req: IncomingMessage, res: ServerResponse, u: Usuario, circuito: Circuito): Promise<void> {
   if (!esDeLegales(u)) { noEncontrado(res); return; }
   const l = await leerJson(req);
@@ -143,6 +152,8 @@ async function responder(
       if (u === undefined) { noEncontrado(res); return; }
       if (req.method === 'POST' && ruta === '/api/simulador/mensajes') { await enviarMensaje(req, res, u, circuito); return; }
       if (req.method === 'GET' && ruta === '/api/simulador/enviados') { responderJson(res, 200, await circuito.enviados(u)); return; }
+      if (req.method === 'GET' && ruta === '/api/simulador/demo') { responderJson(res, 200, await circuito.archivosDemo()); return; }
+      if (req.method === 'POST' && ruta === '/api/simulador/demo') { await cargarDemo(req, res, circuito); return; }
       if (req.method === 'GET' && ruta === '/api/legales/tablero') {
         const t = await circuito.tablero(u);
         if (t === undefined) noEncontrado(res); else responderJson(res, 200, t);
