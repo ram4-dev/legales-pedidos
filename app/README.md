@@ -1,6 +1,6 @@
 # app
 
-`app/` es la aplicación de pedidos de Legales. Hoy tiene el contrato (`src/contrato/`: los tipos, las reglas y los datos ficticios que importan todos los módulos), el Triage (`src/triage/`, mock sin estado) y el Gestor de pedidos (`src/gestor/`, en memoria y con mocks sin estado para tests), el lector común de hechos (`src/lectura/`) los módulos transversales de #23 (`src/notificaciones/`, `src/auditoria/`, `src/metricas/`) y el servicio app (`src/servidor/`, #33), que los conecta en un servidor HTTP. Cada módulo nuevo va en su carpeta de `src/`.
+`app/` es la aplicación de pedidos de Legales. Hoy tiene el contrato (`src/contrato/`: los tipos, las reglas y los datos ficticios que importan todos los módulos), el Triage (`src/triage/`, mock sin estado) y el Gestor de pedidos (`src/gestor/`, en memoria y con mocks sin estado para tests), el lector común de hechos (`src/lectura/`), los módulos transversales de #23 (`src/notificaciones/`, `src/auditoria/`, `src/metricas/`) y el servicio app (`src/servidor/`, #33), que los conecta en un servidor HTTP. Cada módulo nuevo va en su carpeta de `src/`.
 
 ## Comandos
 
