@@ -74,6 +74,7 @@ test('Diego pide por correo, recibe la respuesta en ese hilo y la contesta desde
   const { pedidoId: id } = await mandar(page, { canal: 'correo', asunto: 'Contrato limpieza', cuerpo: 'Necesito un contrato de servicio de limpieza de oficinas' });
   const hilo = page.getByTestId(`correo-hilo-${id}`);
   await expect(hilo).toContainText('Contrato limpieza');
+  await expect(hilo).toHaveAttribute('aria-current', 'true');
   const abierto = page.getByTestId('correo-abierto');
   await expect(abierto.getByTestId('correo-enviado')).toContainText('limpieza de oficinas');
   await expect(abierto.getByTestId('correo-respuesta')).toContainText('Legales <legales@empresa.test>');

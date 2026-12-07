@@ -42,6 +42,8 @@ test('la bandeja de demo dice qué caso es cada archivo, y lo mandado se lee en 
 test('Diego responde un pedido de datos sin el dato y Legales se lo vuelve a pedir en el mismo correo', async ({ page }) => {
   await comoIdentidad(page, 'diego');
   const { pedidoId: id } = await mandar(page, { canal: 'correo', asunto: 'Consulta Lambda', cuerpo: 'Hola, necesito ayuda con algo de Lambda' });
+  // La bandeja se relee después de mostrar el ID: hasta entonces el correo abierto es el hilo anterior de Diego.
+  await expect(page.getByTestId(`correo-hilo-${id}`)).toHaveAttribute('aria-current', 'true');
   const abierto = page.getByTestId('correo-abierto');
   await expect(abierto.getByTestId('correo-respuesta')).toContainText('Qué es:');
   await page.getByTestId('correo-texto').fill('Es un contrato');
