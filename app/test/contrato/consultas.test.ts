@@ -6,9 +6,14 @@ import type { AddressInfo } from 'node:net';
 import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  CABECERA_FIRMA, firmarConCuerpo, firmarPedido, lecturaHechosPermisos, llamarInterno, verificarFirma, verificarFirmaConCuerpo,
+  ACCESOS, AVISO_DECISOR, CABECERA_FIRMA, FICHAS, RESULTADOS_ACCESO, RUTA_ACCESO, RUTA_VISIBLES, TOPE_CONSULTA, consultaAcceso, consultaVisibles,
+  decisorHttp, firmarConCuerpo, firmarPedido, lecturaHechosPermisos, llamarInterno, respuestaAcceso, respuestaVisibles, verificarFirma,
+  verificarFirmaConCuerpo,
 } from '../../src/contrato/index.ts';
-import type { VerificacionFirma } from '../../src/contrato/index.ts';
+import type {
+  Acceso, ConsultaAcceso, ConsultaVisibles, DecisionVisible, DecisorPermisos, FichaEstado, RespuestaAcceso, RespuestaVisibles, ResultadoAcceso,
+  VerificacionFirma,
+} from '../../src/contrato/index.ts';
 
 const SECRETO = 'secreto-e2e-4b9d';
 const T0 = 1765100000;
@@ -186,4 +191,156 @@ test('CA-U8: llamarInterno con cuerpo hace POST JSON firmado v2 sobre los bytes 
       assert.deepEqual(enDestino, []);
     });
   });
+});
+
+test('CA-U4: el contrato exporta las rutas internas nuevas, el tope, el aviso del decisor, ACCESOS y RESULTADOS_ACCESO', () => {
+  assert.equal(RUTA_VISIBLES, '/interno/permisos/visibles');
+  assert.equal(RUTA_ACCESO, '/interno/permisos/acceso');
+  assert.equal(TOPE_CONSULTA, 1048576);
+  assert.equal(AVISO_DECISOR, 'app: permisos no decidió, se niega');
+  assert.deepEqual(ACCESOS, ['adjunto', 'entrega']);
+  assert.deepEqual(RESULTADOS_ACCESO, ['permitido', 'denegado']);
+});
+
+test('CA-U4: consultas, respuestas y DecisorPermisos son uniones de tipos sin boolean (typecheck)', async () => {
+  const f: FichaEstado = FICHAS.en_plantilla;
+  const cv: ConsultaVisibles = { usuario: null, fichas: [f] };
+  const ca: ConsultaAcceso = { acceso: 'entrega', usuario: 'ana', ficha: f };
+  const rv: RespuestaVisibles = { clase: 'ok', visibles: [{ id: 'P-0004', rol: 'solicitante', campos: ['estado'] } satisfies DecisionVisible] };
+  const ra: RespuestaAcceso = { clase: 'permitido' };
+  const a: Acceso = 'adjunto';
+  const r: ResultadoAcceso = 'denegado';
+  // @ts-expect-error 'otro' no es un Acceso
+  const mala: Acceso = 'otro';
+  // @ts-expect-error 'quizas' no es una clase de RespuestaAcceso
+  const mala2: RespuestaAcceso = { clase: 'quizas' };
+  const decisor: DecisorPermisos = { visibles: async () => [], acceso: async () => 'denegado' };
+  assert.deepEqual([cv.fichas.length, ca.acceso, rv.clase, ra.clase, a, r, mala, mala2.clase], [1, 'entrega', 'ok', 'permitido', 'adjunto', 'denegado', 'otro', 'quizas']);
+  assert.deepEqual(await decisor.visibles(null, []), []);
+  const fuente = readFileSync(new URL('../../src/contrato/servicios.ts', import.meta.url), 'utf8');
+  assert.ok(!/\bboolean\b|\bany\b/.test(fuente));
+});
+
+const CONSULTA_V = { usuario: 'carla', fichas: [FICHAS.en_plantilla, FICHAS.en_redaccion] };
+const CONSULTA_A = { acceso: 'adjunto', usuario: 'carla', ficha: FICHAS.en_plantilla };
+
+test('CA-U5: consultaVisibles y consultaAcceso copian la consulta válida sin claves extra y dan undefined ante cualquier pieza inválida o un id repetido', () => {
+  const trampa = 'contenido-trampa-7c2e';
+  const conExtra = {
+    usuario: 'carla', extra: trampa,
+    fichas: [{ ...FICHAS.en_plantilla, contenido: trampa }, { ...FICHAS.en_redaccion, adjuntos: [trampa] }],
+  };
+  const v = consultaVisibles(conExtra);
+  assert.deepEqual(v, CONSULTA_V);
+  assert.ok(!JSON.stringify(v).includes(trampa));
+  assert.notEqual(v?.fichas[0], FICHAS.en_plantilla);
+  assert.deepEqual(consultaVisibles({ usuario: null, fichas: [] }), { usuario: null, fichas: [] });
+  const a = consultaAcceso({ ...CONSULTA_A, extra: trampa, ficha: { ...FICHAS.en_plantilla, contenido: trampa } });
+  assert.deepEqual(a, CONSULTA_A);
+  assert.ok(!JSON.stringify(a).includes(trampa));
+  assert.deepEqual(consultaAcceso({ ...CONSULTA_A, acceso: 'entrega', usuario: null }), { ...CONSULTA_A, acceso: 'entrega', usuario: null });
+
+  const f = FICHAS.en_plantilla;
+  const lote = (c: Record<string, unknown>): unknown => ({ ...CONSULTA_V, ...c });
+  const malasV: readonly (readonly [string, unknown])[] = [
+    ['no es objeto', 'texto'], ['null', null], ['lista', []], ['sin usuario', { fichas: [] }], ['usuario numérico', lote({ usuario: 4 })],
+    ['usuario undefined', lote({ usuario: undefined })], ['sin fichas', { usuario: null }], ['fichas no es lista', lote({ fichas: {} })],
+    ['ficha no es objeto', lote({ fichas: [3] })], ['ficha sin id', lote({ fichas: [{ ...f, id: undefined }] })], ['id numérico', lote({ fichas: [{ ...f, id: 4 }] })],
+    ['estado desconocido', lote({ fichas: [{ ...f, estado: 'inventado' }] })], ['responsable numérico', lote({ fichas: [{ ...f, responsable: 4 }] })],
+    ['falta con campo desconocido', lote({ fichas: [{ ...f, falta: ['zzz'] }] })], ['solicitantes con número', lote({ fichas: [{ ...f, solicitantes: [4] }] })],
+    ['id repetido', lote({ fichas: [f, { ...FICHAS.en_redaccion, id: f.id }] })], ['la misma ficha dos veces', lote({ fichas: [f, f] })],
+  ];
+  for (const [d, e] of malasV) assert.equal(consultaVisibles(e), undefined, d);
+  const puntual = (c: Record<string, unknown>): unknown => ({ ...CONSULTA_A, ...c });
+  const malasA: readonly (readonly [string, unknown])[] = [
+    ['no es objeto', 3], ['sin acceso', { usuario: null, ficha: f }], ['acceso desconocido', puntual({ acceso: 'borrar' })], ['acceso numérico', puntual({ acceso: 1 })],
+    ['usuario numérico', puntual({ usuario: 4 })], ['sin usuario', { acceso: 'adjunto', ficha: f }], ['sin ficha', { acceso: 'adjunto', usuario: null }],
+    ['ficha inválida', puntual({ ficha: { ...f, estado: 'x' } })], ['ficha sin id', puntual({ ficha: { ...f, id: undefined } })], ['ficha es lista', puntual({ ficha: [f] })],
+  ];
+  for (const [d, e] of malasA) assert.equal(consultaAcceso(e), undefined, d);
+});
+
+test('CA-U6: respuestaVisibles exige claves exactas, ids pedidos sin repetir, rol y campos válidos y no vacíos', () => {
+  const pedidas = [FICHAS.en_plantilla, FICHAS.en_redaccion];
+  const D4 = { id: 'P-0004', rol: 'legales_responsable', campos: ['estado', 'responsable'] };
+  const D5 = { id: 'P-0005', rol: 'legales_otro', campos: ['estado'] };
+  const ok = respuestaVisibles({ clase: 'ok', visibles: [D4, D5] }, pedidas);
+  assert.deepEqual(ok, { clase: 'ok', visibles: [D4, D5] });
+  assert.deepEqual(respuestaVisibles({ clase: 'ok', visibles: [] }, pedidas), { clase: 'ok', visibles: [] });
+  assert.deepEqual(respuestaVisibles({ clase: 'ok', visibles: [D5] }, pedidas), { clase: 'ok', visibles: [D5] });
+  const copiada = respuestaVisibles({ clase: 'ok', visibles: [D4] }, pedidas);
+  assert.notEqual(copiada?.visibles[0], D4);
+  const con = (...v: unknown[]): unknown => ({ clase: 'ok', visibles: v });
+  const malas: readonly (readonly [string, unknown])[] = [
+    ['no es objeto', null], ['texto', 'ok'], ['clase otra', { clase: 'no', visibles: [] }], ['sin visibles', { clase: 'ok' }], ['visibles no es lista', { clase: 'ok', visibles: {} }],
+    ['clave de más', { clase: 'ok', visibles: [], extra: 1 }], ['elemento no es objeto', con(3)], ['elemento con clave de más', con({ ...D4, ficha: FICHAS.en_plantilla })],
+    ['elemento sin campos', con({ id: 'P-0004', rol: 'legales_otro' })], ['id no pedido', con({ ...D4, id: 'P-0099' })], ['id numérico', con({ ...D4, id: 4 })],
+    ['id repetido', con(D4, { ...D5, id: 'P-0004' })], ['mismo elemento dos veces', con(D4, D4)], ['rol otro_empleado', con({ ...D4, rol: 'otro_empleado' })],
+    ['rol desconocido', con({ ...D4, rol: 'admin' })], ['campos vacío', con({ ...D4, campos: [] })], ['campos no es lista', con({ ...D4, campos: 'estado' })],
+    ['campo desconocido', con({ ...D4, campos: ['estado', 'secreto'] })], ['campo repetido', con({ ...D4, campos: ['estado', 'estado'] })], ['campo numérico', con({ ...D4, campos: [1] })],
+  ];
+  for (const [d, e] of malas) assert.equal(respuestaVisibles(e, pedidas), undefined, d);
+});
+
+test('CA-U6: respuestaAcceso acepta solo permitido o denegado, sin claves de más', () => {
+  assert.deepEqual(respuestaAcceso({ clase: 'permitido' }), { clase: 'permitido' });
+  assert.deepEqual(respuestaAcceso({ clase: 'denegado' }), { clase: 'denegado' });
+  const malas: readonly unknown[] = [
+    null, 'permitido', [], {}, { clase: 'ok' }, { clase: 'PERMITIDO' }, { clase: 1 }, { clase: 'permitido', extra: 1 }, { clase: 'permitido', visibles: [] },
+    { clase: ['permitido'] }, { clase: true },
+  ];
+  for (const m of malas) assert.equal(respuestaAcceso(m), undefined, JSON.stringify(m));
+});
+
+test('CA-U9: decisorHttp pregunta por POST y devuelve lo validado; ante cada falla y cada respuesta fuera de contrato niega con AVISO_DECISOR sin URL, secreto ni IDs', async () => {
+  const fichas = [FICHAS.en_plantilla, FICHAS.en_redaccion];
+  const D4 = { id: 'P-0004', rol: 'legales_responsable', campos: ['estado', 'responsable', 'falta', 'contenido', 'adjuntos'] };
+  await conServidor(
+    (req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(req.url === RUTA_VISIBLES ? JSON.stringify({ clase: 'ok', visibles: [D4] }) : '{"clase":"permitido"}'); },
+    async (url, recibidas) => {
+      const avisos: string[] = [];
+      const d = decisorHttp({ url, secreto: SECRETO }, (l) => avisos.push(l));
+      assert.deepEqual(await d.visibles('carla', fichas), [D4]);
+      assert.equal(await d.acceso('adjunto', 'carla', { ...FICHAS.en_plantilla, contenido: 'trampa' } as FichaEstado), 'permitido');
+      assert.deepEqual(avisos, []);
+      assert.deepEqual(recibidas.map((r) => [r.metodo, r.url, r.verificacion]), [['POST', RUTA_VISIBLES, 'valida'], ['POST', RUTA_ACCESO, 'valida']]);
+      assert.deepEqual(JSON.parse(recibidas[0]?.cuerpo.toString('utf8') ?? ''), { usuario: 'carla', fichas });
+      assert.deepEqual(JSON.parse(recibidas[1]?.cuerpo.toString('utf8') ?? ''), { acceso: 'adjunto', usuario: 'carla', ficha: FICHAS.en_plantilla });
+    },
+  );
+  const cerrado = await new Promise<string>((res) => {
+    const s = createServer();
+    s.listen(0, '127.0.0.1', () => { const u = `http://127.0.0.1:${(s.address() as AddressInfo).port}`; s.close(() => { res(u); }); });
+  });
+  const modos: readonly (readonly [string, string | undefined, Manejador | undefined])[] = [
+    ['puerto cerrado', cerrado, undefined],
+    ['silencio', undefined, () => { /* nunca contesta */ }],
+    ['404', undefined, responder(404, '{}')],
+    ['500', undefined, responder(500, '{}')],
+    ['no es JSON', undefined, responder(200, 'no es json')],
+    ['respuesta de la otra consulta', undefined, responder(200, '{"clase":"ok","visibles":[]}')],
+    ['clase ok con clave de más', undefined, responder(200, '{"clase":"ok","visibles":[],"x":1}')],
+    ['id no pedido', undefined, responder(200, JSON.stringify({ clase: 'ok', visibles: [{ ...D4, id: 'P-0099' }] }))],
+    ['permitido con clave de más', undefined, responder(200, '{"clase":"permitido","x":1}')],
+    ['clase desconocida', undefined, responder(200, '{"clase":"quizas"}')],
+  ];
+  for (const [nombre, urlFija, m] of modos) {
+    const probar = async (url: string): Promise<void> => {
+      const avisos: string[] = [];
+      const d = decisorHttp({ url, secreto: SECRETO, tiempoMs: 200 }, (l) => avisos.push(l));
+      const v = await d.visibles('carla', fichas);
+      const a = await d.acceso('entrega', 'ana', FICHAS.completado);
+      // la respuesta del modo "otra consulta" es válida para visibles; lo que importa es que acceso niegue
+      if (nombre !== 'respuesta de la otra consulta') assert.deepEqual(v, [], nombre);
+      assert.equal(a, 'denegado', nombre);
+      assert.ok(avisos.length >= 1 && avisos.every((l) => l === AVISO_DECISOR), nombre);
+      for (const l of avisos) for (const prohibido of [url, SECRETO, 't=', 'P-0', '@']) assert.ok(!l.includes(prohibido), `${nombre}: ${prohibido}`);
+    };
+    if (urlFija !== undefined) await probar(urlFija);
+    else await conServidor(m ?? (() => undefined), async (url) => { await probar(url); });
+  }
+  const sin: DecisorPermisos = decisorHttp({ url: cerrado, secreto: SECRETO });
+  assert.deepEqual(await sin.visibles(null, []), []);
+  assert.equal(await sin.acceso('adjunto', null, FICHAS.recibido), 'denegado');
+  assert.equal(await decisorHttp({ url: cerrado, secreto: '' }).acceso('adjunto', 'carla', FICHAS.recibido), 'denegado');
 });

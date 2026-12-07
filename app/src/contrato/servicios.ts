@@ -1,6 +1,8 @@
 import { numeroDeCursor } from './hechos.ts';
 import type { Cursor, FuenteHechos, HechoPermisos, LecturaHechos } from './hechos.ts';
-import type { AdjuntoVisible, CampoContenido, DetallePedido, FichaEstado } from './permisos.ts';
+import { ACCESOS, CAMPOS_VISIBLES, RESULTADOS_ACCESO, ROLES_SOBRE_PEDIDO } from './permisos.ts';
+import type { Acceso, AdjuntoVisible, CampoContenido, CampoVisible, DecisionVisible, DetallePedido, FichaEstado, ResultadoAcceso } from './permisos.ts';
+import type { UsuarioId } from './usuarios.ts';
 import { ESTADOS_PEDIDO, NOMBRES_CAMPO } from './vocabulario.ts';
 import type { Faltante } from './vocabulario.ts';
 import { linkInterno } from './documentos.ts';
@@ -14,6 +16,10 @@ export const rutaFicha = (id: string): string => `/interno/pedidos/${encodeURICo
 export const rutaDetalle = (id: string): string => `/interno/pedidos/${encodeURIComponent(id)}/detalle`;
 export const RUTA_HECHOS = '/interno/permisos/hechos';
 export const rutaHechos = (desde: Cursor | null): string => (desde === null ? RUTA_HECHOS : `${RUTA_HECHOS}?desde=${encodeURIComponent(desde)}`);
+export const RUTA_VISIBLES = '/interno/permisos/visibles';
+export const RUTA_ACCESO = '/interno/permisos/acceso';
+export const TOPE_CONSULTA = 1024 * 1024;                          // bytes del cuerpo de una consulta; más, el 404
+export const AVISO_DECISOR = 'app: permisos no decidió, se niega';  // una línea por consulta negada por falla
 
 // Respuestas 200 de app. Todo status distinto de 200 es una falla (rechazado), nunca «no existe».
 export type RespuestaFicha = { readonly clase: 'ok'; readonly ficha: FichaEstado } | { readonly clase: 'no_existe' };
@@ -301,4 +307,92 @@ export async function verificarFirmaConCuerpo(valor: unknown, secreto: string, m
   } catch {
     return 'invalida';
   }
+}
+
+// Ida: las arma app, las valida permisos.
+export interface ConsultaVisibles { readonly usuario: UsuarioId | null; readonly fichas: readonly FichaEstado[] }
+export interface ConsultaAcceso { readonly acceso: Acceso; readonly usuario: UsuarioId | null; readonly ficha: FichaEstado }
+
+function fichaPropia(x: unknown): FichaEstado | undefined {
+  const f = objeto(x);
+  const id = texto(f?.id);
+  return id === undefined ? undefined : ficha(x, id);
+}
+
+export function consultaVisibles(x: unknown): ConsultaVisibles | undefined {
+  const o = objeto(x);
+  if (o === undefined) return undefined;
+  const usuario = o.usuario === null ? null : texto(o.usuario);
+  const fichas = mapear(o.fichas, fichaPropia);
+  if (usuario === undefined || fichas === undefined) return undefined;
+  if (new Set(fichas.map((f) => f.id)).size !== fichas.length) return undefined;
+  return { usuario, fichas };
+}
+
+export function consultaAcceso(x: unknown): ConsultaAcceso | undefined {
+  const o = objeto(x);
+  if (o === undefined) return undefined;
+  const acceso = ACCESOS.find((a) => a === o.acceso);
+  const usuario = o.usuario === null ? null : texto(o.usuario);
+  const f = fichaPropia(o.ficha);
+  if (acceso === undefined || usuario === undefined || f === undefined) return undefined;
+  return { acceso, usuario, ficha: f };
+}
+
+// Vuelta: las arma permisos, las valida app.
+export type RespuestaVisibles = { readonly clase: 'ok'; readonly visibles: readonly DecisionVisible[] };
+export type RespuestaAcceso = { readonly clase: 'permitido' } | { readonly clase: 'denegado' };
+
+export function respuestaVisibles(x: unknown, pedidas: readonly FichaEstado[]): RespuestaVisibles | undefined {
+  const o = objeto(x);
+  if (o === undefined || o.clase !== 'ok' || Object.keys(o).length !== 2) return undefined;
+  const xs = lista(o.visibles);
+  if (xs === undefined) return undefined;
+  const pedidos = new Set(pedidas.map((f) => f.id));
+  const vistos = new Set<string>();
+  const visibles: DecisionVisible[] = [];
+  for (const x1 of xs) {
+    const e = objeto(x1);
+    if (e === undefined || Object.keys(e).length !== 3) return undefined;
+    const id = texto(e.id);
+    const rol = ROLES_SOBRE_PEDIDO.find((r) => r === e.rol);
+    const cs = mapear(e.campos, (c) => CAMPOS_VISIBLES.find((k) => k === c));
+    if (id === undefined || !pedidos.has(id) || vistos.has(id) || rol === undefined || rol === 'otro_empleado' || cs === undefined) return undefined;   // decidirVisibles nunca da otro_empleado
+    if (cs.length === 0 || new Set<CampoVisible>(cs).size !== cs.length) return undefined;
+    vistos.add(id);
+    visibles.push({ id, rol, campos: cs });
+  }
+  return { clase: 'ok', visibles };
+}
+
+export function respuestaAcceso(x: unknown): RespuestaAcceso | undefined {
+  const o = objeto(x);
+  if (o === undefined || Object.keys(o).length !== 1) return undefined;
+  const clase = RESULTADOS_ACCESO.find((r) => r === o.clase);
+  return clase === undefined ? undefined : { clase };
+}
+
+// El puerto que usa app. Nunca rechaza: falla o fuera de contrato = negar.
+export interface DecisorPermisos {
+  visibles(usuario: UsuarioId | null, fichas: readonly FichaEstado[]): Promise<readonly DecisionVisible[]>;   // falla -> []
+  acceso(a: Acceso, usuario: UsuarioId | null, ficha: FichaEstado): Promise<ResultadoAcceso>;                // falla -> 'denegado'
+}
+
+export function decisorHttp(d: DestinoInterno, avisar: (linea: string) => void = () => undefined): DecisorPermisos {
+  // La ficha viaja clave por clave: nada que no sea de FichaEstado sale de app.
+  const copia = (f: FichaEstado): FichaEstado => ({ id: f.id, estado: f.estado, responsable: f.responsable, falta: [...f.falta], solicitantes: [...f.solicitantes] });
+  return {
+    visibles: async (usuario, fichas) => {
+      const l = await llamarInterno(d, RUTA_VISIBLES, { usuario, fichas: fichas.map(copia) });
+      const v = l.clase === 'ok' ? respuestaVisibles(l.cuerpo, fichas) : undefined;
+      if (v === undefined) { avisar(AVISO_DECISOR); return []; }
+      return v.visibles;
+    },
+    acceso: async (acceso, usuario, ficha) => {
+      const l = await llamarInterno(d, RUTA_ACCESO, { acceso, usuario, ficha: copia(ficha) });
+      const v = l.clase === 'ok' ? respuestaAcceso(l.cuerpo) : undefined;
+      if (v === undefined) { avisar(AVISO_DECISOR); return 'denegado'; }
+      return v.clase;
+    },
+  };
 }
