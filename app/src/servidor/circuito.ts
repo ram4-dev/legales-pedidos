@@ -1,4 +1,5 @@
 import { crearGestorEnMemoria, crearRepositorioEnMemoria } from '../gestor/memoria.ts';
+import { crearConsultaMock } from '../gestor/consulta.ts';
 import { crearAuditoria } from '../auditoria/index.ts';
 import type { EntradaAuditoria } from '../auditoria/index.ts';
 import { crearMetricas } from '../metricas/index.ts';
@@ -17,7 +18,7 @@ import { abrirStore } from '../intake/store.ts';
 import type { MensajeEntrante } from '../intake/tipos.ts';
 import { aAdjunto } from '../intake/lectores/adjunto.ts';
 import { bytesDeAdjuntos, leerArchivoDemo, leerTodaLaDemo, listarDemo } from './demo.ts';
-import { adjuntoDelPedido, detalleDe, fichaDe, nombresDeAdjuntos } from './ficha.ts';
+import { nombresDeAdjuntos } from './ficha.ts';
 import { crearReloj } from './reloj.ts';
 import { crearEspejo } from './espejo-permisos.ts';
 
@@ -103,6 +104,8 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
   const store = abrirStore(':memory:');
   const gestor = crearGestorEnMemoria({ ahora: reloj });
   const repo = crearRepositorioEnMemoria({ ahora: reloj });
+  // Los pedidos se consultan al Gestor (mock: hoy toma los datos del Intake). El Intake solo recibe mensajes y da sus hechos.
+  const consulta = crearConsultaMock(store, gestor, repo);
   const espejo = crearEspejo(o.permisos);
   const fuentes = { intake: store, gestor, permisos: espejo.fuente };
   const avisosDeLegales = crearNotificaciones({ intake: store, gestor });
@@ -135,10 +138,10 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
   }
 
   // El hilo donde sale la respuesta al solicitante: su último mensaje de ese pedido o, si no se sabe, el último del pedido.
-  function canalDelHilo(pedidoId: string, para: string): CanalSimulado {
+  async function canalDelHilo(pedidoId: string, para: string): Promise<CanalSimulado> {
     const propio = [...mensajes.values()].filter((m) => m.pedidoId === pedidoId && m.remitente === para).at(-1);
     if (propio !== undefined) return propio.canal;
-    const ultimo = store.leerResultado().pedidos.find((p) => p.id === pedidoId)?.mensajes.at(-1);
+    const ultimo = (await consulta.pedido(pedidoId))?.ultimoMensaje;
     return ultimo !== undefined && ultimo.startsWith('chat:') ? 'chat' : 'correo';
   }
 
@@ -148,16 +151,12 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
   }
 
   async function fichaPorId(id: string): Promise<FichaEstado | undefined> {
-    const i = store.leerResultado().pedidos.find((p) => p.id === id);
-    return i === undefined ? undefined : fichaDe(i, await gestor.pedido(id));
+    return (await consulta.pedido(id))?.ficha;
   }
 
   return {
     ficha: (id) => enSerie(() => fichaPorId(id)),
-    detalle: (id) => enSerie(async () => {
-      const i = store.leerResultado().pedidos.find((p) => p.id === id);
-      return i === undefined ? undefined : detalleDe(i, await repo.historial(id));
-    }),
+    detalle: (id) => enSerie(() => consulta.detalle(id)),
     recibir: (por, m) => enSerie(async (): Promise<ResultadoEnvio> => {
       if (por.rol === 'admin') return { clase: 'no_encontrado' };
       if (m.cuerpo.trim() === '') return { clase: 'error', error: 'cuerpo_vacio' };
@@ -232,12 +231,12 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
     tablero: async (u): Promise<Tablero | undefined> => {
       if (!esDeLegales(u)) return undefined;
       const foto = await enSerie(async () => {
-        const intake = store.leerResultado().pedidos;
-        const delGestor = new Map((await gestor.pedidos()).map((g) => [g.id, g]));
-        const incompletos: Candidato[] = intake.filter((i) => i.estado === 'incompleto' && !delGestor.has(i.id))
-          .map((i) => ({ ficha: fichaDe(i, undefined), tipo: i.tipo }));
-        const mios: Candidato[] = [...delGestor.values()].filter((g) => 'responsable' in g && g.responsable === u.id)
-          .flatMap((g) => { const i = intake.find((x) => x.id === g.id); return i === undefined ? [] : [{ ficha: fichaDe(i, g), tipo: i.tipo }]; });
+        const todos = await consulta.pedidos();
+        const incompletos: Candidato[] = todos.filter((p) => !p.derivado && p.ficha.estado === 'incompleto');
+        const porId = new Map(todos.map((p) => [p.id, p]));
+        // En el orden en que el Gestor los recibió.
+        const mios: Candidato[] = (await gestor.pedidos()).filter((g) => 'responsable' in g && g.responsable === u.id)
+          .flatMap((g) => { const p = porId.get(g.id); return p === undefined ? [] : [p]; });
         return { incompletos, mios };
       });
       const ds = await o.decisor.visibles(u.id, [...foto.incompletos, ...foto.mios].map((c) => c.ficha));
@@ -261,7 +260,7 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
       // Con el texto que recibe el solicitante: un correo o chat, nunca un formulario.
       const avisos: AvisoConTexto[] = [];
       for (const [i, n] of propias.entries()) {
-        const canal = canalDelHilo(n.pedidoId, n.para);
+        const canal = await canalDelHilo(n.pedidoId, n.para);
         if (n.motivo === 'faltan_datos') {
           avisos.push({ ...n, ...redactarAviso(n), canal, respondido: ultimo.get(`${n.pedidoId}>${n.para}`) !== i || faltanAhora.get(n.pedidoId) !== true });
         } else if (n.motivo === 'completado') {
@@ -324,12 +323,12 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
     // Un adjunto del pedido, solo si la API de permisos lo permite: la foto (ficha y bytes) sale de un solo tramo de la cola.
     adjunto: async (u, pedidoId, indice): Promise<Descarga | undefined> => {
       const foto = await enSerie(async () => {
-        const i = store.leerResultado().pedidos.find((p) => p.id === pedidoId);
-        if (i === undefined) return undefined;
-        const a = adjuntoDelPedido(i, indice);
+        const p = await consulta.pedido(pedidoId);
+        if (p === undefined) return undefined;
+        const a = await consulta.adjunto(pedidoId, indice);
         const contenido = a === undefined ? undefined : archivos.get(a.sha256);
         const descarga: Descarga | undefined = a === undefined || contenido === undefined ? undefined : { nombre: a.nombre, contenido };
-        return { ficha: fichaDe(i, await gestor.pedido(pedidoId)), descarga };
+        return { ficha: p.ficha, descarga };
       });
       if (foto === undefined) return undefined;
       return (await o.decisor.acceso('adjunto', u.id, foto.ficha)) === 'permitido' ? foto.descarga : undefined;
@@ -337,9 +336,8 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
     // Solo si la API de permisos lo permite, y solo la versión entregada: lo mismo que le llegó adjunto.
     entrega: async (u, pedidoId): Promise<Entrega | undefined> => {
       const foto = await enSerie(async () => {
-        const i = store.leerResultado().pedidos.find((p) => p.id === pedidoId);
-        if (i === undefined) return undefined;
-        const ficha = fichaDe(i, await gestor.pedido(pedidoId));
+        const ficha = (await consulta.pedido(pedidoId))?.ficha;
+        if (ficha === undefined) return undefined;
         const v = await repo.vigente(pedidoId);
         const contenido = v === undefined ? undefined : await repo.contenido(pedidoId, v.version);
         const entrega: Entrega | undefined = v === undefined || contenido === undefined ? undefined : { nombre: nombreEntrega(pedidoId, v.version), contenido };
@@ -350,9 +348,7 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
     },
     misPedidos: async (u) => {
       const fichas = await enSerie(async () => {
-        const r: FichaEstado[] = [];
-        for (const i of store.leerResultado().pedidos) r.push(fichaDe(i, await gestor.pedido(i.id)));
-        return r;
+        return (await consulta.pedidos()).map((p) => p.ficha);
       });
       const ds = await o.decisor.visibles(u.id, fichas);
       return ds.filter((d) => d.rol === 'solicitante').map((d) => d.id).sort();
