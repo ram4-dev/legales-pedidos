@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CAMPOS_VISIBLES, FICHAS, QUE_VE, camposVisibles, rolSobre, usuarioPorId } from '../../src/contrato/index.ts';
-import type { CampoVisible, FichaEstado, RolSobrePedido, Usuario } from '../../src/contrato/index.ts';
+import { CAMPOS_VISIBLES, FICHAS, QUE_VE, USUARIOS, camposVisibles, decidirVisibles, puedeAcceder, rolSobre, usuarioPorId } from '../../src/contrato/index.ts';
+import type { CampoVisible, DecisionVisible, FichaEstado, RolSobrePedido, Usuario } from '../../src/contrato/index.ts';
 
 const u = (id: string): Usuario => {
   const x = usuarioPorId(id);
@@ -95,4 +95,53 @@ test('CA-F5: irene (admin) es otro_empleado aunque su email esté entre los soli
   assert.equal(rolSobre(u('irene'), ficha), 'otro_empleado');
   assert.deepEqual(camposVisibles(u('irene'), ficha), []);
   for (const f of Object.values(FICHAS)) assert.equal(rolSobre(u('irene'), f), 'otro_empleado');
+});
+
+test('CA-U1: puedeAcceder entrega: solo el solicitante con el pedido completado; los otros estados, otro empleado, admin con su email, Legales responsable y otra de Legales no', () => {
+  const estados = Object.keys(FICHAS) as (keyof typeof FICHAS)[];
+  assert.equal(estados.length, 8);
+  for (const estado of estados) {
+    const f: FichaEstado = { ...FICHAS.completado, estado };
+    assert.equal(puedeAcceder('entrega', u('ana'), f), estado === 'completado' ? 'permitido' : 'denegado', estado);
+  }
+  const completado = FICHAS.completado;
+  assert.equal(puedeAcceder('entrega', u('beto'), completado), 'denegado');
+  const conAdmin: FichaEstado = { ...completado, solicitantes: ['irene.blanco@empresa.test'] };
+  assert.equal(puedeAcceder('entrega', u('irene'), conAdmin), 'denegado');
+  assert.equal(puedeAcceder('entrega', u('pablo'), completado), 'denegado');
+  assert.equal(puedeAcceder('entrega', u('carla'), completado), 'denegado');
+  assert.equal(puedeAcceder('entrega', undefined, completado), 'denegado');
+});
+
+test('CA-U2: puedeAcceder adjunto coincide con camposVisibles incluye adjuntos para cada ficha y usuario, y niega sin usuario', () => {
+  for (const f of Object.values(FICHAS)) {
+    for (const usuario of USUARIOS) {
+      const esperado = camposVisibles(usuario, f).includes('adjuntos') ? 'permitido' : 'denegado';
+      assert.equal(puedeAcceder('adjunto', usuario, f), esperado, `${f.estado} · ${usuario.id}`);
+    }
+    assert.equal(puedeAcceder('adjunto', undefined, f), 'denegado');
+  }
+});
+
+test('CA-U3: decidirVisibles devuelve id, rol y campos de las fichas visibles en el orden recibido, sin otro_empleado ni campos vacíos, y [] sin usuario', () => {
+  const fichas = Object.values(FICHAS);
+  for (const usuario of USUARIOS) {
+    const esperado: DecisionVisible[] = [];
+    for (const f of fichas) {
+      const campos = camposVisibles(usuario, f);
+      if (campos.length > 0) esperado.push({ id: f.id, rol: rolSobre(usuario, f), campos });
+    }
+    const dado = decidirVisibles(usuario, fichas);
+    assert.deepEqual(dado, esperado, usuario.id);
+    for (const d of dado) {
+      assert.notEqual(d.rol, 'otro_empleado');
+      assert.ok(d.campos.length > 0);
+    }
+  }
+  const invertidas = [...fichas].reverse();
+  assert.deepEqual(decidirVisibles(u('carla'), invertidas).map((d) => d.id), invertidas.filter((f) => camposVisibles(u('carla'), f).length > 0).map((f) => f.id));
+  assert.deepEqual(decidirVisibles(undefined, fichas), []);
+  assert.deepEqual(decidirVisibles(u('carla'), []), []);
+  assert.deepEqual(decidirVisibles(u('irene'), fichas), []);
+  assert.deepEqual(decidirVisibles(u('beto'), fichas), []);
 });
