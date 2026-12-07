@@ -275,7 +275,7 @@ test('CA-C25: decidir nunca lanza, no muta sus argumentos y es determinista en t
       }
     }
   }
-  assert.equal(casos, 7 * 8 * 11 * 2);
+  assert.equal(casos, 7 * 8 * 12 * 2);
 });
 
 // --- CA-C26 ---
@@ -299,4 +299,10 @@ test('CA-C26: con varias reglas violadas devuelve el primer error del orden fijo
   const conFalta: PedidoGestor = { ...propio('en_plantilla'), falta: ['plazo'] };
   assert.deepEqual(decidir(conFalta, cmd('marcar_listo', 'pablo'), ctx), error('no_es_responsable'));
   assert.deepEqual(decidir(conFalta, cmd('marcar_listo', 'carla'), ctx), { clase: 'error', error: 'faltan_datos', falta: ['plazo'] });
+});
+
+test('CA-F5: decidir con por irene (admin) da no_es_de_legales', () => {
+  const r = decidir(pedidoEn('en_plantilla', null), comandoDe('tomar', 'irene'), ctx);
+  assert.equal(r.clase, 'error');
+  assert.equal(r.clase === 'error' ? r.error : '', 'no_es_de_legales');
 });

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AREAS, ESTADOS_EN_RUTA, ESTADOS_GESTOR, ESTADOS_INTAKE, ESTADOS_PEDIDO, ESTADO_DE, NOMBRES_CAMPO, ROLES, RUTAS, RUTA_DE,
-  FICHAS, esDeLegales, esEstadoEnRuta, linkInterno, normalizarFaltantes,
+  FICHAS, esAdmin, esDeLegales, esEstadoEnRuta, linkInterno, normalizarFaltantes,
 } from '../../src/contrato/index.ts';
 import type {
   Area, CampoVisible, EstadoGestor, EstadoPedido, Faltante, FichaEstado, FuenteHechos, HechoGestor, HechoIntake, HechoPermisos, LecturaEstado, LecturaHechos, LinkInterno, Origen, PersonaLegales, RepositorioDocumentos, ResultadoSubida, Rol, RolSobrePedido, Ruta, Usuario,
@@ -21,7 +21,7 @@ test('CA-C6: estados, rutas, roles, áreas, orígenes y faltantes rechazan valor
   // @ts-expect-error área fuera del conjunto
   const area: Area = 'legales';
   // @ts-expect-error rol fuera del conjunto
-  const rol: Rol = 'admin';
+  const rol: Rol = 'superusuario';
   // @ts-expect-error faltante fuera del conjunto
   const faltante: Faltante = 'telefono';
   // @ts-expect-error origen fuera del conjunto
@@ -86,6 +86,14 @@ test('normalizarFaltantes quita repetidos, ordena como NOMBRES_CAMPO y devuelve 
   assert.notEqual(r, entrada);
   assert.deepEqual(entrada, ['plazo', 'contraparte', 'plazo']);
   assert.deepEqual(normalizarFaltantes([]), []);
+});
+
+test('Admin es un Usuario válido y esAdmin lo distingue', () => {
+  const admin: Usuario = { id: 'irene', email: 'irene.blanco@empresa.test', nombre: 'Irene', rol: 'admin' };
+  const legales: Usuario = { id: 'carla', email: 'carla.rios@empresa.test', nombre: 'Carla', rol: 'legales', tarea: 'plantilla' };
+  assert.equal(esAdmin(admin), true);
+  assert.equal(esAdmin(legales), false);
+  assert.deepEqual([...ROLES], ['solicitante', 'legales', 'empleado', 'admin']);
 });
 
 test('esDeLegales distingue a Legales por rol', () => {

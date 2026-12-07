@@ -5,10 +5,10 @@ import {
 } from '../../src/contrato/index.ts';
 import type { Hecho, HechoGestor } from '../../src/contrato/index.ts';
 
-test('CA-C9: USUARIOS tiene 5 solicitantes, 4 de Legales con su tarea y 1 empleado, con ids y emails únicos de empresa.test', () => {
-  assert.equal(USUARIOS.length, 10);
-  assert.equal(new Set(USUARIOS.map((x) => x.id)).size, 10);
-  assert.equal(new Set(USUARIOS.map((x) => x.email)).size, 10);
+test('CA-C9: USUARIOS tiene 5 solicitantes, 4 de Legales con su tarea y 1 empleado y 1 admin, con ids y emails únicos de empresa.test', () => {
+  assert.equal(USUARIOS.length, 11);
+  assert.equal(new Set(USUARIOS.map((x) => x.id)).size, 11);
+  assert.equal(new Set(USUARIOS.map((x) => x.email)).size, 11);
   for (const x of USUARIOS) assert.match(x.email, /^[a-z.]+@empresa\.test$/);
   const solicitantes = USUARIOS.flatMap((x) => (x.rol === 'solicitante' ? [x] : []));
   assert.equal(solicitantes.filter((x) => x.area === 'compras').length, 3);
@@ -19,6 +19,8 @@ test('CA-C9: USUARIOS tiene 5 solicitantes, 4 de Legales con su tarea y 1 emplea
   const empleados = USUARIOS.flatMap((x) => (x.rol === 'empleado' ? [x] : []));
   assert.equal(empleados.length, 1);
   assert.equal(empleados[0]?.area, 'otra');
+  const admins = USUARIOS.flatMap((x) => (x.rol === 'admin' ? [x] : []));
+  assert.deepEqual(admins.map((x) => [x.id, x.email]), [['irene', 'irene.blanco@empresa.test']]);
 });
 
 test('CA-C9: usuarioPorId encuentra a carla y devuelve undefined para un id desconocido', () => {
