@@ -5,7 +5,7 @@ import { CABECERA_SECRETO, RUTA_HECHOS } from '../../app/src/contrato/index.ts';
 import { avisarPorDefecto, consultarEstado, consultarPedido } from './consulta.ts';
 import type { Dependencias } from './consulta.ts';
 
-// Mismo formato de ID que valida el Intake (intake/src/hechos.ts). El contrato no lo exporta.
+// Mismo formato de ID que valida el Intake (app/src/intake/hechos.ts). El contrato no lo exporta.
 export const RUTA_ESTADO = /^\/pedidos\/(P-\d{4,})\/estado$/;
 export const RUTA_PEDIDO = /^\/pedidos\/(P-\d{4,})$/;
 export const AVISO_INESPERADO = 'api-permisos: error inesperado';
