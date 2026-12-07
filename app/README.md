@@ -44,6 +44,8 @@ Hay dos versiones del Gestor.
 
 **En memoria** (`memoria.ts`, la que usa el servicio app): `crearGestorEnMemoria` y `crearRepositorioEnMemoria` guardan pedidos, hechos y versiones en el proceso, aplican `decidir` (transiciones, idempotencia por `requestId`) y se pierden al reiniciar.
 
+**Registro de pedidos** (`consulta.ts`, mock): el Gestor es quien responde por un pedido. El Intake le entrega cada pedido que crea o cambia (`procesarNuevos(tanda, entregar)`), incluidos los incompletos, y `crearRegistroMock` guarda una copia y responde `pedido(id)`, `pedidos()`, `detalle(id)` y `adjunto(id, i)`, sumando el estado del Gestor en memoria. Nadie le pregunta al Intake por un pedido.
+
 **Mocks sin estado** (para tests): `crearGestor` y `crearRepositorioMock` siguen como mocks sin estado: responden con el input o con datos ficticios fijos, y nada se guarda entre llamadas. El Triage también es un mock sin estado.
 
 ```ts

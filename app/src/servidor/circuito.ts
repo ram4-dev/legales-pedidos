@@ -1,5 +1,5 @@
 import { crearGestorEnMemoria, crearRepositorioEnMemoria } from '../gestor/memoria.ts';
-import { crearConsultaMock } from '../gestor/consulta.ts';
+import { crearRegistroMock } from '../gestor/consulta.ts';
 import { crearAuditoria } from '../auditoria/index.ts';
 import type { EntradaAuditoria } from '../auditoria/index.ts';
 import { crearMetricas } from '../metricas/index.ts';
@@ -104,8 +104,9 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
   const store = abrirStore(':memory:');
   const gestor = crearGestorEnMemoria({ ahora: reloj });
   const repo = crearRepositorioEnMemoria({ ahora: reloj });
-  // Los pedidos se consultan al Gestor (mock: hoy toma los datos del Intake). El Intake solo recibe mensajes y da sus hechos.
-  const consulta = crearConsultaMock(store, gestor, repo);
+  // Los pedidos se consultan al Gestor. El Intake le entrega cada pedido que crea o cambia y solo da sus hechos.
+  const consulta = crearRegistroMock(gestor, repo);
+  const entregar = consulta.recibir;
   const espejo = crearEspejo(o.permisos);
   const fuentes = { intake: store, gestor, permisos: espejo.fuente };
   const avisosDeLegales = crearNotificaciones({ intake: store, gestor });
@@ -177,7 +178,7 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
         cuerpo: m.cuerpo, adjuntos: deArchivos,
       };
       for (const [i, a] of deArchivos.entries()) { const b = m.archivos?.[i]?.contenido; if (b !== undefined) archivos.set(a.sha256, b); }
-      const r = store.procesarNuevos({ mensajes: [entrante] })[0];
+      const r = store.procesarNuevos({ mensajes: [entrante] }, entregar)[0];
       if (r === undefined || r.clase !== 'procesado') throw new Error('mensaje_no_procesado');
       await bombear();
       const mensaje = `m-${mensajes.size + 1}`;
@@ -293,7 +294,7 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
     cargarDemo: (archivo) => enSerie(async (): Promise<ResultadoDemo> => {
       if (archivo !== undefined && !(await listarDemo(o.bandejaDemo)).some((a) => a.archivo === archivo)) return { clase: 'no_encontrado' };
       const { mensajes: entrantes, errores } = archivo === undefined ? await leerTodaLaDemo(o.bandejaDemo) : await leerArchivoDemo(o.bandejaDemo, archivo);
-      const resultados = store.procesarNuevos({ mensajes: entrantes, errores });
+      const resultados = store.procesarNuevos({ mensajes: entrantes, errores }, entregar);
       let procesados = 0;
       let repetidos = 0;
       for (const r of resultados) {

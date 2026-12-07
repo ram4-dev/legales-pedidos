@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { mensaje } from './ayudas.ts';
 import { TEST_INTAKE } from './rutas-de-prueba.ts';
-import type { MensajeEntrante } from '../../src/intake/tipos.ts';
+import type { MensajeEntrante, Pedido } from '../../src/intake/tipos.ts';
 import { procesarBandeja } from '../../src/intake/intake.ts';
 import {
   abrirStore, BaseIncompatible, resolverRutaBase, RutaBaseInvalida, VARIABLE_BASE,
@@ -330,4 +330,19 @@ test('CA-S15: con otro escritor activo procesarNuevos falla sin escribir y despu
   } finally {
     s.cerrar();
   }
+});
+
+test('entregar: después del COMMIT recibe cada pedido que la tanda creó o cambió, una vez y en su estado final; lo ya procesado no se entrega', () => {
+  const store = abrirStore(':memory:');
+  const entregados: Pedido[] = [];
+  const incompleto = mensaje({ idOrigen: 'o@empresa.test', remitente: L, recibidoEn: en(9), cuerpo: 'Contrato de servicio con Limpiezas Sur S.R.L. Servicio de limpieza de oficinas. Para tener las oficinas limpias' });
+  const resp = mensaje({ idOrigen: 'r@empresa.test', remitente: L, recibidoEn: en(10), hiloOrigen: ['o@empresa.test'], cuerpo: 'Plazo: 6 meses' });
+  store.procesarNuevos({ mensajes: [incompleto, resp, m01()] }, (p) => { entregados.push(p); });
+  assert.deepEqual(entregados.map((p) => [p.id, p.estado]), [['P-0001', 'recibido'], ['P-0002', 'recibido']]);
+  assert.deepEqual(entregados[0]?.mensajes, ['o@empresa.test', 'r@empresa.test']);
+  entregados.length = 0;
+  store.procesarNuevos({ mensajes: [resp] }, (p) => { entregados.push(p); });
+  assert.deepEqual(entregados, []);
+  assert.doesNotThrow(() => store.procesarNuevos({ mensajes: [m01({ idOrigen: 'x@empresa.test' })] }));   // sin entregar, igual que antes
+  store.cerrar();
 });
