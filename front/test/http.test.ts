@@ -1,66 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { USUARIOS } from '../../app/src/contrato/index.ts';
-import { levantar, pedir } from './ayudas.ts';
+import { levantar, pedir, puertoLibre } from './ayudas.ts';
 
 const NO_ENCONTRADO = '{"error":"no encontrado"}';
+const SIN_SERVICIO = `http://127.0.0.1:${await puertoLibre()}`;
 
-test('CA-F4: GET /api/usuarios lista las 11 identidades con claves exactas y sin email', async () => {
-  const s = await levantar();
-  try {
-    const r = await pedir(s.puerto, { ruta: '/api/usuarios' });
-    assert.equal(r.status, 200);
-    assert.match(String(r.cabeceras['content-type']), /^application\/json; charset=utf-8$/);
-    assert.equal(r.cabeceras['cache-control'], 'no-store');
-    const lista = JSON.parse(r.texto) as Record<string, unknown>[];
-    assert.equal(lista.length, 11);
-    assert.deepEqual(lista.map((u) => u['id']), USUARIOS.map((u) => u.id));
-    for (const u of lista) {
-      const esperadas = u['rol'] === 'legales' ? ['id', 'nombre', 'rol', 'tarea'] : ['id', 'nombre', 'rol'];
-      assert.deepEqual(Object.keys(u).sort(), esperadas.sort(), String(u['id']));
-    }
-    assert.doesNotMatch(r.texto, /@|email/);
-    assert.deepEqual(lista.find((u) => u['id'] === 'carla'), { id: 'carla', nombre: 'Carla Ríos', rol: 'legales', tarea: 'plantilla' });
-    assert.equal(lista.find((u) => u['id'] === 'irene')?.['rol'], 'admin');
-  } finally { await s.cerrar(); }
-});
-
-test('CA-F4: una ruta /api/* con X-User ausente, repetido, en mayúsculas o desconocido da el mismo 404 único', async () => {
-  const s = await levantar();
-  try {
-    const rutas = ['/api/mis-pedidos', '/api/legales/tablero', '/api/auditoria', '/api/inexistente'];
-    const casos: (string | readonly string[] | undefined)[] = [undefined, ['laura', 'laura'], 'Ana', 'ANA', 'desconocido', ''];
-    for (const ruta of rutas) {
-      for (const xUser of casos) {
-        const r = await pedir(s.puerto, xUser === undefined ? { ruta } : { ruta, xUser });
-        assert.equal(r.status, 404, `${ruta} ${JSON.stringify(xUser)}`);
-        assert.equal(r.texto, NO_ENCONTRADO);
-        assert.equal(r.cabeceras['content-type'], 'application/json; charset=utf-8');
-      }
-    }
-  } finally { await s.cerrar(); }
-});
-
-test('CA-F4: otro método u otra ruta dan el 404 único, incluso con identidad válida', async () => {
-  const s = await levantar();
+test('#33: lo que no es /api/*, /pedidos/*, GET / ni /assets da el 404 único del front sin llamar a ningún servicio', async () => {
+  const s = await levantar(SIN_SERVICIO, SIN_SERVICIO);
   try {
     for (const p of [
-      { metodo: 'POST', ruta: '/api/usuarios' },
-      { metodo: 'DELETE', ruta: '/api/usuarios' },
-      { ruta: '/api/usuarios/x' },
-      { ruta: '/otra' },
-      { ruta: '/api/cosa', xUser: 'laura' },
-      { metodo: 'POST', ruta: '/', cuerpo: {} },
+      { ruta: '/otra' }, { ruta: '/api' }, { ruta: '/pedidos' }, { ruta: '/interno/pedidos/P-0001/ficha' }, { ruta: '/interno/permisos/hechos' },
+      { metodo: 'POST', ruta: '/', cuerpo: {} }, { metodo: 'DELETE', ruta: '/assets/x.js' }, { ruta: '/apix/usuarios' },
     ]) {
       const r = await pedir(s.puerto, p);
       assert.equal(r.status, 404, JSON.stringify(p));
       assert.equal(r.texto, NO_ENCONTRADO);
+      assert.equal(r.cabeceras['content-type'], 'application/json; charset=utf-8');
     }
+    assert.deepEqual(s.avisos, []);
   } finally { await s.cerrar(); }
 });
 
 test('CA-F1: GET / sirve la interfaz compilada con CSP (nonce por respuesta) y nosniff; /assets sirve JS y CSS', async () => {
-  const s = await levantar();
+  const s = await levantar(SIN_SERVICIO, SIN_SERVICIO);
   try {
     const r = await pedir(s.puerto, { ruta: '/' });
     assert.equal(r.status, 200);
@@ -95,7 +57,7 @@ test('CA-F1: GET / sirve la interfaz compilada con CSP (nonce por respuesta) y n
 });
 
 test('CA-F1: los estáticos rechazan .., %2e, otras extensiones, subcarpetas y src/servidor con el 404 único', async () => {
-  const s = await levantar();
+  const s = await levantar(SIN_SERVICIO, SIN_SERVICIO);
   try {
     for (const ruta of [
       '/assets/../servidor/http.ts', '/assets/%2e%2e/package.json', '/%2e%2e/package.json', '/assets/inexistente.js',

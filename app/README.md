@@ -1,6 +1,6 @@
 # app
 
-`app/` es la aplicación de pedidos de Legales. Hoy tiene el contrato (`src/contrato/`: los tipos, las reglas y los datos ficticios que importan todos los módulos), el Triage (`src/triage/`, mock sin estado) y el Gestor de pedidos (`src/gestor/`, en memoria y con mocks sin estado para tests), el lector común de hechos (`src/lectura/`) y los módulos transversales de #23 (`src/notificaciones/`, `src/auditoria/`, `src/metricas/`). Cada módulo nuevo va en su carpeta de `src/`.
+`app/` es la aplicación de pedidos de Legales. Hoy tiene el contrato (`src/contrato/`: los tipos, las reglas y los datos ficticios que importan todos los módulos), el Triage (`src/triage/`, mock sin estado) y el Gestor de pedidos (`src/gestor/`, en memoria y con mocks sin estado para tests), el lector común de hechos (`src/lectura/`), los módulos transversales de #23 (`src/notificaciones/`, `src/auditoria/`, `src/metricas/`) y el servicio app (`src/servidor/`, #33), que los conecta en un servidor HTTP. Cada módulo nuevo va en su carpeta de `src/`.
 
 ## Comandos
 
@@ -42,7 +42,7 @@ Es un mock sin estado: una consulta a una tabla a partir del input, con datos fi
 
 Hay dos versiones del Gestor.
 
-**En memoria** (`memoria.ts`, la que usa `front/`): `crearGestorEnMemoria` y `crearRepositorioEnMemoria` guardan pedidos, hechos y versiones en el proceso, aplican `decidir` (transiciones, idempotencia por `requestId`) y se pierden al reiniciar.
+**En memoria** (`memoria.ts`, la que usa el servicio app): `crearGestorEnMemoria` y `crearRepositorioEnMemoria` guardan pedidos, hechos y versiones en el proceso, aplican `decidir` (transiciones, idempotencia por `requestId`) y se pierden al reiniciar.
 
 **Mocks sin estado** (para tests): `crearGestor` y `crearRepositorioMock` siguen como mocks sin estado: responden con el input o con datos ficticios fijos, y nada se guarda entre llamadas. El Triage también es un mock sin estado.
 
@@ -58,7 +58,7 @@ const g = crearGestor({ ahora: () => new Date().toISOString() });
 
 ## Cómo lo importa un paquete hermano
 
-Un paquete hermano (`api-permisos/`, `front/`) con `"type": "module"` en su `package.json` lo importa por ruta relativa y con extensión:
+Un paquete hermano (`api-permisos/`) con `"type": "module"` en su `package.json` lo importa por ruta relativa y con extensión. `front/` no importa nada de `app/`: habla con el servicio app por HTTP.
 
 ```ts
 import { decidir } from '../../app/src/contrato/index.ts';
@@ -90,11 +90,37 @@ metricas.calcular();                  // los indicadores
 - **`sincronizar()`** lee los hechos nuevos desde el cursor de cada origen, los aplica y recién entonces confirma los cursores. Leer dos veces los mismos hechos no cambia nada (un hecho se cuenta una sola vez), y dos llamadas a la vez comparten la misma lectura.
 - **`cursor_invalido` y `hecho_invalido`** no confirman nada: ni los cursores ni los hechos de los otros orígenes. Una fuente que falla deja el estado como estaba.
 - **`src/lectura/`** es el lector compartido: funciones puras y sin estado (`leerNuevos`, `claveDeHecho`, `compararHechos`, `unaALaVez`) que usan los tres módulos.
-- **Notificaciones**: la bandeja de salida es ficticia. Las notificaciones solo se registran y no envían nada: ni correo ni chat. `redactarAviso(n)` (`src/notificaciones/mensaje.ts`) arma el texto que recibiría el solicitante (`titulo` y `mensaje`): para `faltan_datos`, un renglón por dato con la etiqueta que el Intake lee en la respuesta («Contraparte:», «Propósito:», «Objeto del servicio:», «Plazo:») y, si falta el tipo, las tres opciones. Un `faltan_datos` con `reiterado: true` es la repregunta: el solicitante contestó el pedido de datos y no completó nada, y `redactarAviso` arma «Recibimos tu respuesta, pero todavía nos falta…». La genera el circuito del front, que es quien sabe que el mensaje contestaba ese pedido (el Intake no repregunta: un «gracias» en el hilo no es una respuesta). Una fusión por duplicado (`mensaje_asociado` con motivo `duplicado`) avisa a quien mandó el mensaje con el motivo `duplicado`: «Ya teníamos este pedido como P-0001. Sumamos tu mensaje ahí…», sin contenido. Las fusiones por hilo o por ID no avisan, porque la persona ya respondió en ese pedido. Para `completado`, `redactarAviso(n, adjunto)` nombra el documento que va adjunto a la respuesta («Va adjunto P-0001-v2.»). Usa solo ID, estado y nombres de campo.
+- **Notificaciones**: la bandeja de salida es ficticia. Las notificaciones solo se registran y no envían nada: ni correo ni chat. `redactarAviso(n)` (`src/notificaciones/mensaje.ts`) arma el texto que recibiría el solicitante (`titulo` y `mensaje`): para `faltan_datos`, un renglón por dato con la etiqueta que el Intake lee en la respuesta («Contraparte:», «Propósito:», «Objeto del servicio:», «Plazo:») y, si falta el tipo, las tres opciones. Un `faltan_datos` con `reiterado: true` es la repregunta: el solicitante contestó el pedido de datos y no completó nada, y `redactarAviso` arma «Recibimos tu respuesta, pero todavía nos falta…». La genera el circuito del servicio app, que es quien sabe que el mensaje contestaba ese pedido (el Intake no repregunta: un «gracias» en el hilo no es una respuesta). Una fusión por duplicado (`mensaje_asociado` con motivo `duplicado`) avisa a quien mandó el mensaje con el motivo `duplicado`: «Ya teníamos este pedido como P-0001. Sumamos tu mensaje ahí…», sin contenido. Las fusiones por hilo o por ID no avisan, porque la persona ya respondió en ese pedido. Para `completado`, `redactarAviso(n, adjunto)` nombra el documento que va adjunto a la respuesta («Va adjunto P-0001-v2.»). Usa solo ID, estado y nombres de campo.
 - **Auditoría**: solo agrega. No hay editar, borrar ni reemplazar una entrada.
 - **Métricas**: calculan los indicadores a partir de los hechos; los que todavía no se pueden calcular están en `PENDIENTES` y en [`../metricas/README.md`](../metricas/README.md).
 - **Todo vive en memoria** y se pierde al reiniciar; no hay base de datos.
 - **Privacidad**: ninguna salida lleva contenido del contrato (asunto, cuerpo, valores de campos ni adjuntos). Solo ID, estado, quién, qué acción y cuándo; los correos `empresa.test` solo salen como destinatario (`para`) de la bandeja.
+
+## Servicio app (`src/servidor/`)
+
+Un servidor HTTP con el circuito y su estado (#33). `crearCircuito` (`circuito.ts`) arma el Intake en `:memory:`, el Gestor y el repositorio en memoria, Triage, Despacho, Notificaciones, Auditoría y Métricas, y guarda lo que no es de ningún módulo: el buzón simulado, los bytes de los adjuntos y las repreguntas. Lo que cambia el estado y las lecturas que no pueden ver un estado a medias corren de a una, en una sola cadena de promesas (`enSerie`), también la ficha y el detalle que pide la API de permisos. Dentro de `enSerie` solo hay trabajo local: ninguna operación tiene tomada la cola mientras espera una llamada HTTP a otro servicio, así la ficha y el detalle se atienden aunque una operación esté esperando a la API de permisos (lo prueba `test/servidor/cola.test.ts`).
+
+**Límite conocido: la cola de `enSerie` bajo carga muy alta.** La API de permisos espera cada ficha o detalle 2 s como máximo (`TIEMPO_MAXIMO_MS` del contrato). Como esos pedidos hacen fila con el resto, con cientos de pedidos a la vez (se reprodujo con 200 recargas de la demo, 200 de auditoría y 200 de estado juntas) una ficha puede esperar más que eso: permisos contesta el 404 de siempre y escribe `api-permisos: app tardó de más`. Con unos 40 pedidos simultáneos no pasa. No se cambia acá: que una lectura no vea un estado a medias lo pide el issue y el tiempo es del contrato. Lo que espera a otro servicio no suma a esa fila: la lectura de los hechos de permisos corre fuera de la cola.
+
+`http.ts` atiende:
+
+- `/api/*`: las rutas de la interfaz, con `X-User` (ver la tabla de [`front/README.md`](../front/README.md)). Hasta la autorización por lote, el tablero, los adjuntos, la entrega y «mis pedidos» se siguen decidiendo acá con `camposVisibles` y `rolSobre`.
+- `GET /interno/pedidos/{id}/ficha` y `GET /interno/pedidos/{id}/detalle`: para la API de permisos. Responden `{"clase":"ok","ficha":…}` (o `detalle`) o `{"clase":"no_existe"}`. Exigen la firma `x-firma-servicio` del contrato (`verificarFirma`) sobre la ruta cruda con su query, y no miran `X-User`. Sin firma válida, con otro método o con una ruta interna desconocida: el 404 único.
+- Cualquier otra ruta, también `/` y `/pedidos/*`: `404 {"error":"no encontrado"}`. app no sirve la interfaz.
+
+Auditoría y Métricas leen los hechos de acceso de la API de permisos con `fuenteHechosHttp` (`FuenteHechos<HechoPermisos>`, de `/interno/permisos/hechos`), a través de un espejo local (`espejo-permisos.ts`): `/api/auditoria` y `/api/metricas` primero miran que sea un admin, después traen lo nuevo al espejo fuera de la cola (una lectura a la vez) y recién entonces, en `enSerie`, sincronizan y responden. Si la API de permisos no responde, `/api/auditoria` y `/api/metricas` dan `500 {"error":"error interno"}` y stderr dice `app: error inesperado`; el resto de `/api/*` no depende de ella.
+
+`main.ts` lee el entorno y escucha solo en `127.0.0.1`. Lo levanta `cd front && npm start` junto con los otros dos servicios; solo: `SECRETO_SERVICIOS=<secreto> node src/servidor/main.ts`.
+
+| Variable | Por defecto | Si falta o es inválida |
+|---|---|---|
+| `PUERTO` | `8023` | `app: PUERTO inválido` |
+| `URL_PERMISOS` | `http://127.0.0.1:8022` | `app: URL_PERMISOS inválida` |
+| `SECRETO_SERVICIOS` | ninguno | `app: falta SECRETO_SERVICIOS` o `app: SECRETO_SERVICIOS inválido` |
+
+Con un error termina con código 1 y esa línea, sin el valor; con el puerto ocupado, `app: no se pudo escuchar en el puerto <n>`. Al arrancar imprime `app escuchando en http://127.0.0.1:<puerto>`.
+
+**`recibir` y la base del Intake.** El Intake de app vive en `:memory:` y app no acepta una ruta de base, así que ningún otro proceso puede abrirla. `npm run recibir` sigue siendo un proceso aparte con su propia base (`--base`), que app nunca abre: no hay dos procesos escribiendo la misma base, y no hace falta un lock entre procesos. Cuando app tenga base persistente, el bucle de `recibir` va a correr dentro del proceso de app (un solo escritor), no al lado.
 
 ## Reglas
 

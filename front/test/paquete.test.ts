@@ -20,10 +20,11 @@ test('CA-F3: package.json es ESM, pide node >=26, no tiene dependencies de runti
   for (const [nombre, version] of Object.entries(dev)) assert.match(version, /^\d+\.\d+\.\d+$/, `${nombre} sin versión fija`);
 });
 
-test('CA-F3: tiene los scripts build, start, typecheck, test, test:unit y test:e2e', () => {
+test('CA-F3: tiene los scripts build, start, servidor, typecheck, test, test:unit y test:e2e', () => {
   const s = leerJson(aqui('package.json'))['scripts'] as Record<string, string>;
   assert.equal(s['build'], 'vite build');
-  assert.equal(s['start'], 'vite build && node src/servidor/main.ts');
+  assert.equal(s['start'], 'vite build && node src/levantar.ts');
+  assert.equal(s['servidor'], 'node src/servidor/main.ts');
   assert.equal(s['typecheck'], 'tsc --noEmit && tsc --noEmit -p web');
   assert.equal(s['test:unit'], "node --test 'test/**/*.test.ts'");
   assert.equal(s['test:e2e'], 'vite build && playwright test');

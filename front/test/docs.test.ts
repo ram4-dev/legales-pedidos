@@ -29,8 +29,10 @@ test('CA-F37: el README raíz explica cómo levantar y recorrer el flujo, y su e
   for (const s of ['laura', 'carla', 'pablo', 'beto', 'irene', 'diego', 'julia', 'T-INC', 'T-RESP', 'T-DUP-1', 'T-DUP-2']) {
     assert.ok(flujo.includes(s), `«Cómo recorrer el flujo» no tiene «${s}»`);
   }
-  const f = fila(md, 'Front y servidor local');
-  assert.ok(f.includes('cd front && npm start') && f.includes('front/'));
+  const f = fila(md, 'Front');
+  assert.ok(f.includes('cd front && npm start') && f.includes('front/') && f.includes('proxy'));
+  assert.ok(fila(md, 'Servicio app').includes('app/src/servidor/'));
+  for (const s of ['127.0.0.1:8023', '127.0.0.1:8022', 'PUERTO_APP', 'PUERTO_PERMISOS', 'SECRETO_SERVICIOS']) assert.ok(levantar.includes(s), `«Cómo levantarlo» no tiene «${s}»`);
   assert.ok(fila(md, 'Intake').includes('Hecho: `cd app && npm run demo-intake`'));
   assert.ok(fila(md, 'Triage').includes('Mock sin estado en'));
   assert.ok(fila(md, 'Gestor de pedidos').includes('En memoria en'));

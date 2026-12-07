@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { USUARIOS } from '../../app/src/contrato/index.ts';
-import { asignados, levantar, mandar, pedir } from './ayudas.ts';
+import { USUARIOS } from '../../src/contrato/index.ts';
+import { asignados, levantar, levantarConPermisos, mandar, pedir } from './ayudas.ts';
 
 const NO_ENCONTRADO = '{"error":"no encontrado"}';
 const b64 = (t: string): string => Buffer.from(t).toString('base64');
@@ -11,7 +11,7 @@ const avisos = async (puerto: number, u: string): Promise<Record<string, unknown
   JSON.parse((await pedir(puerto, { ruta: '/api/notificaciones', xUser: u })).texto) as Record<string, unknown>[];
 
 test('adjuntos: el documento que manda el solicitante lo descarga solo quien tomó el pedido', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
     const r = await mandar(s.puerto, 'laura', {
       canal: 'correo', asunto: 'Revisión', cuerpo: 'Necesito revisar este contrato.\nContraparte: Delta SA\nPropósito: renovar el servicio',
@@ -21,7 +21,7 @@ test('adjuntos: el documento que manda el solicitante lo descarga solo quien tom
     const id = r.json['pedidoId'] ?? '';
     const quien = await responsableDe(s.puerto, id);
     assert.notEqual(quien, '');
-    const detalle = JSON.parse((await pedir(s.puerto, { ruta: `/pedidos/${id}`, xUser: quien })).texto) as { adjuntos: { nombre: string }[] };
+    const detalle = JSON.parse((await pedir(s.permisos, { ruta: `/pedidos/${id}`, xUser: quien })).texto) as { adjuntos: { nombre: string }[] };
     assert.deepEqual(detalle.adjuntos.map((a) => a.nombre), ['contrato-delta.txt']);
     const ok = await pedir(s.puerto, { ruta: `/api/adjuntos/${id}/0`, xUser: quien });
     assert.equal(ok.status, 200);

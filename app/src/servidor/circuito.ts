@@ -1,24 +1,25 @@
-import { crearGestorEnMemoria, crearRepositorioEnMemoria } from '../../../app/src/gestor/memoria.ts';
-import { crearAuditoria } from '../../../app/src/auditoria/index.ts';
-import type { EntradaAuditoria } from '../../../app/src/auditoria/index.ts';
-import { crearMetricas } from '../../../app/src/metricas/index.ts';
-import type { Indicadores } from '../../../app/src/metricas/index.ts';
-import { crearNotificaciones, redactarAviso } from '../../../app/src/notificaciones/index.ts';
-import type { Adjunto, MensajeAviso, Notificacion } from '../../../app/src/notificaciones/index.ts';
-import type { ResultadoSync } from '../../../app/src/lectura/index.ts';
-import { comandosDeTriage } from '../../../app/src/triage/triage.ts';
-import { comandosDeDespacho } from '../../../app/src/despacho/despacho.ts';
-import { camposVisibles, esAdmin, esDeLegales, rolSobre } from '../../../app/src/contrato/index.ts';
-import type { Cursor, ErrorGestor, EstadoPedido, Faltante, TipoPedido, Usuario, UsuarioId } from '../../../app/src/contrato/index.ts';
-import type { Dependencias } from '../../../api-permisos/src/consulta.ts';
-import { RegistroAccesos } from '../../../api-permisos/src/registro.ts';
+import { crearGestorEnMemoria, crearRepositorioEnMemoria } from '../gestor/memoria.ts';
+import { crearAuditoria } from '../auditoria/index.ts';
+import type { EntradaAuditoria } from '../auditoria/index.ts';
+import { crearMetricas } from '../metricas/index.ts';
+import type { Indicadores } from '../metricas/index.ts';
+import { crearNotificaciones, redactarAviso } from '../notificaciones/index.ts';
+import type { Adjunto, MensajeAviso, Notificacion } from '../notificaciones/index.ts';
+import type { ResultadoSync } from '../lectura/index.ts';
+import { comandosDeTriage } from '../triage/triage.ts';
+import { comandosDeDespacho } from '../despacho/despacho.ts';
+import { camposVisibles, esAdmin, esDeLegales, rolSobre } from '../contrato/index.ts';
+import type {
+  Cursor, DetallePedido, ErrorGestor, EstadoPedido, Faltante, FichaEstado, FuenteHechos, HechoPermisos, TipoPedido, Usuario, UsuarioId,
+} from '../contrato/index.ts';
 import { createHash } from 'node:crypto';
-import { abrirStore } from '../../../app/src/intake/store.ts';
-import type { MensajeEntrante } from '../../../app/src/intake/tipos.ts';
-import { aAdjunto } from '../../../app/src/intake/lectores/adjunto.ts';
+import { abrirStore } from '../intake/store.ts';
+import type { MensajeEntrante } from '../intake/tipos.ts';
+import { aAdjunto } from '../intake/lectores/adjunto.ts';
 import { bytesDeAdjuntos, leerArchivoDemo, leerTodaLaDemo, listarDemo } from './demo.ts';
 import { adjuntoDelPedido, detalleDe, fichaDe, nombresDeAdjuntos } from './ficha.ts';
 import { crearReloj } from './reloj.ts';
+import { crearEspejo } from './espejo-permisos.ts';
 
 export type CanalSimulado = 'correo' | 'chat';
 export interface ArchivoSimulado { readonly nombre: string; readonly tipoMime: string; readonly contenido: Uint8Array }
@@ -64,7 +65,8 @@ export interface Tablero { readonly incompletos: readonly FilaPedido[]; readonly
 export const TOPE_VERSION = 1024 * 1024;   // bytes decodificados
 
 export interface Circuito {
-  readonly permisos: Dependencias;
+  ficha(id: string): Promise<FichaEstado | undefined>;      // para la API de permisos (/interno/*)
+  detalle(id: string): Promise<DetallePedido | undefined>;
   recibir(por: Usuario, m: MensajeSimulado): Promise<ResultadoEnvio>;
   enviados(por: Usuario): Promise<readonly Enviado[]>;
   archivosDemo(): Promise<readonly ArchivoDemo[]>;
@@ -80,7 +82,7 @@ export interface Circuito {
   auditoria(u: Usuario, pedidoId?: string): Promise<readonly EntradaAuditoria[] | undefined>;
   metricas(u: Usuario): Promise<Indicadores | undefined>;
 }
-export interface OpcionesCircuito { readonly reloj?: () => string; readonly bandejaDemo: string; readonly avisar?: (linea: string) => void }
+export interface OpcionesCircuito { readonly reloj?: () => string; readonly bandejaDemo: string; readonly permisos: FuenteHechos<HechoPermisos> }
 
 // El texto queda en el buzón simulado del remitente: solo `textoEnviado` lo devuelve, y solo a esa persona.
 interface Registrado {
@@ -93,8 +95,8 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
   const store = abrirStore(':memory:');
   const gestor = crearGestorEnMemoria({ ahora: reloj });
   const repo = crearRepositorioEnMemoria({ ahora: reloj });
-  const registro = new RegistroAccesos(reloj);
-  const fuentes = { intake: store, gestor, permisos: registro };
+  const espejo = crearEspejo(o.permisos);
+  const fuentes = { intake: store, gestor, permisos: espejo.fuente };
   const avisosDeLegales = crearNotificaciones({ intake: store, gestor });
   const auditoria = crearAuditoria(fuentes);
   const indicadores = crearMetricas(fuentes);
@@ -106,6 +108,7 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
   let cursorIntake: Cursor | null = null;
 
   // Una cadena de promesas: cada operación corre después de la anterior; un rechazo no corta la cadena.
+  // Adentro solo hay trabajo local: nada espera a otro servicio con la cola tomada, así /interno/* se atiende siempre.
   let cola: Promise<unknown> = Promise.resolve();
   function enSerie<T>(f: () => Promise<T>): Promise<T> {
     const r = cola.then(f);
@@ -136,25 +139,17 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
     for (const c of comandosDeDespacho(await gestor.pedidos())) await gestor.ejecutar(c);
   }
 
-  async function fichaPorId(id: string): Promise<ReturnType<typeof fichaDe> | undefined> {
+  async function fichaPorId(id: string): Promise<FichaEstado | undefined> {
     const i = store.leerResultado().pedidos.find((p) => p.id === id);
     return i === undefined ? undefined : fichaDe(i, await gestor.pedido(id));
   }
 
-  const permisos: Dependencias = {
-    lectura: { ficha: (id) => enSerie(() => fichaPorId(id)) },
-    contenido: {
-      detalle: (id) => enSerie(async () => {
-        const i = store.leerResultado().pedidos.find((p) => p.id === id);
-        return i === undefined ? undefined : detalleDe(i, await repo.historial(id));
-      }),
-    },
-    registro,
-    ...(o.avisar === undefined ? {} : { avisar: o.avisar }),
-  };
-
   return {
-    permisos,
+    ficha: (id) => enSerie(() => fichaPorId(id)),
+    detalle: (id) => enSerie(async () => {
+      const i = store.leerResultado().pedidos.find((p) => p.id === id);
+      return i === undefined ? undefined : detalleDe(i, await repo.historial(id));
+    }),
     recibir: (por, m) => enSerie(async (): Promise<ResultadoEnvio> => {
       if (por.rol === 'admin') return { clase: 'no_encontrado' };
       if (m.cuerpo.trim() === '') return { clase: 'error', error: 'cuerpo_vacio' };
@@ -274,16 +269,23 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
       }
       return avisos;
     }),
-    auditoria: (u, pedidoId) => enSerie(async () => {
+    // Primero el HTTP a permisos, fuera de la cola; después, en la cola, lo local.
+    auditoria: async (u, pedidoId) => {
       if (!esAdmin(u)) return undefined;
-      sincronizado(await auditoria.sincronizar());
-      return auditoria.entradas(pedidoId === undefined ? undefined : { pedidoId });
-    }),
-    metricas: (u) => enSerie(async () => {
+      await espejo.actualizar();
+      return enSerie(async () => {
+        sincronizado(await auditoria.sincronizar());
+        return auditoria.entradas(pedidoId === undefined ? undefined : { pedidoId });
+      });
+    },
+    metricas: async (u) => {
       if (!esAdmin(u)) return undefined;
-      sincronizado(await indicadores.sincronizar());
-      return indicadores.calcular();
-    }),
+      await espejo.actualizar();
+      return enSerie(async () => {
+        sincronizado(await indicadores.sincronizar());
+        return indicadores.calcular();
+      });
+    },
     archivosDemo: () => enSerie(() => listarDemo(o.bandejaDemo)),
     cargarDemo: (archivo) => enSerie(async (): Promise<ResultadoDemo> => {
       if (archivo !== undefined && !(await listarDemo(o.bandejaDemo)).some((a) => a.archivo === archivo)) return { clase: 'no_encontrado' };

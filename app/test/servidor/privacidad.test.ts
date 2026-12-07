@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CLAVES_CONTENIDO, USUARIOS } from '../../app/src/contrato/index.ts';
-import { TRAMPAS, accion, json, levantar, mandar, pedir, subir } from './ayudas.ts';
-import type { Respuesta } from './ayudas.ts';
+import { CLAVES_CONTENIDO, USUARIOS } from '../../src/contrato/index.ts';
+import { TRAMPAS, accion, json, levantar, levantarConPermisos, mandar, pedir, servicio, subir } from './ayudas.ts';
+import type { ConPermisos, Respuesta } from './ayudas.ts';
 
 const CUERPO_BASE = 'Necesito un NDA con Acme SA para evaluar integracion';
 const ESTADO = ['estado', 'falta', 'id', 'responsable'];
@@ -25,14 +25,15 @@ function strings(v: unknown, clave = '', salida: [string, string][] = []): [stri
 }
 
 // Flujo con trampas en asuntos y cuerpos (palabras que el Intake no extrae como campos) y recorrido de todas las rutas como las 11 identidades.
-async function prepararYRecorrer(puerto: number): Promise<{ id: string; recorridos: Recorrido[] }> {
+async function prepararYRecorrer(s: ConPermisos): Promise<{ id: string; recorridos: Recorrido[] }> {
+  const puerto = s.puerto;
   const a = await mandar(puerto, 'laura', { canal: 'correo', asunto: `${TRAMPAS.asunto} P-0001`, cuerpo: `${TRAMPAS.cuerpo}. ${CUERPO_BASE}` });
   assert.equal(a.status, 200);
   const id = a.json['pedidoId'] ?? '';
   await mandar(puerto, 'ana', { canal: 'chat', cuerpo: `${TRAMPAS.cuerpo} Necesito un NDA` });
   await subir(puerto, 'carla', 'p-2', id, `bytes ${TRAMPAS.cuerpo}`);
-  await pedir(puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' });
-  await pedir(puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' });
+  await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' });
+  await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' });
 
   const recorridos: Recorrido[] = [];
   const rutas: [string, string, unknown?][] = [
@@ -45,7 +46,7 @@ async function prepararYRecorrer(puerto: number): Promise<{ id: string; recorrid
   ];
   for (const u of USUARIOS) {
     for (const [metodo, ruta, cuerpo] of rutas) {
-      const r = await pedir(puerto, cuerpo === undefined ? { metodo, ruta, xUser: u.id } : { metodo, ruta, xUser: u.id, cuerpo });
+      const r = await pedir(servicio(s, ruta), cuerpo === undefined ? { metodo, ruta, xUser: u.id } : { metodo, ruta, xUser: u.id, cuerpo });
       recorridos.push({ usuario: u.id, ruta, metodo, r });
     }
   }
@@ -53,9 +54,9 @@ async function prepararYRecorrer(puerto: number): Promise<{ id: string; recorrid
 }
 
 test('CA-F31: ninguna respuesta lleva claves de contenido salvo el detalle de Carla, y ninguna lleva texto trampa', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
-    const { id, recorridos } = await prepararYRecorrer(s.puerto);
+    const { id, recorridos } = await prepararYRecorrer(s);
     assert.equal(recorridos.length, 11 * 16);
     for (const { usuario, ruta, metodo, r } of recorridos) {
       const donde = `${metodo} ${ruta} como ${usuario}`;
@@ -72,9 +73,9 @@ test('CA-F31: ninguna respuesta lleva claves de contenido salvo el detalle de Ca
 });
 
 test('CA-F31: claves exactas por ruta y por rol', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
-    const { id, recorridos } = await prepararYRecorrer(s.puerto);
+    const { id, recorridos } = await prepararYRecorrer(s);
     const de = (usuario: string, ruta: string, metodo = 'GET'): Respuesta => {
       const r = recorridos.find((x) => x.usuario === usuario && x.ruta === ruta && x.metodo === metodo);
       assert.ok(r, `${metodo} ${ruta} ${usuario}`);
@@ -122,9 +123,9 @@ test('CA-F31: claves exactas por ruta y por rol', async () => {
 });
 
 test('CA-F31: los emails solo aparecen como para de los avisos', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
-    const { recorridos } = await prepararYRecorrer(s.puerto);
+    const { recorridos } = await prepararYRecorrer(s);
     let avisos = 0;
     for (const { usuario, ruta, metodo, r } of recorridos) {
       if (r.status !== 200) continue;
@@ -141,10 +142,10 @@ test('CA-F31: los emails solo aparecen como para de los avisos', async () => {
 });
 
 test('CA-F31: ni siquiera el responsable recibe un texto que no sea un valor de campo extraído', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
-    const { id } = await prepararYRecorrer(s.puerto);
-    const r = await pedir(s.puerto, { ruta: `/pedidos/${id}`, xUser: 'carla' });
+    const { id } = await prepararYRecorrer(s);
+    const r = await pedir(s.permisos, { ruta: `/pedidos/${id}`, xUser: 'carla' });
     assert.doesNotMatch(r.texto, /trampa|@/);
     const valores = strings(JSON.parse(r.texto)).map(([, v]) => v);
     assert.ok(valores.includes('Acme SA'));

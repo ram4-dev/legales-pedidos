@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { T_INC, T_RESP, enTablero, json, levantar, mandar, pedir, tablero } from './ayudas.ts';
+import { T_INC, T_RESP, enTablero, json, levantar, levantarConPermisos, mandar, pedir, tablero } from './ayudas.ts';
 
 const NO_ENCONTRADO = '{"error":"no encontrado"}';
 const T_DUP_1 = { canal: 'correo', asunto: 'NDA Beta SRL', cuerpo: 'Necesito un NDA con Beta SRL para evaluar distribucion' };
@@ -13,7 +13,7 @@ async function auditoria(puerto: number, pedidoId?: string): Promise<{ accion: s
 }
 
 test('CA-F30: (a) Beto menciona el ID de Laura en un texto: pedido nuevo de Beto, Laura intacta y 404 para Beto sobre el de Laura', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
     const laura = await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
     const id = laura.json['pedidoId'] ?? '';
@@ -22,14 +22,14 @@ test('CA-F30: (a) Beto menciona el ID de Laura en un texto: pedido nuevo de Beto
     assert.notEqual(beto.json['pedidoId'], id);
     assert.deepEqual(await misPedidos(s.puerto, 'beto'), [beto.json['pedidoId']]);
     assert.deepEqual(await misPedidos(s.puerto, 'laura'), [id]);
-    assert.equal((await pedir(s.puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' })).status, 404);
-    assert.equal((await pedir(s.puerto, { ruta: `/pedidos/${id}`, xUser: 'beto' })).status, 404);
+    assert.equal((await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' })).status, 404);
+    assert.equal((await pedir(s.permisos, { ruta: `/pedidos/${id}`, xUser: 'beto' })).status, 404);
     assert.ok(!(await auditoria(s.puerto, id)).some((e) => e.accion === 'solicitante_agregado' || e.accion === 'mensaje_asociado'));
   } finally { await s.cerrar(); }
 });
 
 test('CA-F30: (b) respondeA ajeno e inexistente: 404 idéntico, nada se procesa y los solicitantes no cambian', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
     const laura = await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
     const antes = await auditoria(s.puerto);
@@ -43,23 +43,23 @@ test('CA-F30: (b) respondeA ajeno e inexistente: 404 idéntico, nada se procesa 
     assert.deepEqual(await auditoria(s.puerto), antes);
     assert.deepEqual(await misPedidos(s.puerto, 'beto'), []);
     // Laura no recibió datos de Beto: su pedido sigue incompleto.
-    assert.equal(json(await pedir(s.puerto, { ruta: `/pedidos/${laura.json['pedidoId']}/estado`, xUser: 'laura' }))['estado'], 'incompleto');
+    assert.equal(json(await pedir(s.permisos, { ruta: `/pedidos/${laura.json['pedidoId']}/estado`, xUser: 'laura' }))['estado'], 'incompleto');
   } finally { await s.cerrar(); }
 });
 
 test('CA-F30: (c) Ana con T-DUP-1 después de Diego queda de segunda solicitante y ve 4 claves; Sofía recibe 404', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
     const diego = await mandar(s.puerto, 'diego', T_DUP_1);
     const ana = await mandar(s.puerto, 'ana', T_DUP_1);
     const id = diego.json['pedidoId'] ?? '';
     assert.equal(ana.json['pedidoId'], id);
     for (const ruta of [`/pedidos/${id}/estado`, `/pedidos/${id}`]) {
-      const r = await pedir(s.puerto, { ruta, xUser: 'ana' });
+      const r = await pedir(s.permisos, { ruta, xUser: 'ana' });
       assert.equal(r.status, 200, ruta);
       assert.deepEqual(Object.keys(json(r)).sort(), ['estado', 'falta', 'id', 'responsable']);
       assert.doesNotMatch(r.texto, /Beta/);
-      assert.equal((await pedir(s.puerto, { ruta, xUser: 'sofia' })).status, 404, ruta);
+      assert.equal((await pedir(s.permisos, { ruta, xUser: 'sofia' })).status, 404, ruta);
     }
     assert.deepEqual(await misPedidos(s.puerto, 'diego'), [id]);
     assert.deepEqual(await misPedidos(s.puerto, 'ana'), [id]);
@@ -69,7 +69,7 @@ test('CA-F30: (c) Ana con T-DUP-1 después de Diego queda de segunda solicitante
 });
 
 test('CA-F29: (d) Diego con T-DUP-1 y T-DUP-2 tiene un solo ID, una fila, una sola vez en el tablero y mensaje_asociado', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
     const a = await mandar(s.puerto, 'diego', T_DUP_1);
     const b = await mandar(s.puerto, 'diego', T_DUP_2);

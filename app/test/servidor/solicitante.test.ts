@@ -1,13 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { crearManejador } from '../../api-permisos/src/http.ts';
-import type { RegistroAccesos } from '../../api-permisos/src/registro.ts';
-import { crearCircuito } from '../src/servidor/circuito.ts';
-import { USUARIOS } from '../../app/src/contrato/index.ts';
-import type { Usuario } from '../../app/src/contrato/index.ts';
-import { T_INC, levantar, mandar, pedir, relojFijo } from './ayudas.ts';
+import { T_INC, levantar, levantarConPermisos, mandar, pedir } from './ayudas.ts';
 
 const NO_ENCONTRADO = '{"error":"no encontrado"}';
 
@@ -48,42 +41,35 @@ test('CA-F29: Diego con el mismo pedido por correo y por chat tiene un solo ID y
   } finally { await s.cerrar(); }
 });
 
-// Servidor mínimo sobre el mismo circuito para mirar el registro de accesos.
-async function conRegistro<T>(f: (puerto: number, registro: RegistroAccesos, laura: Usuario) => Promise<T>): Promise<T> {
-  const circuito = crearCircuito({ reloj: relojFijo(), bandejaDemo: '', avisar: () => {} });
-  const laura = USUARIOS.find((u) => u.id === 'laura') as Usuario;
-  await circuito.recibir(laura, { canal: 'chat', cuerpo: T_INC });
-  const server = createServer(crearManejador(circuito.permisos));
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  try {
-    return await f((server.address() as AddressInfo).port, circuito.permisos.registro as RegistroAccesos, laura);
-  } finally {
-    await new Promise<void>((r) => { server.close(() => r()); server.closeAllConnections(); });
-  }
+// Los hechos de acceso que dejó la API de permisos, tal como los lee la auditoría de app.
+async function accesos(puerto: number): Promise<[string, string, string][]> {
+  const r = await pedir(puerto, { ruta: '/api/auditoria', xUser: 'irene' });
+  assert.equal(r.status, 200);
+  return (JSON.parse(r.texto) as { origen: string; pedidoId: string; accion: string; quien: { id?: string } }[])
+    .filter((e) => e.origen === 'permisos').map((e) => [e.pedidoId, e.quien.id ?? '', e.accion]);
 }
 
 test('CA-F21: Beto con el ID de Laura y con P-9999 recibe respuestas idénticas salvo Date, y cada una deja acceso_denegado', async () => {
-  await conRegistro(async (puerto, registro) => {
-    const ajeno = await pedir(puerto, { ruta: '/pedidos/P-0001/estado', xUser: 'beto' });
-    const inexistente = await pedir(puerto, { ruta: '/pedidos/P-9999/estado', xUser: 'beto' });
+  const s = await levantarConPermisos();
+  try {
+    await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
+    const ajeno = await pedir(s.permisos, { ruta: '/pedidos/P-0001/estado', xUser: 'beto' });
+    const inexistente = await pedir(s.permisos, { ruta: '/pedidos/P-9999/estado', xUser: 'beto' });
     assert.equal(ajeno.status, 404);
     assert.equal(ajeno.status, inexistente.status);
     assert.equal(ajeno.texto, inexistente.texto);
     const sinFecha = (c: Record<string, unknown>): Record<string, unknown> => { const { date: _, ...resto } = c; return resto; };
     assert.deepEqual(sinFecha(ajeno.cabeceras), sinFecha(inexistente.cabeceras));
-    const l = await registro.leerDesde(null);
-    assert.equal(l.clase, 'ok');
-    const hechos = l.clase === 'ok' ? l.hechos : [];
-    assert.deepEqual(hechos.map((h) => [h.pedidoId, h.usuario, h.accion]), [['P-0001', 'beto', 'acceso_denegado'], ['P-9999', 'beto', 'acceso_denegado']]);
-  });
+    assert.deepEqual(await accesos(s.puerto), [['P-0001', 'beto', 'acceso_denegado'], ['P-9999', 'beto', 'acceso_denegado']]);
+  } finally { await s.cerrar(); }
 });
 
 test('CA-F19: Laura ve su pedido por /estado y queda acceso_permitido; el admin recibe 404 aunque sea suyo el email', async () => {
-  await conRegistro(async (puerto, registro) => {
-    const r = await pedir(puerto, { ruta: '/pedidos/P-0001/estado', xUser: 'laura' });
-    assert.equal(r.status, 200);
-    assert.equal((await pedir(puerto, { ruta: '/pedidos/P-0001/estado', xUser: 'irene' })).status, 404);
-    const l = await registro.leerDesde(null);
-    assert.deepEqual((l.clase === 'ok' ? l.hechos : []).map((h) => h.accion), ['acceso_permitido', 'acceso_denegado']);
-  });
+  const s = await levantarConPermisos();
+  try {
+    await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
+    assert.equal((await pedir(s.permisos, { ruta: '/pedidos/P-0001/estado', xUser: 'laura' })).status, 200);
+    assert.equal((await pedir(s.permisos, { ruta: '/pedidos/P-0001/estado', xUser: 'irene' })).status, 404);
+    assert.deepEqual((await accesos(s.puerto)).map(([, , a]) => a), ['acceso_permitido', 'acceso_denegado']);
+  } finally { await s.cerrar(); }
 });

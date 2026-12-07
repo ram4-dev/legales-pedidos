@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { USUARIOS } from '../../app/src/contrato/index.ts';
-import { flujoBasico, levantar, pedir } from './ayudas.ts';
+import { USUARIOS } from '../../src/contrato/index.ts';
+import { flujoBasico, levantar, levantarConPermisos, pedir } from './ayudas.ts';
+import type { ConPermisos } from './ayudas.ts';
 
 const NO_ENCONTRADO = '{"error":"no encontrado"}';
 type Registro = Record<string, unknown>;
@@ -12,10 +13,10 @@ const leer = async (puerto: number, usuario: string, ruta: string): Promise<{ st
 };
 
 // Flujo completo más las dos consultas de CA-F20 y CA-F21 (Laura la ve, Beto no).
-async function flujoConConsultas(puerto: number): Promise<string> {
-  const id = await flujoBasico(puerto);
-  assert.equal((await pedir(puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' })).status, 200);
-  assert.equal((await pedir(puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' })).status, 404);
+async function flujoConConsultas(s: ConPermisos): Promise<string> {
+  const id = await flujoBasico(s.puerto);
+  assert.equal((await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' })).status, 200);
+  assert.equal((await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' })).status, 404);
   return id;
 }
 
@@ -89,9 +90,9 @@ test('CA-F26: sin identidad válida los avisos dan el 404 único', async () => {
 });
 
 test('CA-F27: auditoría y métricas dan el 404 único a las 10 identidades que no son admin', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
-    const id = await flujoConConsultas(s.puerto);
+    const id = await flujoConConsultas(s);
     const otras = USUARIOS.filter((u) => u.rol !== 'admin');
     assert.equal(otras.length, 10);
     for (const u of otras) {
@@ -106,9 +107,9 @@ test('CA-F27: auditoría y métricas dan el 404 único a las 10 identidades que 
 });
 
 test('CA-F28: la auditoría filtrada contiene la subsecuencia del flujo en orden, sin contenido', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
-    const id = await flujoConConsultas(s.puerto);
+    const id = await flujoConConsultas(s);
     const r = await leer(s.puerto, 'irene', `/api/auditoria?pedidoId=${id}`);
     assert.equal(r.status, 200);
     const quien = (e: Registro): string => {
@@ -140,9 +141,9 @@ test('CA-F28: la auditoría filtrada contiene la subsecuencia del flujo en orden
 });
 
 test('CA-F28: las métricas reflejan el flujo', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
-    await flujoConConsultas(s.puerto);
+    await flujoConConsultas(s);
     const r = await pedir(s.puerto, { ruta: '/api/metricas', xUser: 'irene' });
     assert.equal(r.status, 200);
     const m = JSON.parse(r.texto) as {
@@ -157,7 +158,7 @@ test('CA-F28: las métricas reflejan el flujo', async () => {
 });
 
 test('CA-F28: otro método en auditoría, métricas y avisos da el 404 único', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
     for (const ruta of ['/api/auditoria', '/api/metricas', '/api/notificaciones']) {
       const r = await pedir(s.puerto, { metodo: 'POST', ruta, xUser: 'irene', cuerpo: {} });

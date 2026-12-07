@@ -1,29 +1,14 @@
-import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { request } from 'node:http';
-import { createServer } from 'node:net';
+import { isAbsolute } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createServer, request } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import { createServer as crearServidorTcp } from 'node:net';
 import type { AddressInfo } from 'node:net';
-import { crearReloj } from '../src/servidor/reloj.ts';
 import { iniciar } from '../src/servidor/http.ts';
 import type { Servidor } from '../src/servidor/http.ts';
 
-export const RELOJ_FIJO = '2026-12-06T12:00:00.000Z';
-// Estrictamente creciente desde una fecha fija: los tests no dependen de la hora real.
-export const relojFijo = (): (() => string) => crearReloj(() => Date.parse(RELOJ_FIJO));
-
-export const TRAMPAS = {
-  asunto: 'asunto-trampa-7f3a',
-  cuerpo: 'cuerpo-trampa-7f3a',
-} as const;
-
-export const T_INC = 'Necesito un NDA';
-export const T_RESP = 'Es con Acme SA para evaluar integracion';
-
-export interface Respuesta { readonly status: number; readonly cabeceras: Record<string, string | string[] | undefined>; readonly texto: string }
-
-export async function levantar(): Promise<Servidor> {
-  return iniciar({ puerto: 0, reloj: relojFijo(), avisar: () => {} });
-}
+export interface Respuesta { readonly status: number; readonly cabeceras: Record<string, string | string[] | undefined>; readonly crudas: readonly string[]; readonly cuerpo: Buffer; readonly texto: string }
 
 export interface Pedido {
   readonly metodo?: string;
@@ -42,89 +27,81 @@ export function pedir(puerto: number, p: Pedido): Promise<Respuesta> {
     const req = request({ host: '127.0.0.1', port: puerto, method: p.metodo ?? 'GET', path: p.ruta, headers: cabeceras }, (res) => {
       const trozos: Buffer[] = [];
       res.on('data', (t: Buffer) => trozos.push(t));
-      res.on('end', () => resolver({ status: res.statusCode ?? 0, cabeceras: res.headers, texto: Buffer.concat(trozos).toString('utf8') }));
+      res.on('error', rechazar);
+      res.on('end', () => {
+        const b = Buffer.concat(trozos);
+        resolver({ status: res.statusCode ?? 0, cabeceras: res.headers, crudas: res.rawHeaders, cuerpo: b, texto: b.toString('utf8') });
+      });
     });
     req.on('error', rechazar);
     req.end(cuerpo);
   });
 }
 
-// Atajo: manda un mensaje como `usuario` y devuelve el JSON de la respuesta.
-export async function mandar(puerto: number, usuario: string, cuerpo: Record<string, unknown>): Promise<Respuesta & { json: Record<string, string> }> {
-  const r = await pedir(puerto, { metodo: 'POST', ruta: '/api/simulador/mensajes', xUser: usuario, cuerpo });
-  return { ...r, json: JSON.parse(r.texto) as Record<string, string> };
-}
-
-export const json = (r: Respuesta): Record<string, unknown> => JSON.parse(r.texto) as Record<string, unknown>;
-
-export function accion(puerto: number, usuario: string, requestId: string, tipo: string, pedidoId: string): Promise<Respuesta> {
-  return pedir(puerto, { metodo: 'POST', ruta: '/api/legales/acciones', xUser: usuario, cuerpo: { requestId, tipo, pedidoId } });
-}
-
-export function subir(puerto: number, usuario: string, requestId: string, pedidoId: string, contenido: Uint8Array | string): Promise<Respuesta> {
-  const contenidoBase64 = typeof contenido === 'string' ? Buffer.from(contenido).toString('base64') : Buffer.from(contenido).toString('base64');
-  return pedir(puerto, { metodo: 'POST', ruta: '/api/legales/versiones', xUser: usuario, cuerpo: { requestId, pedidoId, contenidoBase64 } });
-}
-
-export interface FilaTablero { readonly id: string; readonly estado?: string }
-export interface TableroJson {
-  readonly incompletos: readonly FilaTablero[]; readonly mios: readonly FilaTablero[];
-}
-
-export async function tablero(puerto: number, usuario: string): Promise<TableroJson> {
-  const r = await pedir(puerto, { ruta: '/api/legales/tablero', xUser: usuario });
-  assert.equal(r.status, 200);
-  return JSON.parse(r.texto) as TableroJson;
-}
-
-// Lo que el despacho le asignó a cada persona de Legales (sus «mios»), por id de persona.
-export const LEGALES = ['carla', 'pablo', 'julia', 'tomas'] as const;
-export async function asignados(puerto: number): Promise<Record<string, string[]>> {
-  const r: Record<string, string[]> = {};
-  for (const u of LEGALES) r[u] = (await tablero(puerto, u)).mios.map((f) => f.id);
-  return r;
-}
-export async function enTablero(puerto: number): Promise<number> {
-  return Object.values(await asignados(puerto)).flat().length + (await tablero(puerto, 'carla')).incompletos.length;
-}
-
-// T-INC y T-RESP de Laura; el despacho se lo asigna a Carla, que sube un borrador, marca listo y completa. Devuelve el ID.
-export async function flujoBasico(puerto: number): Promise<string> {
-  const a = await mandar(puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
-  await mandar(puerto, 'laura', { canal: 'chat', cuerpo: T_RESP, respondeA: a.json['mensaje'] });
-  const id = a.json['pedidoId'] ?? '';
-  assert.deepEqual((await tablero(puerto, 'carla')).mios.map((f) => f.id), [id]);
-  assert.equal((await subir(puerto, 'carla', 'fb-2', id, 'borrador ficticio')).status, 200);
-  for (const [tipo, requestId] of [['marcar_listo', 'fb-3'], ['completar', 'fb-4']] as const) {
-    assert.equal((await accion(puerto, 'carla', requestId, tipo, id)).status, 200, tipo);
-  }
-  return id;
-}
-
-// Proceso hijo `node src/servidor/main.ts`.
-export const MAIN = new URL('../src/servidor/main.ts', import.meta.url).pathname;
-export const CWD = new URL('../', import.meta.url).pathname;
-
-export interface Salida { readonly codigo: number | null; readonly stdout: string; readonly stderr: string }
-
 export async function puertoLibre(): Promise<number> {
-  const s = createServer();
+  const s = crearServidorTcp();
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
   const { port } = s.address() as AddressInfo;
   await new Promise<void>((r) => s.close(() => r()));
   return port;
 }
 
-// Lanza main.ts; si `hastaLinea`, espera la primera línea de stdout y devuelve el proceso vivo.
-export function lanzar(env: Record<string, string>): { terminar: (matar?: boolean) => Promise<Salida>; linea: Promise<string> } {
-  const hijo = spawn(process.execPath, [MAIN], { cwd: CWD, env: { ...process.env, ...env } });
-  let stdout = ''; let stderr = '';
-  hijo.stderr.on('data', (t: Buffer) => { stderr += t.toString('utf8'); });
-  const linea = new Promise<string>((resolver) => {
-    hijo.stdout.on('data', (t: Buffer) => { stdout += t.toString('utf8'); if (stdout.includes('\n')) resolver(stdout); });
-    hijo.on('close', () => { resolver(stdout); });
+// Lo que recibió un servicio falso: método, ruta cruda, rawHeaders y cuerpo.
+export interface Recibido { readonly metodo: string; readonly ruta: string; readonly crudas: readonly string[]; readonly cuerpo: Buffer }
+export interface Falso { readonly url: string; readonly recibidos: Recibido[]; cerrar(): Promise<void> }
+
+// Un servicio falso en 127.0.0.1 que registra cada pedido y contesta con `responder`.
+export async function servicioFalso(responder: (r: Recibido, res: ServerResponse) => void): Promise<Falso> {
+  const recibidos: Recibido[] = [];
+  const server: Server = createServer((req: IncomingMessage, res) => {
+    const trozos: Buffer[] = [];
+    req.on('data', (t: Buffer) => trozos.push(t));
+    req.on('end', () => {
+      const r = { metodo: req.method ?? '', ruta: req.url ?? '', crudas: req.rawHeaders, cuerpo: Buffer.concat(trozos) };
+      recibidos.push(r);
+      responder(r, res);
+    });
   });
-  const cerrado = new Promise<Salida>((resolver) => { hijo.on('close', (codigo) => { resolver({ codigo, stdout, stderr }); }); });
-  return { linea, terminar: (matar = true) => { if (matar && hijo.exitCode === null) hijo.kill(); return cerrado; } };
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    recibidos,
+    cerrar: () => new Promise<void>((r) => { server.close(() => { r(); }); server.closeAllConnections(); }),
+  };
 }
 
+// El front en este proceso, apuntado a `app` y `permisos`. `avisos` junta lo que escribiría en stderr.
+export async function levantar(app: string, permisos: string, tiempoProxyMs?: number): Promise<Servidor & { readonly avisos: string[] }> {
+  const avisos: string[] = [];
+  const s = await iniciar({ puerto: 0, app, permisos, avisar: (l) => { avisos.push(l); }, ...(tiempoProxyMs === undefined ? {} : { tiempoProxyMs }) });
+  return { ...s, avisos };
+}
+
+export const CWD = fileURLToPath(new URL('../', import.meta.url));
+export interface Salida { readonly codigo: number | null; readonly stdout: string; readonly stderr: string }
+
+// Lanza un .ts de front/src (o una ruta absoluta) sobre el entorno de este proceso (una variable en undefined se quita).
+// `lineas(n)` resuelve con stdout cuando llegó la n-ésima línea, o cuando el proceso terminó.
+export function lanzar(archivo: string, env: Readonly<Record<string, string | undefined>>): {
+  lineas: (n: number) => Promise<string>; terminar: (senal?: NodeJS.Signals | null) => Promise<Salida>; pid: number | undefined;
+} {
+  const completo: Record<string, string | undefined> = { ...process.env, ...env };
+  for (const [k, v] of Object.entries(completo)) if (v === undefined) delete completo[k];
+  const ruta = isAbsolute(archivo) ? archivo : fileURLToPath(new URL(`../src/${archivo}`, import.meta.url));
+  const hijo = spawn(process.execPath, [ruta], { cwd: CWD, env: completo });
+  let stdout = ''; let stderr = '';
+  const esperando: { n: number; resolver: (s: string) => void }[] = [];
+  const revisar = (fin: boolean): void => {
+    for (const e of [...esperando]) {
+      if (fin || stdout.split('\n').length - 1 >= e.n) { e.resolver(stdout); esperando.splice(esperando.indexOf(e), 1); }
+    }
+  };
+  hijo.stdout.on('data', (t: Buffer) => { stdout += t.toString('utf8'); revisar(false); });
+  hijo.stderr.on('data', (t: Buffer) => { stderr += t.toString('utf8'); });
+  const cerrado = new Promise<Salida>((resolver) => { hijo.on('close', (codigo) => { revisar(true); resolver({ codigo, stdout, stderr }); }); });
+  return {
+    pid: hijo.pid,
+    lineas: (n) => new Promise((resolver) => { esperando.push({ n, resolver }); revisar(hijo.exitCode !== null); }),
+    terminar: (senal = 'SIGTERM') => { if (senal !== null && hijo.exitCode === null) hijo.kill(senal); return cerrado; },
+  };
+}

@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { leerBandeja } from '../../../app/src/intake/bandeja.ts';
-import { leerChat } from '../../../app/src/intake/lectores/chat.ts';
-import { ErrorDeLectura, bytesDeAdjuntosDeCorreo, leerCorreo } from '../../../app/src/intake/lectores/correo.ts';
-import type { Directorio, ErrorLectura, MensajeEntrante } from '../../../app/src/intake/tipos.ts';
+import { leerBandeja } from '../intake/bandeja.ts';
+import { leerChat } from '../intake/lectores/chat.ts';
+import { ErrorDeLectura, bytesDeAdjuntosDeCorreo, leerCorreo } from '../intake/lectores/correo.ts';
+import type { Directorio, ErrorLectura, MensajeEntrante } from '../intake/tipos.ts';
 import type { ArchivoDemo } from './circuito.ts';
 
 // Qué prueba cada archivo de app/src/intake/fixtures/bandeja-demo (ver su esperado.json).

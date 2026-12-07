@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { T_INC, T_RESP, TRAMPAS, levantar, mandar, pedir } from './ayudas.ts';
+import { T_INC, T_RESP, TRAMPAS, levantar, levantarConPermisos, mandar, pedir } from './ayudas.ts';
 
 async function estado(puerto: number, id: string, usuario: string): Promise<unknown> {
   const r = await pedir(puerto, { ruta: `/pedidos/${id}/estado`, xUser: usuario });
@@ -9,29 +9,29 @@ async function estado(puerto: number, id: string, usuario: string): Promise<unkn
 }
 
 test('CA-F11: T-INC deja el pedido incompleto con falta contraparte y proposito', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
     const a = await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
-    assert.deepEqual(await estado(s.puerto, a.json['pedidoId'] ?? '', 'laura'), {
+    assert.deepEqual(await estado(s.permisos, a.json['pedidoId'] ?? '', 'laura'), {
       id: 'P-0001', estado: 'incompleto', responsable: null, falta: ['contraparte', 'proposito'],
     });
   } finally { await s.cerrar(); }
 });
 
 test('CA-F12: T-RESP en el hilo lo deja en_plantilla, asignado por el despacho a Carla y sin faltantes (el Triage lo recibió)', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
     const a = await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
     await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_RESP, respondeA: a.json['mensaje'] });
-    assert.deepEqual(await estado(s.puerto, 'P-0001', 'laura'), { id: 'P-0001', estado: 'en_plantilla', responsable: 'carla', falta: [] });
+    assert.deepEqual(await estado(s.permisos, 'P-0001', 'laura'), { id: 'P-0001', estado: 'en_plantilla', responsable: 'carla', falta: [] });
   } finally { await s.cerrar(); }
 });
 
 test('CA-F12: un pedido completo entra a su cola al llegar, también por correo', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
     await mandar(s.puerto, 'diego', { canal: 'correo', asunto: 'NDA Beta SRL', cuerpo: 'Necesito un NDA con Beta SRL para evaluar distribucion' });
-    assert.equal(((await estado(s.puerto, 'P-0001', 'diego')) as { estado: string }).estado, 'en_plantilla');
+    assert.equal(((await estado(s.permisos, 'P-0001', 'diego')) as { estado: string }).estado, 'en_plantilla');
   } finally { await s.cerrar(); }
 });
 
@@ -47,12 +47,12 @@ test('CA-F8: peticiones simultáneas se atienden en serie y cada pedido recibe s
 });
 
 test('CA-F31: las trampas del asunto y el cuerpo no salen por ninguna respuesta de /estado ni /mis-pedidos', async () => {
-  const s = await levantar();
+  const s = await levantarConPermisos();
   try {
     await mandar(s.puerto, 'laura', { canal: 'correo', asunto: TRAMPAS.asunto, cuerpo: `Necesito un NDA ${TRAMPAS.cuerpo}` });
     const textos = [
-      (await pedir(s.puerto, { ruta: '/pedidos/P-0001/estado', xUser: 'laura' })).texto,
-      (await pedir(s.puerto, { ruta: '/pedidos/P-0001', xUser: 'laura' })).texto,
+      (await pedir(s.permisos, { ruta: '/pedidos/P-0001/estado', xUser: 'laura' })).texto,
+      (await pedir(s.permisos, { ruta: '/pedidos/P-0001', xUser: 'laura' })).texto,
       (await pedir(s.puerto, { ruta: '/api/mis-pedidos', xUser: 'laura' })).texto,
       (await pedir(s.puerto, { ruta: '/api/simulador/enviados', xUser: 'laura' })).texto,
     ];
