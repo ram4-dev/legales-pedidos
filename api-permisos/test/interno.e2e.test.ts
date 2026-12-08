@@ -1,8 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { CABECERA_FIRMA, FICHAS, RUTA_HECHOS, firmarPedido } from '../../app/src/contrato/index.ts';
-import { contenidoFicticio, depsFicticias, levantar, pedir, sinDate } from './ayudas.ts';
-import { SECRETO_TEST } from './app-falso.ts';
+import { CABECERA_FIRMA, RUTA_HECHOS, firmarPedido } from '../../app/src/contrato/index.ts';
+import { SECRETO_TEST, depsFicticias, levantar, pedir, sinDate } from './ayudas.ts';
 
 const CUERPO_404 = '{"error":"no encontrado"}';
 const RUTA = RUTA_HECHOS;
@@ -15,7 +14,7 @@ const cierres: (() => Promise<void>)[] = [];
 after(async () => { for (const c of cierres) await c(); });
 
 async function servidor(conInterno: boolean) {
-  const d = depsFicticias({ contenido: contenidoFicticio() });
+  const d = depsFicticias();
   await d.registro.registrar({ pedidoId: 'P-0003', usuario: 'ana', accion: 'acceso_permitido' });
   await d.registro.registrar({ pedidoId: 'P-0003', usuario: null, accion: 'acceso_denegado' });
   await d.registro.registrar({ pedidoId: 'P-0004', usuario: 'carla', accion: 'acceso_permitido' });
@@ -126,18 +125,13 @@ test('CA-H18: una firma de hace 55 s o para dentro de 55 s da 200', async () => 
   assert.deepEqual(s.avisos, []);
 });
 
-test('CA-H21: sin interno en Dependencias, el endpoint de hechos da el 404 aun con firma válida y las rutas públicas responden como antes', async () => {
+test('CA-H21: sin interno en Dependencias, el endpoint de hechos da el 404 aun con firma válida, y /pedidos/* también', async () => {
   const s = await servidor(false);
   const ref = await referencia404(s.puerto);
   const antes = JSON.stringify(await s.registro.leerDesde(null));
   igualA404(await pedir(s.puerto, { ruta: RUTA, headers: await firmado(RUTA) }), ref, 'con firma válida');
   igualA404(await pedir(s.puerto, { ruta: RUTA }), ref, 'sin firma');
   assert.equal(JSON.stringify(await s.registro.leerDesde(null)), antes);
-  const a = await pedir(s.puerto, { ruta: '/pedidos/P-0003/estado', headers: { 'x-user': 'ana' } });
-  assert.equal(a.status, 200);
-  assert.equal(a.cuerpo, '{"id":"P-0003","estado":"en_triage","responsable":null,"falta":[]}');
-  const c = await pedir(s.puerto, { ruta: '/pedidos/P-0004', headers: { 'x-user': 'carla' } });
-  assert.equal(c.status, 200);
-  assert.equal((JSON.parse(c.cuerpo) as { id: string }).id, FICHAS.en_plantilla.id);
+  igualA404(await pedir(s.puerto, { ruta: '/pedidos/P-0003/estado', headers: { 'x-user': 'ana' } }), ref, 'estado');
   assert.deepEqual(s.avisos, []);
 });

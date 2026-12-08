@@ -186,7 +186,7 @@ test('CA-U23 (real): con la API de permisos terminada, tablero y mis pedidos que
 test('CA-U24: con una API de permisos fuera de contrato (clave de más, id ajeno, basura, 500), tablero y mis pedidos quedan vacíos y adjunto y entrega dan el 404', async () => {
   const secreto = nuevoSecreto();
   const c = decisorCambiable(DECISOR_MEMORIA);
-  const s = await levantar(secreto, { decisor: c.decisor });
+  const s = await levantar({ decisor: c.decisor });
   try {
     const d = await cargarDatos(s);
     assert.equal((await de(s.puerto, 'carla', '/api/legales/tablero')).status, 200);
@@ -282,7 +282,7 @@ test('CA-U30 (real): para la misma secuencia, tablero, mis pedidos, adjunto y en
 test('CA-U33: las consultas que manda app llevan solo usuario y fichas de cinco claves, sin textos trampa, nombres ni bytes de adjuntos', async () => {
   const secreto = nuevoSecreto();
   const c = decisorCambiable(DECISOR_MEMORIA);
-  const s = await levantar(secreto, { decisor: c.decisor });
+  const s = await levantar({ decisor: c.decisor });
   const falso = await levantarPermisosFalso('vacio');
   try {
     const nombre = 'adjunto-trampa-7f3a.txt';

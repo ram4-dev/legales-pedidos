@@ -100,15 +100,33 @@ metricas.calcular();                  // los indicadores
 
 ## Servicio app (`src/servidor/`)
 
-Un servidor HTTP con el circuito y su estado (#33). `crearCircuito` (`circuito.ts`) arma el Intake en `:memory:`, el Gestor y el repositorio en memoria, Triage, Despacho, Notificaciones, Auditoría y Métricas, y guarda lo que no es de ningún módulo: el buzón simulado, los bytes de los adjuntos y las repreguntas. Lo que cambia el estado y las lecturas que no pueden ver un estado a medias corren de a una, en una sola cadena de promesas (`enSerie`), también la ficha y el detalle que pide la API de permisos. Dentro de `enSerie` solo hay trabajo local: ninguna operación tiene tomada la cola mientras espera una llamada HTTP a otro servicio, así la ficha y el detalle se atienden aunque una operación esté esperando a la API de permisos (lo prueba `test/servidor/cola.test.ts`).
-
-**Límite conocido: la cola de `enSerie` bajo carga muy alta.** La API de permisos espera cada ficha o detalle 2 s como máximo (`TIEMPO_MAXIMO_MS` del contrato). Como esos pedidos hacen fila con el resto, con cientos de pedidos a la vez (se reprodujo con 200 recargas de la demo, 200 de auditoría y 200 de estado juntas) una ficha puede esperar más que eso: permisos contesta el 404 de siempre y escribe `api-permisos: app tardó de más`. Con unos 40 pedidos simultáneos no pasa. No se cambia acá: que una lectura no vea un estado a medias lo pide el issue y el tiempo es del contrato. Lo que espera a otro servicio no suma a esa fila: la lectura de los hechos de permisos corre fuera de la cola.
+Un servidor HTTP con el circuito y su estado (#33). `crearCircuito` (`circuito.ts`) arma el Intake en `:memory:`, el Gestor y el repositorio en memoria, Triage, Despacho, Notificaciones, Auditoría y Métricas, y guarda lo que no es de ningún módulo: el buzón simulado, los bytes de los adjuntos y las repreguntas. Lo que cambia el estado y las lecturas que no pueden ver un estado a medias corren de a una, en una sola cadena de promesas (`enSerie`), también la ficha y el detalle de una consulta. Dentro de `enSerie` solo hay trabajo local: ninguna operación tiene tomada la cola mientras espera una llamada HTTP a la API de permisos, así las demás siguen mientras una espera su decisión (lo prueba `test/servidor/cola.test.ts`). La API de permisos nunca le pide nada a app: no hay forma de que los dos servicios se esperen entre sí.
 
 `http.ts` atiende:
 
 - `/api/*`: las rutas de la interfaz, con `X-User` (ver la tabla de [`front/README.md`](../front/README.md)). El tablero, los adjuntos, la entrega y «mis pedidos» los decide la API de permisos con `DecisorPermisos` (`decisorHttp` del contrato, vía `/interno/permisos/visibles` y `/interno/permisos/acceso`): app saca una foto en `enSerie`, suelta la cola y pregunta. Si la API no responde o responde fuera de contrato, esas pantallas quedan vacías o en 404 y stderr dice `app: permisos no decidió, se niega`. **Límite conocido:** con más de ~4000 pedidos la consulta por lote pasa el tope de 1 MiB (`TOPE_CONSULTA`), permisos responde 404 y app niega: el tablero y «mis pedidos» quedan vacíos.
-- `GET /interno/pedidos/{id}/ficha` y `GET /interno/pedidos/{id}/detalle`: para la API de permisos. Responden `{"clase":"ok","ficha":…}` (o `detalle`) o `{"clase":"no_existe"}`. Exigen la firma `x-firma-servicio` del contrato (`verificarFirma`) sobre la ruta cruda con su query, y no miran `X-User`. Sin firma válida, con otro método o con una ruta interna desconocida: el 404 único.
-- Cualquier otra ruta, también `/` y `/pedidos/*`: `404 {"error":"no encontrado"}`. app no sirve la interfaz.
+- `GET /pedidos/{id}/estado` y `GET /pedidos/{id}`: la consulta de un pedido (ver «Consulta de un pedido»).
+- Cualquier otra ruta, también `/` y `/interno/*`: `404 {"error":"no encontrado"}`. app no sirve la interfaz ni atiende rutas internas: es la que pregunta.
+
+### Consulta de un pedido
+
+`GET /pedidos/{id}/estado` y `GET /pedidos/{id}` (`consulta.ts`) son las rutas públicas de la consigna. app lee la ficha del Gestor en `enSerie`, suelta la cola y le pregunta a la API de permisos qué campos ve ese usuario (`POST /interno/permisos/campos`, con la ficha en la pregunta, o `null` si el pedido no existe). Permisos decide y deja el hecho de acceso; app responde solo con esos campos. El detalle (contenido y adjuntos) se lee solo si permisos dejó ver `contenido` o `adjuntos`, y se copia clave por clave.
+
+- La identidad sale de `X-User` (ids de `USUARIOS`, comparación exacta). Sin `X-User`, desconocido o repetido, se pregunta con `usuario: null` y la respuesta es el 404.
+- Quien no puede ver el pedido recibe `404 {"error":"no encontrado"}`, con el mismo status, cuerpo y headers (salvo `Date`) que un ID inexistente, un ID mal formado o un método distinto de `GET`. También es el 404 si la API de permisos no responde o responde fuera de contrato (`app: permisos no decidió, se niega`) y ante cualquier error (`app: error inesperado`): nunca un 500.
+- `/estado` nunca trae contenido ni adjuntos, ni para el responsable. Nunca se sirven los bytes del documento.
+
+```bash
+curl -i -H 'X-User: laura' http://127.0.0.1:8023/pedidos/P-0001/estado   # o por el front, en 127.0.0.1:8024
+curl -i -H 'X-User: carla' http://127.0.0.1:8023/pedidos/P-0001
+```
+
+| Prueba | Pedido | Respuesta esperada |
+|---|---|---|
+| A · autorizada | `GET /pedidos/{id}/estado` como su solicitante | 200 con `{id, estado, responsable, falta}`, sin contenido ni adjuntos |
+| B · no autorizada | `GET /pedidos/{id}/estado` como `beto` (otra área) | 404 `{error: "no encontrado"}`, con el mismo status, cuerpo y headers (salvo `Date`) que `GET /pedidos/P-9999/estado` |
+
+`GET /pedidos/{id}` devuelve además `contenido` (campos y versiones) y `adjuntos` (nombre, tipo y tamaño) solo para quien tiene el pedido asignado.
 
 Auditoría y Métricas leen los hechos de acceso de la API de permisos con `fuenteHechosHttp` (`FuenteHechos<HechoPermisos>`, de `/interno/permisos/hechos`), a través de un espejo local (`espejo-permisos.ts`): `/api/auditoria` y `/api/metricas` primero miran que sea un admin, después traen lo nuevo al espejo fuera de la cola (una lectura a la vez) y recién entonces, en `enSerie`, sincronizan y responden. Si la API de permisos no responde, `/api/auditoria` y `/api/metricas` dan `500 {"error":"error interno"}` y stderr dice `app: error inesperado`.
 

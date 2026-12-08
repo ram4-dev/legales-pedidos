@@ -66,11 +66,10 @@ test('CA-H28: api-permisos/src no menciona x-secreto-servicio ni CABECERA_SECRET
   for (const { nombre, texto } of fuentes()) assert.ok(!texto.includes('x-secreto-servicio') && !texto.includes('CABECERA_SECRETO'), nombre);
 });
 
-test('CA-H24: main.ts usa leerEntorno y lecturasHttp, y no menciona FICHAS ni lectura-memoria', () => {
+test('CA-H24: main.ts usa leerEntorno; src no llama a app (ni llamarInterno ni URL_APP) ni menciona FICHAS', () => {
   const main = fuentes().find((f) => f.nombre === 'main.ts')?.texto ?? '';
   assert.ok(main.includes('leerEntorno'));
-  assert.ok(main.includes('lecturasHttp'));
-  assert.ok(!/FICHAS|lectura-memoria/.test(main));
+  for (const { nombre, texto } of fuentes()) assert.ok(!/llamarInterno|URL_APP|FICHAS|lectura-memoria/.test(texto), nombre);
 });
 
 test('CA-U12: http.ts verifica las consultas con verificarFirmaConCuerpo antes de JSON.parse y no importa node:crypto', () => {

@@ -22,8 +22,8 @@ test('CA-F30: (a) Beto menciona el ID de Laura en un texto: pedido nuevo de Beto
     assert.notEqual(beto.json['pedidoId'], id);
     assert.deepEqual(await misPedidos(s.puerto, 'beto'), [beto.json['pedidoId']]);
     assert.deepEqual(await misPedidos(s.puerto, 'laura'), [id]);
-    assert.equal((await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' })).status, 404);
-    assert.equal((await pedir(s.permisos, { ruta: `/pedidos/${id}`, xUser: 'beto' })).status, 404);
+    assert.equal((await pedir(s.puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' })).status, 404);
+    assert.equal((await pedir(s.puerto, { ruta: `/pedidos/${id}`, xUser: 'beto' })).status, 404);
     assert.ok(!(await auditoria(s.puerto, id)).some((e) => e.accion === 'solicitante_agregado' || e.accion === 'mensaje_asociado'));
   } finally { await s.cerrar(); }
 });
@@ -43,7 +43,7 @@ test('CA-F30: (b) respondeA ajeno e inexistente: 404 idéntico, nada se procesa 
     assert.deepEqual(await auditoria(s.puerto), antes);
     assert.deepEqual(await misPedidos(s.puerto, 'beto'), []);
     // Laura no recibió datos de Beto: su pedido sigue incompleto.
-    assert.equal(json(await pedir(s.permisos, { ruta: `/pedidos/${laura.json['pedidoId']}/estado`, xUser: 'laura' }))['estado'], 'incompleto');
+    assert.equal(json(await pedir(s.puerto, { ruta: `/pedidos/${laura.json['pedidoId']}/estado`, xUser: 'laura' }))['estado'], 'incompleto');
   } finally { await s.cerrar(); }
 });
 
@@ -55,11 +55,11 @@ test('CA-F30: (c) Ana con T-DUP-1 después de Diego queda de segunda solicitante
     const id = diego.json['pedidoId'] ?? '';
     assert.equal(ana.json['pedidoId'], id);
     for (const ruta of [`/pedidos/${id}/estado`, `/pedidos/${id}`]) {
-      const r = await pedir(s.permisos, { ruta, xUser: 'ana' });
+      const r = await pedir(s.puerto, { ruta, xUser: 'ana' });
       assert.equal(r.status, 200, ruta);
       assert.deepEqual(Object.keys(json(r)).sort(), ['estado', 'falta', 'id', 'responsable']);
       assert.doesNotMatch(r.texto, /Beta/);
-      assert.equal((await pedir(s.permisos, { ruta, xUser: 'sofia' })).status, 404, ruta);
+      assert.equal((await pedir(s.puerto, { ruta, xUser: 'sofia' })).status, 404, ruta);
     }
     assert.deepEqual(await misPedidos(s.puerto, 'diego'), [id]);
     assert.deepEqual(await misPedidos(s.puerto, 'ana'), [id]);

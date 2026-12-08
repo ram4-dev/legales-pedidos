@@ -1,16 +1,15 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, RequestListener, Server, ServerResponse } from 'node:http';
 import {
-  CABECERA_FIRMA, RUTA_ACCESO, RUTA_HECHOS, RUTA_VISIBLES, TOPE_CONSULTA, consultaAcceso, consultaVisibles, verificarFirma, verificarFirmaConCuerpo,
+  CABECERA_FIRMA, RUTA_ACCESO, RUTA_CAMPOS, RUTA_HECHOS, RUTA_VISIBLES, TOPE_CONSULTA,
+  consultaAcceso, consultaCampos, consultaVisibles, verificarFirma, verificarFirmaConCuerpo,
 } from '../../app/src/contrato/index.ts';
-import { avisarPorDefecto, consultarEstado, consultarPedido } from './consulta.ts';
+import { avisarPorDefecto } from './consulta.ts';
 import type { Dependencias } from './consulta.ts';
 import { leerCuerpo } from './cuerpo.ts';
-import { AVISO_CONSULTA, decidirAcceso, decidirLote } from './decision.ts';
+import { AVISO_CONSULTA, decidirAcceso, decidirCampos, decidirLote } from './decision.ts';
 
-// Mismo formato de ID que valida el Intake (app/src/intake/hechos.ts). El contrato no lo exporta.
-export const RUTA_ESTADO = /^\/pedidos\/(P-\d{4,})\/estado$/;
-export const RUTA_PEDIDO = /^\/pedidos\/(P-\d{4,})$/;
+// Solo rutas internas: el navegador nunca llega acá. Las consultas de un pedido las atiende app y le pregunta a esta API.
 export const AVISO_INESPERADO = 'api-permisos: error inesperado';
 
 const CUERPO_404 = Buffer.from(JSON.stringify({ error: 'no encontrado' }));
@@ -30,7 +29,7 @@ async function responder(req: IncomingMessage, res: ServerResponse, deps: Depend
   try {
     const url = req.url ?? '';
     const ruta = url.split('?', 1)[0] ?? '';
-    if (ruta === RUTA_VISIBLES || ruta === RUTA_ACCESO) {
+    if (ruta === RUTA_VISIBLES || ruta === RUTA_ACCESO || ruta === RUTA_CAMPOS) {
       const interno = deps.interno;
       // 1. Método, ruta exacta (sin query) e interno configurado. No se lee nada.
       if (req.method !== 'POST' || url !== ruta || interno === undefined) { noEncontrado(res); return; }
@@ -45,13 +44,16 @@ async function responder(req: IncomingMessage, res: ServerResponse, deps: Depend
       const valor = parsear(bytes);
       const lote = ruta === RUTA_VISIBLES ? consultaVisibles(valor) : undefined;
       const puntual = ruta === RUTA_ACCESO ? consultaAcceso(valor) : undefined;
-      if (lote === undefined && puntual === undefined) {
+      const porId = ruta === RUTA_CAMPOS ? consultaCampos(valor) : undefined;
+      if (lote === undefined && puntual === undefined && porId === undefined) {
         (deps.avisar ?? avisarPorDefecto)(AVISO_CONSULTA);
         noEncontrado(res);
         return;
       }
       // 5. Decidir y registrar (decision.ts). Registro fallido -> undefined -> el 404 (el aviso lo da decision.ts).
-      const r = lote !== undefined ? await decidirLote(lote, deps) : puntual !== undefined ? await decidirAcceso(puntual, deps) : undefined;
+      const r = lote !== undefined ? await decidirLote(lote, deps)
+        : puntual !== undefined ? await decidirAcceso(puntual, deps)
+          : porId !== undefined ? await decidirCampos(porId, deps) : undefined;
       if (r === undefined) { noEncontrado(res); return; }
       // 6. 200 con solo la decisión, armada clave por clave en decision.ts.
       const cuerpoDecision = Buffer.from(JSON.stringify(r));
@@ -73,22 +75,7 @@ async function responder(req: IncomingMessage, res: ServerResponse, deps: Depend
       res.end(cuerpoHechos);
       return;
     }
-    const idEstado = RUTA_ESTADO.exec(ruta)?.[1];
-    const idPedido = RUTA_PEDIDO.exec(ruta)?.[1];
-    if (req.method !== 'GET' || (idEstado === undefined && idPedido === undefined)) {
-      noEncontrado(res);
-      return;
-    }
-    const x = req.headers['x-user'];
-    const usuario = typeof x === 'string' ? x : undefined;
-    const r = idEstado !== undefined ? await consultarEstado(idEstado, usuario, deps) : await consultarPedido(idPedido ?? '', usuario, deps);
-    if (r.clase === 'no_encontrado') {
-      noEncontrado(res);
-      return;
-    }
-    const cuerpo = Buffer.from(JSON.stringify(r.cuerpo));
-    res.writeHead(200, cabeceras(cuerpo.length));
-    res.end(cuerpo);
+    noEncontrado(res);
   } catch {
     (deps.avisar ?? avisarPorDefecto)(AVISO_INESPERADO);
     if (!res.headersSent) noEncontrado(res);

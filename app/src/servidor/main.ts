@@ -9,7 +9,7 @@ if (e.clase === 'error') {
   process.exitCode = 1;
 } else {
   try {
-    const servidor = await iniciar({ puerto: e.puerto, secreto: e.permisos.secreto, permisos: fuenteHechosHttp(e.permisos), decisor: decisorHttp(e.permisos, avisar), avisar });
+    const servidor = await iniciar({ puerto: e.puerto, permisos: fuenteHechosHttp(e.permisos), decisor: decisorHttp(e.permisos, avisar), avisar });
     process.stdout.write(`app escuchando en http://127.0.0.1:${servidor.puerto}\n`);
   } catch {
     process.stderr.write(`app: no se pudo escuchar en el puerto ${e.puerto}\n`);

@@ -70,10 +70,10 @@ export async function servicioFalso(responder: (r: Recibido, res: ServerResponse
   };
 }
 
-// El front en este proceso, apuntado a `app` y `permisos`. `avisos` junta lo que escribiría en stderr.
-export async function levantar(app: string, permisos: string, tiempoProxyMs?: number): Promise<Servidor & { readonly avisos: string[] }> {
+// El front en este proceso, apuntado a `app`. `avisos` junta lo que escribiría en stderr.
+export async function levantar(app: string, tiempoProxyMs?: number): Promise<Servidor & { readonly avisos: string[] }> {
   const avisos: string[] = [];
-  const s = await iniciar({ puerto: 0, app, permisos, avisar: (l) => { avisos.push(l); }, ...(tiempoProxyMs === undefined ? {} : { tiempoProxyMs }) });
+  const s = await iniciar({ puerto: 0, app, avisar: (l) => { avisos.push(l); }, ...(tiempoProxyMs === undefined ? {} : { tiempoProxyMs }) });
   return { ...s, avisos };
 }
 

@@ -15,8 +15,8 @@ const leer = async (puerto: number, usuario: string, ruta: string): Promise<{ st
 // Flujo completo más las dos consultas de CA-F20 y CA-F21 (Laura la ve, Beto no).
 async function flujoConConsultas(s: ConPermisos): Promise<string> {
   const id = await flujoBasico(s.puerto);
-  assert.equal((await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' })).status, 200);
-  assert.equal((await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' })).status, 404);
+  assert.equal((await pedir(s.puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' })).status, 200);
+  assert.equal((await pedir(s.puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' })).status, 404);
   return id;
 }
 

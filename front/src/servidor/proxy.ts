@@ -2,11 +2,11 @@ import { request as requestHttp } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { request as requestHttps } from 'node:https';
 
-export type Servicio = 'app' | 'permisos';
+export type Servicio = 'app';
 export interface Destino { readonly servicio: Servicio; readonly origen: string }   // origen ya validado por entorno.ts
 
 export const TIEMPO_PROXY_MS = 15_000;   // hasta recibir las cabeceras del servicio
-export const AVISOS_PROXY: Readonly<Record<Servicio, string>> = { app: 'front: app no responde', permisos: 'front: permisos no responde' };
+export const AVISOS_PROXY: Readonly<Record<Servicio, string>> = { app: 'front: app no responde' };
 
 const CUERPO_502 = Buffer.from(JSON.stringify({ error: 'servicio no disponible' }));
 const DE_SALTO: ReadonlySet<string> = new Set(['connection', 'keep-alive', 'transfer-encoding']);

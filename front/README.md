@@ -1,6 +1,6 @@
 # front
 
-La interfaz web de los pedidos, con una pantalla por rol, y el comando que levanta los tres servicios. Solo datos ficticios `@empresa.test`. Desde #33 el front no tiene estado ni reglas: sirve la interfaz y hace de proxy en el mismo origen, `/api/*` hacia el servicio app (`app/src/servidor/`) y `/pedidos/*` hacia la API de permisos (`api-permisos/`). No importa nada de `app/`, de `api-permisos/` ni del Intake (un test lo revisa sobre `src/`) y no tiene dependencias de runtime.
+La interfaz web de los pedidos, con una pantalla por rol, y el comando que levanta los tres servicios. Solo datos ficticios `@empresa.test`. Desde #33 el front no tiene estado ni reglas: sirve la interfaz y hace de proxy en el mismo origen: `/api/*` y `/pedidos/*` van al servicio app (`app/src/servidor/`), que le pregunta a la API de permisos (`api-permisos/`). El front no habla con la API de permisos. No importa nada de `app/`, de `api-permisos/` ni del Intake (un test lo revisa sobre `src/`) y no tiene dependencias de runtime.
 
 La interfaz está en `web/`: React, Tailwind v4 y componentes de [Obsidian UI](https://www.obsidianui.dev) (estilo shadcn, sobre Radix), copiados en `web/src/components/ui/`. Vite la compila a `publico/` (no se versiona) y el servidor sirve ese build. Todo eso son devDependencies: el servidor sigue sin dependencias de runtime.
 
@@ -25,11 +25,11 @@ El E2E usa el Chromium de `@playwright/test` `1.64.1`. Si falta: `npx playwright
 
 | Proceso | Escucha en | Qué atiende |
 |---|---|---|
-| app (`app/src/servidor/main.ts`) | `127.0.0.1:8023` (`PUERTO_APP`) | `/api/*` y los endpoints internos firmados para la API de permisos |
-| API de permisos (`api-permisos/src/main.ts`) | `127.0.0.1:8022` (`PUERTO_PERMISOS`) | `/pedidos/*`, leyendo de app |
+| app (`app/src/servidor/main.ts`) | `127.0.0.1:8023` (`PUERTO_APP`) | `/api/*` y `/pedidos/*`, preguntándole a la API de permisos |
+| API de permisos (`api-permisos/src/main.ts`) | `127.0.0.1:8022` (`PUERTO_PERMISOS`) | solo rutas internas firmadas, para app |
 | front (`src/servidor/main.ts`) | `127.0.0.1:8024` (`PUERTO`) | la interfaz y el proxy |
 
-Arranca app y la API de permisos, espera la línea de arranque de cada una y recién ahí arranca el front: cuando el front responde `/`, los otros dos ya escuchan. stdout son las tres líneas de arranque; stderr, lo que escriban los hijos. Con `URL_APP` y `URL_PERMISOS` se eligen las URL que reciben los hijos que las usan (front y permisos ven `URL_APP`; front y app, `URL_PERMISOS`); por defecto son `http://127.0.0.1:<PUERTO_APP>` y `http://127.0.0.1:<PUERTO_PERMISOS>`. Los dos servicios comparten `SECRETO_SERVICIOS`; si no está, `levantar.ts` genera uno al azar por arranque y no lo imprime. El front nunca lo recibe. Si un hijo termina, baja a los otros dos y sale con código 1 y `levantar: terminó <servicio>`. Con SIGINT o SIGTERM baja a los tres.
+Arranca app y la API de permisos, espera la línea de arranque de cada una y recién ahí arranca el front: cuando el front responde `/`, los otros dos ya escuchan. stdout son las tres líneas de arranque; stderr, lo que escriban los hijos. Con `URL_APP` y `URL_PERMISOS` se eligen las URL que reciben los hijos que las usan (el front ve `URL_APP`; app, `URL_PERMISOS`); por defecto son `http://127.0.0.1:<PUERTO_APP>` y `http://127.0.0.1:<PUERTO_PERMISOS>`. Los dos servicios comparten `SECRETO_SERVICIOS`; si no está, `levantar.ts` genera uno al azar por arranque y no lo imprime. El front nunca lo recibe. Si un hijo termina, baja a los otros dos y sale con código 1 y `levantar: terminó <servicio>`. Con SIGINT o SIGTERM baja a los tres.
 
 El front solo, `npm run servidor`, lee:
 
@@ -37,13 +37,12 @@ El front solo, `npm run servidor`, lee:
 |---|---|---|
 | `PUERTO` | `8024` | `front: PUERTO inválido` |
 | `URL_APP` | `http://127.0.0.1:8023` | `front: URL_APP inválida` |
-| `URL_PERMISOS` | `http://127.0.0.1:8022` | `front: URL_PERMISOS inválida` |
 
-Las URL son un origen sin credenciales, path, query ni fragmento, y con `http` solo hacia `127.0.0.1`, `[::1]` o `localhost`. Con un valor inválido o el puerto ocupado termina con código 1 y una línea fija, sin el valor. Escucha solo en `127.0.0.1`, porque `X-User` se puede falsificar.
+La URL es un origen sin credenciales, path, query ni fragmento, y con `http` solo hacia `127.0.0.1`, `[::1]` o `localhost`. Con un valor inválido o el puerto ocupado termina con código 1 y una línea fija, sin el valor. Escucha solo en `127.0.0.1`, porque `X-User` se puede falsificar.
 
 ## Proxy
 
-Para `/api/*` y `/pedidos/*` el front reenvía el método, la ruta y la query tal como llegaron (sin normalizar `..` ni `%2e`), cada copia de `X-User`, `content-type`, `content-length` y el cuerpo. Devuelve el status, las cabeceras (salvo `connection`, `keep-alive` y `transfer-encoding`) y el cuerpo tal cual, descargas binarias incluidas. Ninguna otra cabecera del navegador pasa. Si el servicio no acepta la conexión o no manda cabeceras en 15 s, responde `502 {"error":"servicio no disponible"}` y escribe `front: app no responde` o `front: permisos no responde` en stderr. Si el servicio corta a mitad del cuerpo, se corta la respuesta. Las demás rutas son `GET /`, `GET /assets/*` o el 404 único del front.
+Para `/api/*` y `/pedidos/*` el front reenvía el método, la ruta y la query tal como llegaron (sin normalizar `..` ni `%2e`), cada copia de `X-User`, `content-type`, `content-length` y el cuerpo. Devuelve el status, las cabeceras (salvo `connection`, `keep-alive` y `transfer-encoding`) y el cuerpo tal cual, descargas binarias incluidas. Ninguna otra cabecera del navegador pasa. Si el servicio no acepta la conexión o no manda cabeceras en 15 s, responde `502 {"error":"servicio no disponible"}` y escribe `front: app no responde` en stderr. Si el servicio corta a mitad del cuerpo, se corta la respuesta. Las demás rutas son `GET /`, `GET /assets/*` o el 404 único del front.
 
 ## Todo vive en memoria
 
@@ -55,7 +54,7 @@ Es simulada: el selector de arriba elige uno de los 11 usuarios ficticios y el n
 
 ## Rutas HTTP
 
-Las mismas que antes de #33, con las mismas respuestas. `/api/*` las responde app y `/pedidos/*` la API de permisos; el front solo las reenvía.
+Las mismas que antes de #33, con las mismas respuestas. Las responde app (las de `/pedidos/*`, con la decisión de la API de permisos); el front solo las reenvía.
 
 | Método y ruta | Qué hace |
 |---|---|
@@ -67,8 +66,8 @@ Las mismas que antes de #33, con las mismas respuestas. `/api/*` las responde ap
 | `GET /api/simulador/demo` | Archivos de la bandeja de demo del Intake, cada uno con `caso`: qué prueba (por ejemplo «Respuesta de m09 con el adjunto que faltaba») |
 | `POST /api/simulador/demo` | Procesa un archivo (o todos) con su remitente original |
 | `GET /api/mis-pedidos` | Los IDs de los pedidos propios |
-| `GET /pedidos/{id}/estado` | Estado del pedido, resuelto por `api-permisos` |
-| `GET /pedidos/{id}` | Estado y, solo para quien tomó el pedido, contenido y adjuntos (`api-permisos`) |
+| `GET /pedidos/{id}/estado` | Estado del pedido: app lo lee del Gestor y la API de permisos decide qué se ve |
+| `GET /pedidos/{id}` | Estado y, solo para quien tomó el pedido, contenido y adjuntos (decide la API de permisos) |
 | `GET /api/legales/tablero` | Incompletos y «Asignados a mí» (solo Legales). Sin colas: la asignación la hace el despacho |
 | `POST /api/legales/acciones` | `escalar`, `marcar_listo` y `completar`, con `requestId` (solo Legales). `marcar_listo` sin versión subida da 409 `sin_version`. `tomar` da 400: después de cada derivación o escalamiento, el servidor corre `comandosDeDespacho` y asigna el pedido |
 | `POST /api/legales/versiones` | Sube una versión del documento, hasta 1 MB (solo Legales) |

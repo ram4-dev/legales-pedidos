@@ -148,7 +148,7 @@ box("desp", 1530, 300,
     w=330, bg=SYS, align="left", fs=14)
 box("notif", 800, 300, "NOTIFICACIONES\nID + estado + link interno\n(sin contenido ni adjuntos)", w=330, bg=BUILT, fs=14, stroke="#2b8a3e")
 box("http", 800, 560,
-    "HTTP DE APP\n/api/*  → pantallas (llegan por el front)\n/interno/pedidos/{id}/ficha | detalle\n  firmado con HMAC · si no, 404\n  responde desde el Gestor",
+    "HTTP DE APP\n/api/*  → pantallas (llegan por el front)\nGET /pedidos/{id}/estado · GET /pedidos/{id}\n  1. lee la ficha del Gestor\n  2. le pregunta a permisos qué campos ve\n  3. responde solo esos · si no ve nada, 404",
     w=400, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
 box("metrics", 1240, 560, "MÉTRICAS\nvolumen, tiempos, retrabajo,\ncalidad (ver zona 5)\n+ hechos de acceso", w=280, bg=BUILT, fs=14, stroke="#2b8a3e")
 box("audit", 1560, 560, "AUDITORÍA (solo agregar)\nquién · qué · cuándo · pedido\n+ accesos y denegaciones\n(sin contenido)", w=290, bg=BUILT, fs=14, stroke="#2b8a3e")
@@ -164,12 +164,12 @@ box("repo", 2060, 650,
 
 box("front", 410, 560,
     "FRONT  ·  proceso propio  ·  127.0.0.1:8024\npantallas por rol: solicitante,\nLegales («Asignados a mí»), admin\n"
-    "proxy del mismo origen:\n  /api/*  → servicio app\n  /pedidos/*  → API de permisos\nsin estado ni reglas de negocio",
+    "proxy del mismo origen:\n  /api/*  y  /pedidos/*  → servicio app\nno habla con la API de permisos\nsin estado ni reglas de negocio",
     w=340, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
 box("api", 410, 900,
-    "API DE PERMISOS  ·  servicio aparte (021)\n127.0.0.1:8022  ·  obligatoria (3)\n\nGET /pedidos/{id}/estado\n"
-    "GET /pedidos/{id}  (contenido: solo el responsable)\n• decide del lado del servidor · no autorizado → 404\n"
-    "• lee ficha y detalle de app (firmado)\n• expone GET /interno/permisos/hechos",
+    "API DE PERMISOS  ·  servicio aparte (021)  ·  interna\n127.0.0.1:8022  ·  obligatoria (3)\n\n"
+    "• decide qué ve cada uno de cada pedido\n  (contenido: solo el responsable)\n• app le manda la ficha; responde solo la decisión\n"
+    "• registra cada acceso y denegación\n• sin rutas públicas · nunca llama a app\n• expone GET /interno/permisos/hechos",
     w=450, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
 
 # flechas zona 1 (todas sin cruces)
@@ -205,19 +205,19 @@ fy = F["y"] + F["height"] / 2
 arrow("sol", "front", "", sa="b", sb="l", fa=0.3, fb=0.5, via=[(S["x"] + S["width"] * 0.3, fy)])
 text(S["x"] + S["width"] * 0.3 + 10, 420, "consulta\n«¿en qué quedó?»", 14, color="#495057")
 arrow("front", "http", "", sa="r", sb="l", fb=(fy - BOXES["http"]["y"]) / BOXES["http"]["height"])
-arrow("front", "api", "", sa="b", sb="t", fa=0.3, fb=0.3 * F["width"] / A["width"])
-text(F["x"] + F["width"] * 0.3 - 215, 780, "GET /pedidos/{id}/estado\nGET /pedidos/{id}  + X-User", 14, color="#495057")
-arrow("api", "front", "", sa="t", sb="b", fa=0.7 * F["width"] / A["width"], fb=0.7, color="#2b8a3e")
-text(F["x"] + F["width"] * 0.7 + 10, 790, "solo campos permitidos\no 404", 14, color="#2b8a3e")
+text(F["x"] + 10, F["y"] + F["height"] + 16, "GET /pedidos/{id}/estado + X-User\n→ el front lo reenvía al servicio app", 14, color="#495057")
 ny = N["y"] + N["height"] / 2
 arrow("notif", "sol", "", sa="l", sb="b", fb=0.78, via=[(S["x"] + S["width"] * 0.78, ny)], dashed=True)
 text(440, ny - 40, "aviso por el mismo hilo (sin contenido)", 14, color="#495057")
 
 H, M, AU = BOXES["http"], BOXES["metrics"], BOXES["audit"]
-hx = H["x"] + H["width"] * 0.475
-ay = 980
-arrow("api", "http", "", sa="r", sb="b", fa=(ay - A["y"]) / A["height"], fb=0.475, via=[(hx, ay)])
-text(hx + 12, 790, "GET /interno/pedidos/{id}/ficha | detalle\nfirmado (HMAC)", 14, color="#495057")
+# app pregunta y permisos contesta: la única dirección entre los dos servicios es app → permisos.
+qx, rx = H["x"] + H["width"] * 0.3, H["x"] + H["width"] * 0.6
+qy, ry = A["y"] + 40, A["y"] + 110
+arrow("http", "api", "", sa="b", sb="r", fa=0.3, fb=(qy - A["y"]) / A["height"], via=[(qx, qy)])
+text(qx - 215, 778, "POST /interno/permisos/campos\nfirmado (HMAC)\nusuario + la ficha del pedido", 14, color="#495057")
+arrow("api", "http", "", sa="r", sb="b", fa=(ry - A["y"]) / A["height"], fb=0.6, via=[(rx, ry)], color="#2b8a3e")
+text(rx + 10, ry - 20, "campos que ve\n(vacío → app responde 404)", 14, color="#2b8a3e")
 mx, aux = M["x"] + M["width"] * 0.5, AU["x"] + AU["width"] * 0.5
 ab = A["y"] + A["height"]
 arrow("api", "metrics", "", sa="b", sb="b", fa=0.4, via=[(A["x"] + A["width"] * 0.4, ab + 30), (mx, ab + 30)])
@@ -275,9 +275,10 @@ matrix = (
 )
 box(None, X3 + 30, Y2 + 70, matrix, bg="#ffffff", fs=13, align="left", family=3)
 box(None, X3 + 30, Y2 + 330,
-    "Prueba A (autorizada): GET /pedidos/P-001/estado  · X-User: ana (solicitante)\n"
+    "Contra el servicio app, que le pregunta a la API de permisos:\n\n"
+    "Prueba A (autorizada): GET /pedidos/P-0001/estado  · X-User: ana (solicitante)\n"
     "   → 200 {id, estado, responsable, falta}  — sin contenido ni adjuntos\n\n"
-    "Prueba B (no autorizada): GET /pedidos/P-001/estado  · X-User: beto (otra área)\n"
+    "Prueba B (no autorizada): GET /pedidos/P-0001/estado  · X-User: beto (otra área)\n"
     "   → 404 {error: \"no encontrado\"}  — idéntico a un ID inexistente",
     bg=BUILT, fs=14, align="left", stroke="#2b8a3e")
 text(X3 + 30, Y2 + 500, "Regla: ver el estado NO da acceso al contrato. Deny by default. Decisión en servidor, nunca en UI ni agente.", 15, color="#495057")

@@ -53,8 +53,8 @@ test('CA-F21: Beto con el ID de Laura y con P-9999 recibe respuestas idénticas 
   const s = await levantarConPermisos();
   try {
     await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
-    const ajeno = await pedir(s.permisos, { ruta: '/pedidos/P-0001/estado', xUser: 'beto' });
-    const inexistente = await pedir(s.permisos, { ruta: '/pedidos/P-9999/estado', xUser: 'beto' });
+    const ajeno = await pedir(s.puerto, { ruta: '/pedidos/P-0001/estado', xUser: 'beto' });
+    const inexistente = await pedir(s.puerto, { ruta: '/pedidos/P-9999/estado', xUser: 'beto' });
     assert.equal(ajeno.status, 404);
     assert.equal(ajeno.status, inexistente.status);
     assert.equal(ajeno.texto, inexistente.texto);
@@ -68,8 +68,8 @@ test('CA-F19: Laura ve su pedido por /estado y queda acceso_permitido; el admin 
   const s = await levantarConPermisos();
   try {
     await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
-    assert.equal((await pedir(s.permisos, { ruta: '/pedidos/P-0001/estado', xUser: 'laura' })).status, 200);
-    assert.equal((await pedir(s.permisos, { ruta: '/pedidos/P-0001/estado', xUser: 'irene' })).status, 404);
+    assert.equal((await pedir(s.puerto, { ruta: '/pedidos/P-0001/estado', xUser: 'laura' })).status, 200);
+    assert.equal((await pedir(s.puerto, { ruta: '/pedidos/P-0001/estado', xUser: 'irene' })).status, 404);
     assert.deepEqual((await accesos(s.puerto)).map(([, , a]) => a), ['acceso_permitido', 'acceso_denegado']);
   } finally { await s.cerrar(); }
 });

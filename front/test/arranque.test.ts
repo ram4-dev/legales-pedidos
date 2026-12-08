@@ -28,9 +28,9 @@ test('CA-F1: sin PUERTO usa 8024 en la línea de arranque (o falla con la línea
   else assert.equal(linea, 'front escuchando en http://127.0.0.1:8024\n');
 });
 
-test('#33: sin URL_APP ni URL_PERMISOS reenvía a 127.0.0.1:8023 y 127.0.0.1:8022', async () => {
+test('#33: sin URL_APP reenvía /api/* y /pedidos/* a 127.0.0.1:8023; URL_PERMISOS no se lee', async () => {
   const puerto = await puertoLibre();
-  const p = lanzar(MAIN, { PUERTO: String(puerto), URL_APP: undefined, URL_PERMISOS: undefined });
+  const p = lanzar(MAIN, { PUERTO: String(puerto), URL_APP: undefined, URL_PERMISOS: 'no-es-url' });
   try {
     await p.lineas(1);
     // Si esos puertos están libres el front contesta 502; si alguien escucha, contesta ese servicio. Nunca el 404 del front.
@@ -42,8 +42,6 @@ const invalidos: [string, Record<string, string>, string][] = [
   ...['abc', '70000', '', '-1', '1e3', '80 '].map((v): [string, Record<string, string>, string] => [`PUERTO «${v}»`, { PUERTO: v }, 'front: PUERTO inválido']),
   ...['no-es-url', 'http://otra.empresa.test:8023', 'http://127.0.0.1:8023/api', 'http://u:p@127.0.0.1:8023', 'http://127.0.0.1:8023#x', '']
     .map((v): [string, Record<string, string>, string] => [`URL_APP «${v}»`, { PUERTO: '0', URL_APP: v }, 'front: URL_APP inválida']),
-  ...['ftp://127.0.0.1:8022', 'http://127.0.0.1:8022?x=1', '']
-    .map((v): [string, Record<string, string>, string] => [`URL_PERMISOS «${v}»`, { PUERTO: '0', URL_PERMISOS: v }, 'front: URL_PERMISOS inválida']),
 ];
 for (const [nombre, env, linea] of invalidos) {
   test(`#33: ${nombre} termina con código 1 y la línea fija, sin el valor y sin escuchar`, async () => {

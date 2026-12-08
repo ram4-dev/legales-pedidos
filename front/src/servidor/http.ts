@@ -6,8 +6,7 @@ import { reenviar } from './proxy.ts';
 
 export interface OpcionesServidor {
   readonly puerto: number;
-  readonly app: string;          // origen del servicio app (/api/*)
-  readonly permisos: string;     // origen de la API de permisos (/pedidos/*)
+  readonly app: string;          // origen del servicio app (/api/* y /pedidos/*)
   readonly tiempoProxyMs?: number;
   readonly avisar?: (linea: string) => void;
 }
@@ -22,12 +21,11 @@ function json(res: ServerResponse, status: number, cuerpo: Buffer): void {
 const CUERPO_404 = Buffer.from(JSON.stringify({ error: 'no encontrado' }));
 const CUERPO_500 = Buffer.from(JSON.stringify({ error: 'error interno' }));
 
-// El front no conoce rutas: /api/* va a app, /pedidos/* a la API de permisos, y sirve la interfaz compilada.
+// El front no conoce rutas: /api/* y /pedidos/* van a app, y sirve la interfaz compilada. La API de permisos es interna.
 async function responder(req: IncomingMessage, res: ServerResponse, o: OpcionesServidor, avisar: (linea: string) => void): Promise<void> {
   try {
     const ruta = (req.url ?? '').split('?', 1)[0] ?? '';
-    if (ruta.startsWith('/api/')) { reenviar(req, res, { servicio: 'app', origen: o.app }, avisar, o.tiempoProxyMs); return; }
-    if (ruta.startsWith('/pedidos/')) { reenviar(req, res, { servicio: 'permisos', origen: o.permisos }, avisar, o.tiempoProxyMs); return; }
+    if (ruta.startsWith('/api/') || ruta.startsWith('/pedidos/')) { reenviar(req, res, { servicio: 'app', origen: o.app }, avisar, o.tiempoProxyMs); return; }
     if (req.method === 'GET' && (await servirEstatico(ruta, res))) return;
     json(res, 404, CUERPO_404);
   } catch {

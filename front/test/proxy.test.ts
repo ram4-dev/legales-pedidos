@@ -10,8 +10,8 @@ import type { Falso, Recibido } from './ayudas.ts';
 const CUERPO_502 = '{"error":"servicio no disponible"}';
 const BINARIO = randomBytes(4096);
 
-// app y permisos falsos que contestan con su nombre; /bin devuelve bytes con cabeceras de descarga.
-async function conFalsos<T>(f: (puerto: number, app: Falso, permisos: Falso, avisos: string[]) => Promise<T>): Promise<T> {
+// Un app falso que contesta con su nombre; /bin devuelve bytes con cabeceras de descarga. Detrás del front no hay otro servicio.
+async function conFalsos<T>(f: (puerto: number, app: Falso, avisos: string[]) => Promise<T>): Promise<T> {
   const responder = (nombre: string) => (r: Recibido, res: ServerResponse): void => {
     if (r.ruta.includes('/bin')) {
       res.writeHead(200, {
@@ -27,17 +27,16 @@ async function conFalsos<T>(f: (puerto: number, app: Falso, permisos: Falso, avi
     res.end(JSON.stringify({ servicio: nombre, metodo: r.metodo }));
   };
   const app = await servicioFalso(responder('app'));
-  const permisos = await servicioFalso(responder('permisos'));
-  const s = await levantar(app.url, permisos.url);
+  const s = await levantar(app.url);
   try {
-    return await f(s.puerto, app, permisos, s.avisos);
-  } finally { await s.cerrar(); await app.cerrar(); await permisos.cerrar(); }
+    return await f(s.puerto, app, s.avisos);
+  } finally { await s.cerrar(); await app.cerrar(); }
 }
 
 const xUsers = (crudas: readonly string[]): string[] => crudas.flatMap((v, i) => (i % 2 === 0 && v.toLowerCase() === 'x-user' ? [crudas[i + 1] ?? ''] : []));
 
-test('#33: /api/* va a app y /pedidos/* a permisos con método, ruta cruda, query y cada copia de X-User; vuelven status, cabeceras y cuerpo', async () => {
-  await conFalsos(async (puerto, app, permisos, avisos) => {
+test('#33: /api/* y /pedidos/* van a app con método, ruta cruda, query y cada copia de X-User; vuelven status, cabeceras y cuerpo', async () => {
+  await conFalsos(async (puerto, app, avisos) => {
     const r = await pedir(puerto, { ruta: '/api/auditoria?pedidoId=P-0001&x=%2e%2e', xUser: ['irene', 'laura'] });
     assert.equal(r.status, 207);
     assert.equal(r.texto, '{"servicio":"app","metodo":"GET"}');
@@ -47,21 +46,19 @@ test('#33: /api/* va a app y /pedidos/* a permisos con método, ruta cruda, quer
     assert.deepEqual(app.recibidos.map((x) => [x.metodo, x.ruta, xUsers(x.crudas)]), [['GET', '/api/auditoria?pedidoId=P-0001&x=%2e%2e', ['irene', 'laura']]]);
 
     const e = await pedir(puerto, { ruta: '/pedidos/P-0001/estado', xUser: 'laura' });
-    assert.equal(JSON.parse(e.texto).servicio, 'permisos');
+    assert.equal(JSON.parse(e.texto).servicio, 'app');
     const f = await pedir(puerto, { ruta: '/pedidos/falta', xUser: 'beto' });
     assert.equal(f.status, 404, 'un 404 del servicio vuelve tal cual');
-    assert.deepEqual(permisos.recibidos.map((x) => [x.ruta, xUsers(x.crudas)]), [['/pedidos/P-0001/estado', ['laura']], ['/pedidos/falta', ['beto']]]);
-    assert.equal(app.recibidos.length, 1);
+    assert.deepEqual(app.recibidos.slice(1).map((x) => [x.ruta, xUsers(x.crudas)]), [['/pedidos/P-0001/estado', ['laura']], ['/pedidos/falta', ['beto']]]);
     assert.deepEqual(avisos, []);
   });
 });
 
-test('#33: la ruta viaja sin normalizar: .., %2e y barras dobles llegan iguales al servicio del prefijo', async () => {
-  await conFalsos(async (puerto, app, permisos) => {
+test('#33: la ruta viaja sin normalizar: .., %2e y barras dobles llegan iguales a app', async () => {
+  await conFalsos(async (puerto, app) => {
     for (const ruta of ['/api/../pedidos/P-0001', '/api/%2e%2e/x', '/api//doble']) await pedir(puerto, { ruta, xUser: 'laura' });
     await pedir(puerto, { ruta: '/pedidos/../api/usuarios', xUser: 'laura' });
-    assert.deepEqual(app.recibidos.map((x) => x.ruta), ['/api/../pedidos/P-0001', '/api/%2e%2e/x', '/api//doble']);
-    assert.deepEqual(permisos.recibidos.map((x) => x.ruta), ['/pedidos/../api/usuarios']);
+    assert.deepEqual(app.recibidos.map((x) => x.ruta), ['/api/../pedidos/P-0001', '/api/%2e%2e/x', '/api//doble', '/pedidos/../api/usuarios']);
   });
 });
 
@@ -98,9 +95,9 @@ test('#33: una descarga binaria vuelve byte a byte con sus cabeceras', async () 
   });
 });
 
-test('#33: si un servicio no acepta la conexión, 502 fijo sin detalles y una línea fija por servicio', async () => {
+test('#33: si app no acepta la conexión, 502 fijo sin detalles y una línea fija', async () => {
   const cerrado = `http://127.0.0.1:${await puertoLibre()}`;
-  const s = await levantar(cerrado, cerrado);
+  const s = await levantar(cerrado);
   try {
     for (const ruta of ['/api/usuarios', '/pedidos/P-0001/estado']) {
       const r = await pedir(s.puerto, { ruta, xUser: 'laura' });
@@ -109,7 +106,7 @@ test('#33: si un servicio no acepta la conexión, 502 fijo sin detalles y una l�
       assert.equal(r.cabeceras['content-type'], 'application/json; charset=utf-8');
       assert.equal(r.cabeceras['cache-control'], 'no-store');
     }
-    assert.deepEqual(s.avisos, ['front: app no responde', 'front: permisos no responde']);
+    assert.deepEqual(s.avisos, ['front: app no responde', 'front: app no responde']);
   } finally { await s.cerrar(); }
 });
 
@@ -121,7 +118,7 @@ test('#33: si el servicio no manda cabeceras a tiempo, el mismo 502; si corta a 
       setTimeout(() => { res.destroy(); }, 20);
     }
   });
-  const s = await levantar(colgado.url, colgado.url, 200);
+  const s = await levantar(colgado.url, 200);
   try {
     const r = await pedir(s.puerto, { ruta: '/api/lento', xUser: 'laura' });
     assert.equal(r.status, 502);
@@ -134,7 +131,7 @@ test('#33: si el servicio no manda cabeceras a tiempo, el mismo 502; si corta a 
 test('#33: si el cliente corta a mitad del cuerpo, el front no escribe ninguna línea ni culpa al servicio', async () => {
   const llego = Promise.withResolvers<void>();
   const app = await servicioFalso((_r, res) => { res.end('{}'); });
-  const s = await levantar(app.url, app.url, 200);
+  const s = await levantar(app.url, 200);
   try {
     const sock = connect(s.puerto, '127.0.0.1');
     sock.on('error', () => {});
@@ -151,7 +148,7 @@ test('#33: si el cliente corta a mitad del cuerpo, el front no escribe ninguna l
 test('#33: un cuerpo chunked llega enmarcado al servicio aunque el método sea GET: ningún pedido de más se cuela', async () => {
   const contrabando = 'GET /api/x-smuggled HTTP/1.1\r\nhost: x\r\nx-user: carla\r\n\r\n';
   const app = await servicioFalso((_r, res) => { res.end('{}'); });
-  const s = await levantar(app.url, app.url);
+  const s = await levantar(app.url);
   try {
     for (const metodo of ['GET', 'POST']) {
       const sock = connect(s.puerto, '127.0.0.1');
