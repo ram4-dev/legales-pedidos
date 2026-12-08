@@ -47,6 +47,7 @@ El solicitante no usa la plataforma: le responden al correo o al chat. El simula
 - Los autorizados a ver el contenido son la persona de Legales que tomó el pedido (validar).
 - Los documentos quedan solo en infraestructura aprobada; nada se manda a servicios externos.
 - Si el porcentaje de plantillas resulta bajo, la palanca principal pasa a ser el Triage y el escalamiento temprano.
+- La empresa no tiene LDAP ni directorio de roles. El registro de personas y roles lo maneja la API de permisos: el admin da de alta y de baja a la gente de Legales y su tarea desde una pantalla del front, y cada cambio queda en auditoría. Cualquier correo `@empresa` puede pedir sin alta. Hoy es una lista fija del mock; falta construirlo.
 
 ## Dentro de la v1
 
