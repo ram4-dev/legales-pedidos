@@ -275,15 +275,16 @@ test('CA-H28: llamarInterno y fuenteHechosHttp no mandan el secreto en ningún h
       assert.ok(!visto.includes('x-secreto-servicio'), visto);
     }
   });
-  const dir = new URL('../../src/contrato/', import.meta.url);
-  for (const nombre of readdirSync(dir).filter((n) => n.endsWith('.ts'))) {
-    const t = readFileSync(new URL(nombre, dir), 'utf8');
-    assert.ok(!t.includes('x-secreto-servicio') && !t.includes('CABECERA_SECRETO'), nombre);
+  for (const dir of [new URL('../../src/contrato/', import.meta.url), new URL('../../../contrato/src/', import.meta.url)]) {
+    for (const nombre of readdirSync(dir).filter((n) => n.endsWith('.ts'))) {
+      const t = readFileSync(new URL(nombre, dir), 'utf8');
+      assert.ok(!t.includes('x-secreto-servicio') && !t.includes('CABECERA_SECRETO'), nombre);
+    }
   }
 });
 
 test('CA-H19: verificarFirma usa crypto.subtle.verify y nunca calcula la firma esperada para compararla a mano', () => {
-  const fuente = readFileSync(new URL('../../src/contrato/servicios.ts', import.meta.url), 'utf8');
+  const fuente = readFileSync(new URL('../../../contrato/src/servicios.ts', import.meta.url), 'utf8');
   const i = fuente.indexOf('export async function verificarFirma');
   assert.notEqual(i, -1);
   const cuerpo = fuente.slice(i, fuente.indexOf('\n}\n', i));

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AVISO_DECISOR, USUARIOS, decisorHttp } from '../../src/contrato/index.ts';
+import { AVISO_DECISOR, decisorHttp } from '../../src/contrato/index.ts';
+import { USUARIOS } from '../permisos-falso.ts';
 import { crearCircuito } from '../../src/servidor/circuito.ts';
 import { iniciar } from '../../src/servidor/http.ts';
 import {

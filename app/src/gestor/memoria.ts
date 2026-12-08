@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ESTADO_DE, cursor, decidir, linkInterno, numeroDeCursor, usuarioPorId } from '../contrato/index.ts';
+import { ESTADO_DE, cursor, decidir, linkInterno, numeroDeCursor } from '../contrato/index.ts';
 import type {
   ComandoGestor, Decision, Gestor, HechoGestor, LecturaHechos, PedidoGestor, RepositorioDocumentos, ResultadoSubida,
   Ruta, Usuario, UsuarioId, VersionDocumento,
@@ -9,13 +9,14 @@ export interface GestorEnMemoria extends Gestor {
   pedido(id: string): Promise<PedidoGestor | undefined>;
   pedidos(): Promise<readonly PedidoGestor[]>;            // en orden de ingreso
 }
-export interface OpcionesGestor { readonly ahora?: () => string; readonly usuario?: (id: UsuarioId) => Usuario | undefined }
+// usuario: busca en la copia del registro de personas de la API de permisos (quién es de Legales y con qué tarea).
+export interface OpcionesGestor { readonly ahora?: () => string; readonly usuario: (id: UsuarioId) => Usuario | undefined }
 
 const ahoraReal = (): string => new Date().toISOString();
 
-export function crearGestorEnMemoria(o: OpcionesGestor = {}): GestorEnMemoria {
+export function crearGestorEnMemoria(o: OpcionesGestor): GestorEnMemoria {
   const ahora = o.ahora ?? ahoraReal;
-  const usuario = o.usuario ?? usuarioPorId;
+  const usuario = o.usuario;
   const pedidos = new Map<string, PedidoGestor>();
   const hechos: HechoGestor[] = [];
   return {

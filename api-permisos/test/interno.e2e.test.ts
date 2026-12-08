@@ -1,6 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { CABECERA_FIRMA, RUTA_HECHOS, firmarPedido } from '../../app/src/contrato/index.ts';
+import { CABECERA_FIRMA, RUTA_HECHOS, RUTA_PERSONAS, firmarPedido, respuestaPersonas } from '../../contrato/src/index.ts';
+import { PERSONAS } from '../src/personas.ts';
 import { SECRETO_TEST, depsFicticias, levantar, pedir, sinDate } from './ayudas.ts';
 
 const CUERPO_404 = '{"error":"no encontrado"}';
@@ -134,4 +135,36 @@ test('CA-H21: sin interno en Dependencias, el endpoint de hechos da el 404 aun c
   assert.equal(JSON.stringify(await s.registro.leerDesde(null)), antes);
   igualA404(await pedir(s.puerto, { ruta: '/pedidos/P-0003/estado', headers: { 'x-user': 'ana' } }), ref, 'estado');
   assert.deepEqual(s.avisos, []);
+});
+
+async function servidorConRegistro() {
+  const d = depsFicticias();
+  const s = await levantar({ ...d.deps, interno: { secreto: SECRETO_TEST, hechos: d.registro } });
+  cierres.push(s.cerrar);
+  return { s, d };
+}
+
+test('personas: con firma válida devuelve el registro de personas y roles, que valida respuestaPersonas, sin dejar hecho', async () => {
+  const { s, d } = await servidorConRegistro();
+  const r = await pedir(s.puerto, { ruta: RUTA_PERSONAS, headers: await firmado(RUTA_PERSONAS) });
+  assert.equal(r.status, 200);
+  assert.equal(cabecera(r, 'cache-control'), 'no-store');
+  const v = respuestaPersonas(JSON.parse(r.cuerpo));
+  assert.ok(v !== undefined);
+  assert.deepEqual(v.personas, PERSONAS);
+  assert.deepEqual(v.personas.filter((p) => p.rol === 'legales').map((p) => p.id), ['carla', 'pablo', 'julia', 'tomas']);
+  const l = await d.registro.leerDesde(null);
+  assert.deepEqual(l.clase === 'ok' ? l.hechos : 'cursor_invalido', []);
+});
+
+test('personas: sin firma, firma de otra ruta, con query, POST o sin interno, el 404 de siempre', async () => {
+  const { s } = await servidorConRegistro();
+  const ref = await referencia404(s.puerto);
+  igualA404(await pedir(s.puerto, { ruta: RUTA_PERSONAS }), ref, 'sin firma');
+  igualA404(await pedir(s.puerto, { ruta: RUTA_PERSONAS, headers: await firmado(RUTA_HECHOS) }), ref, 'firma de otra ruta');
+  igualA404(await pedir(s.puerto, { ruta: `${RUTA_PERSONAS}?x=1`, headers: await firmado(`${RUTA_PERSONAS}?x=1`) }), ref, 'con query');
+  igualA404(await pedir(s.puerto, { metodo: 'POST', ruta: RUTA_PERSONAS, headers: await firmado(RUTA_PERSONAS, { metodo: 'POST' }) }), ref, 'POST');
+  const sin = await levantar(depsFicticias().deps);
+  cierres.push(() => sin.cerrar());
+  igualA404(await pedir(sin.puerto, { ruta: RUTA_PERSONAS, headers: await firmado(RUTA_PERSONAS) }), await referencia404(sin.puerto), 'sin interno');
 });

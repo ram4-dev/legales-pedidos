@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { USUARIOS } from '../../src/contrato/index.ts';
+import { USUARIOS } from '../permisos-falso.ts';
 import { asignados, levantar, levantarConPermisos, mandar, pedir } from './ayudas.ts';
 
 const NO_ENCONTRADO = '{"error":"no encontrado"}';

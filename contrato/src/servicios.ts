@@ -2,26 +2,24 @@ import { numeroDeCursor } from './hechos.ts';
 import type { Cursor, FuenteHechos, HechoPermisos, LecturaHechos } from './hechos.ts';
 import { ACCESOS, CAMPOS_VISIBLES, RESULTADOS_ACCESO, ROLES_SOBRE_PEDIDO } from './permisos.ts';
 import type { Acceso, CampoVisible, DecisionVisible, FichaEstado, ResultadoAcceso } from './permisos.ts';
-import type { UsuarioId } from './usuarios.ts';
-import { ESTADOS_PEDIDO, NOMBRES_CAMPO } from './vocabulario.ts';
+import { ROLES } from './personas.ts';
+import type { Usuario, UsuarioId } from './personas.ts';
+import { ESTADOS_PEDIDO, NOMBRES_CAMPO, RUTAS } from './vocabulario.ts';
 import type { Faltante } from './vocabulario.ts';
 
 export const CABECERA_FIRMA = 'x-firma-servicio';       // en minúsculas, como lo da node:http
 export const VENTANA_FIRMA_S = 60;                       // segundos aceptados hacia atrás y hacia adelante
 export const ENTORNO_SECRETO = 'SECRETO_SERVICIOS';     // mismo nombre de variable en los dos servicios
-export const TIEMPO_MAXIMO_MS = 2000;                   // por llamada, cuerpo incluido
 export const RUTA_HECHOS = '/interno/permisos/hechos';
 export const rutaHechos = (desde: Cursor | null): string => (desde === null ? RUTA_HECHOS : `${RUTA_HECHOS}?desde=${encodeURIComponent(desde)}`);
 export const RUTA_VISIBLES = '/interno/permisos/visibles';
 export const RUTA_ACCESO = '/interno/permisos/acceso';
 export const RUTA_CAMPOS = '/interno/permisos/campos';
+export const RUTA_PERSONAS = '/interno/permisos/personas';   // GET firmado: el registro de personas y roles, para app
 export const TOPE_CONSULTA = 1024 * 1024;                          // bytes del cuerpo de una consulta; más, el 404
-export const AVISO_DECISOR = 'app: permisos no decidió, se niega';  // una línea por consulta negada por falla
 
-export const FALLAS_INTERNAS = ['sin_respuesta', 'tiempo_agotado', 'rechazado', 'fuera_de_contrato'] as const;
-export type FallaInterna = (typeof FALLAS_INTERNAS)[number];
-export type Llamada = { readonly clase: 'ok'; readonly cuerpo: unknown } | { readonly clase: 'falla'; readonly falla: FallaInterna };
-export interface DestinoInterno { readonly url: string; readonly secreto: string; readonly tiempoMs?: number }   // url = origen; una barra final es tolerada (la ruta se resuelve con new URL), un path base no
+// El contrato entre app y la API de permisos: rutas, firma y la forma de cada pregunta y respuesta.
+// Lo importan los dos servicios; ninguno importa código del otro.
 
 function objeto(x: unknown): Record<string, unknown> | undefined {
   return typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : undefined;
@@ -112,70 +110,6 @@ export function lecturaHechosPermisos(x: unknown): LecturaHechos<HechoPermisos> 
   const hechos = mapear(o.hechos, hechoPermisos);
   if (cursor === undefined || hechos === undefined) return undefined;
   return { clase: 'ok', hechos, cursor };
-}
-
-const esTiempo = (e: unknown) => typeof e === 'object' && e !== null && 'name' in e && e.name === 'TimeoutError';
-
-// Nunca rechaza. El resultado de falla lleva solo la FallaInterna: ni el error, ni la URL, ni el secreto, ni la firma.
-export async function llamarInterno(d: DestinoInterno, ruta: string, cuerpo?: unknown): Promise<Llamada> {
-  const senal = AbortSignal.timeout(d.tiempoMs ?? TIEMPO_MAXIMO_MS);
-  let u: URL;
-  try {
-    u = new URL(ruta, d.url);
-  } catch {
-    return { clase: 'falla', falla: 'sin_respuesta' };
-  }
-  let firma: string;
-  let bytes: Uint8Array<ArrayBuffer> | undefined;
-  try {
-    // Se firma lo que viaja (href sin origen ni fragmento), no la ruta pedida: new URL normaliza .. y un ? final sobrevive en href pero no en search
-    const viaja = new URL(u);
-    viaja.hash = '';
-    const enLinea = viaja.href.slice(viaja.origin.length);
-    if (cuerpo === undefined) {
-      firma = await firmarPedido(d.secreto, 'GET', enLinea);
-    } else {
-      bytes = new TextEncoder().encode(JSON.stringify(cuerpo));   // una sola vez: lo firmado es lo que viaja
-      firma = await firmarConCuerpo(d.secreto, 'POST', enLinea, bytes);
-    }
-  } catch {
-    return { clase: 'falla', falla: 'rechazado' };
-  }
-  let r: Response;
-  try {
-    r = bytes === undefined
-      ? await fetch(u, { method: 'GET', headers: { [CABECERA_FIRMA]: firma }, redirect: 'error', signal: senal })
-      : await fetch(u, { method: 'POST', headers: { [CABECERA_FIRMA]: firma, 'content-type': 'application/json' }, body: bytes, redirect: 'error', signal: senal });
-  } catch (e) {
-    return { clase: 'falla', falla: esTiempo(e) ? 'tiempo_agotado' : 'sin_respuesta' };
-  }
-  if (r.status !== 200) {
-    try { await r.body?.cancel(); } catch { /* el cuerpo descartado no importa */ }
-    return { clase: 'falla', falla: 'rechazado' };
-  }
-  let t: string;
-  try {
-    t = await r.text();
-  } catch (e) {
-    return { clase: 'falla', falla: esTiempo(e) ? 'tiempo_agotado' : 'sin_respuesta' };
-  }
-  try {
-    return { clase: 'ok', cuerpo: JSON.parse(t) as unknown };
-  } catch {
-    return { clase: 'falla', falla: 'fuera_de_contrato' };
-  }
-}
-
-export function fuenteHechosHttp(d: DestinoInterno): FuenteHechos<HechoPermisos> {
-  return {
-    leerDesde: async (desde) => {
-      const l = await llamarInterno(d, rutaHechos(desde));
-      if (l.clase === 'falla') throw new Error(`permisos: ${l.falla}`);
-      const v = lecturaHechosPermisos(l.cuerpo);
-      if (v === undefined) throw new Error('permisos: fuera_de_contrato');
-      return v;
-    },
-  };
 }
 
 export type VerificacionFirma = 'valida' | 'invalida';
@@ -321,34 +255,35 @@ export function respuestaCampos(x: unknown): RespuestaCampos | undefined {
   return { clase: 'ok', campos: cs };
 }
 
-// El puerto que usa app. Nunca rechaza: falla o fuera de contrato = negar.
-export interface DecisorPermisos {
-  visibles(usuario: UsuarioId | null, fichas: readonly FichaEstado[]): Promise<readonly DecisionVisible[]>;   // falla -> []
-  acceso(a: Acceso, usuario: UsuarioId | null, ficha: FichaEstado): Promise<ResultadoAcceso>;                // falla -> 'denegado'
-  campos(usuario: UsuarioId | null, pedidoId: string, ficha: FichaEstado | undefined): Promise<readonly CampoVisible[]>;   // falla -> []
+// El registro de personas: lo arma permisos, lo valida app. Clave por clave, sin nada extra.
+export type RespuestaPersonas = { readonly clase: 'ok'; readonly personas: readonly Usuario[] };
+
+function persona(x: unknown): Usuario | undefined {
+  const o = objeto(x);
+  if (o === undefined) return undefined;
+  const id = texto(o.id); const email = texto(o.email); const nombre = texto(o.nombre);
+  const rol = ROLES.find((r) => r === o.rol);
+  if (id === undefined || id === '' || email === undefined || !email.includes('@') || nombre === undefined || rol === undefined) return undefined;
+  const base = { id, email, nombre };
+  switch (rol) {
+    case 'admin': return Object.keys(o).length === 4 ? { ...base, rol } : undefined;
+    case 'legales': {
+      const tarea = RUTAS.find((r) => r === o.tarea);
+      return tarea !== undefined && Object.keys(o).length === 5 ? { ...base, rol, tarea } : undefined;
+    }
+    case 'solicitante': {
+      const area = o.area === 'compras' || o.area === 'comercial' ? o.area : undefined;
+      return area !== undefined && Object.keys(o).length === 5 ? { ...base, rol, area } : undefined;
+    }
+    case 'empleado':
+      return o.area === 'otra' && Object.keys(o).length === 5 ? { ...base, rol, area: 'otra' } : undefined;
+  }
 }
 
-export function decisorHttp(d: DestinoInterno, avisar: (linea: string) => void = () => undefined): DecisorPermisos {
-  // La ficha viaja clave por clave: nada que no sea de FichaEstado sale de app.
-  const copia = (f: FichaEstado): FichaEstado => ({ id: f.id, estado: f.estado, responsable: f.responsable, falta: [...f.falta], solicitantes: [...f.solicitantes] });
-  return {
-    visibles: async (usuario, fichas) => {
-      const l = await llamarInterno(d, RUTA_VISIBLES, { usuario, fichas: fichas.map(copia) });
-      const v = l.clase === 'ok' ? respuestaVisibles(l.cuerpo, fichas) : undefined;
-      if (v === undefined) { avisar(AVISO_DECISOR); return []; }
-      return v.visibles;
-    },
-    acceso: async (acceso, usuario, ficha) => {
-      const l = await llamarInterno(d, RUTA_ACCESO, { acceso, usuario, ficha: copia(ficha) });
-      const v = l.clase === 'ok' ? respuestaAcceso(l.cuerpo) : undefined;
-      if (v === undefined) { avisar(AVISO_DECISOR); return 'denegado'; }
-      return v.clase;
-    },
-    campos: async (usuario, pedidoId, ficha) => {
-      const l = await llamarInterno(d, RUTA_CAMPOS, { usuario, pedidoId, ficha: ficha === undefined ? null : copia(ficha) });
-      const v = l.clase === 'ok' ? respuestaCampos(l.cuerpo) : undefined;
-      if (v === undefined) { avisar(AVISO_DECISOR); return []; }
-      return v.campos;
-    },
-  };
+export function respuestaPersonas(x: unknown): RespuestaPersonas | undefined {
+  const o = objeto(x);
+  if (o === undefined || o.clase !== 'ok' || Object.keys(o).length !== 2) return undefined;
+  const personas = mapear(o.personas, persona);
+  if (personas === undefined || new Set(personas.map((p) => p.id)).size !== personas.length) return undefined;
+  return { clase: 'ok', personas };
 }

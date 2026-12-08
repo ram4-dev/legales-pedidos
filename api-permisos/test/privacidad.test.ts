@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CABECERA_FIRMA, FICHAS, RUTA_ACCESO, RUTA_CAMPOS, RUTA_VISIBLES, firmarConCuerpo } from '../../app/src/contrato/index.ts';
-import type { FichaEstado } from '../../app/src/contrato/index.ts';
-import { SECRETO_TEST, depsFicticias, levantar, pedir } from './ayudas.ts';
+import { CABECERA_FIRMA, RUTA_ACCESO, RUTA_CAMPOS, RUTA_VISIBLES, firmarConCuerpo } from '../../contrato/src/index.ts';
+import type { FichaEstado } from '../../contrato/src/index.ts';
+import { FICHAS, SECRETO_TEST, depsFicticias, levantar, pedir } from './ayudas.ts';
 
 test('CA-U14: las consultas internas devuelven solo id, rol y campos, clase o la lista de campos, sin correos, trampas, estados ni faltantes de las fichas recibidas', async () => {
   const d = depsFicticias();

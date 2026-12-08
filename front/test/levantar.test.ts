@@ -69,6 +69,8 @@ test('#33: levantar funciona desde una carpeta con espacio y ñ en la ruta', asy
     for (const parte of ['src', 'package.json']) cpSync(join(raiz, pieza, parte), join(copia, pieza, parte), { recursive: true });
     symlinkSync(join(raiz, pieza, 'node_modules'), join(copia, pieza, 'node_modules'));
   }
+  cpSync(join(raiz, 'contrato', 'src'), join(copia, 'contrato', 'src'), { recursive: true });
+  cpSync(join(raiz, 'contrato', 'package.json'), join(copia, 'contrato', 'package.json'));
   cpSync(join(raiz, 'front', 'publico'), join(copia, 'front', 'publico'), { recursive: true });
   const [front, app, permisos] = [await puertoLibre(), await puertoLibre(), await puertoLibre()];
   const p = lanzar(join(copia, 'front', 'src', LEVANTAR), { PUERTO: String(front), PUERTO_APP: String(app), PUERTO_PERMISOS: String(permisos), URL_APP: undefined, URL_PERMISOS: undefined });

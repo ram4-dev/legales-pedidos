@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  CLAVES_CONTENIDO, CLAVES_HECHO_INTAKE, ESTADOS_PEDIDO, FICHAS, HECHOS_EJEMPLO, ORIGENES, USUARIOS, numeroDeCursor, usuarioPorId,
-} from '../../src/contrato/index.ts';
+import { CLAVES_CONTENIDO, CLAVES_HECHO_INTAKE, ESTADOS_PEDIDO, FICHAS, HECHOS_EJEMPLO, ORIGENES, numeroDeCursor } from '../../src/contrato/index.ts';
+import { USUARIOS, usuarioPorId } from '../permisos-falso.ts';
 import type { Hecho, HechoGestor } from '../../src/contrato/index.ts';
 
 test('CA-C9: USUARIOS tiene 5 solicitantes, 4 de Legales con su tarea y 1 empleado y 1 admin, con ids y emails únicos de empresa.test', () => {

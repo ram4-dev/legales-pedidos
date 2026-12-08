@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TIPOS_COMANDO, USUARIOS, contextoFicticio, decidir, huellaDe } from '../../src/contrato/index.ts';
+import { TIPOS_COMANDO, decidir, huellaDe } from '../../src/contrato/index.ts';
+import { USUARIOS, contextoFicticio } from '../permisos-falso.ts';
 import type { ComandoGestor, Decision, EstadoGestor, PedidoGestor, Ruta, TipoComando } from '../../src/contrato/index.ts';
 
 const AHORA = '2026-12-02T10:00:00.000Z';

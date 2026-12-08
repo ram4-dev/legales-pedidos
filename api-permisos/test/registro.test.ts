@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RegistroAccesos } from '../src/registro.ts';
-import type { FuenteHechos, HechoPermisos } from '../../app/src/contrato/index.ts';
+import type { FuenteHechos, HechoPermisos } from '../../contrato/src/index.ts';
 
 const RELOJ = '2026-12-06T12:00:00.000Z';
 const nuevo = (): RegistroAccesos => new RegistroAccesos(() => RELOJ);

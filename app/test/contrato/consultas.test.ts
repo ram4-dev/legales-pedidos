@@ -102,7 +102,7 @@ test('CA-U7: una firma v1 no vale como v2 ni una v2 como v1, y verificarFirmaCon
   assert.equal(await verificarFirma(v2, SECRETO, 'POST', RUTA_V, T0), 'invalida');
   assert.equal(await verificarFirmaConCuerpo(v2, SECRETO, 'POST', RUTA_V, CUERPO0, T0), 'valida');
   assert.equal(await verificarFirmaConCuerpo(v1, SECRETO, 'POST', RUTA_V, CUERPO0, T0), 'invalida');
-  const fuente = readFileSync(new URL('../../src/contrato/servicios.ts', import.meta.url), 'utf8');
+  const fuente = readFileSync(new URL('../../../contrato/src/servicios.ts', import.meta.url), 'utf8');
   const i = fuente.indexOf('export async function verificarFirmaConCuerpo');
   assert.notEqual(i, -1);
   const cuerpo = fuente.slice(i, fuente.indexOf('\n}\n', i));
@@ -218,7 +218,7 @@ test('CA-U4: consultas, respuestas y DecisorPermisos son uniones de tipos sin bo
   const decisor: DecisorPermisos = { visibles: async () => [], acceso: async () => 'denegado', campos: async () => [] };
   assert.deepEqual([cv.fichas.length, ca.acceso, rv.clase, ra.clase, a, r, mala, mala2.clase], [1, 'entrega', 'ok', 'permitido', 'adjunto', 'denegado', 'otro', 'quizas']);
   assert.deepEqual(await decisor.visibles(null, []), []);
-  const fuente = readFileSync(new URL('../../src/contrato/servicios.ts', import.meta.url), 'utf8');
+  const fuente = [readFileSync(new URL('../../../contrato/src/servicios.ts', import.meta.url), 'utf8'), readFileSync(new URL('../../src/contrato/cliente-permisos.ts', import.meta.url), 'utf8')].join('\n');
   assert.ok(!/\bboolean\b|\bany\b/.test(fuente));
 });
 

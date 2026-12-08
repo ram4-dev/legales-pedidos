@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CAMPOS_VISIBLES, FICHAS, QUE_VE, USUARIOS, camposVisibles, decidirVisibles, puedeAcceder, rolSobre, usuarioPorId } from '../../src/contrato/index.ts';
-import type { CampoVisible, DecisionVisible, FichaEstado, RolSobrePedido, Usuario } from '../../src/contrato/index.ts';
+import { CAMPOS_VISIBLES } from '../../contrato/src/index.ts';
+import type { CampoVisible, DecisionVisible, FichaEstado, RolSobrePedido, Usuario } from '../../contrato/src/index.ts';
+import { QUE_VE, camposVisibles, decidirVisibles, puedeAcceder, rolSobre } from '../src/reglas.ts';
+import { PERSONAS as USUARIOS, personaPorId as usuarioPorId } from '../src/personas.ts';
+import { FICHAS } from './ayudas.ts';
 
 const u = (id: string): Usuario => {
   const x = usuarioPorId(id);
@@ -13,7 +16,7 @@ const TODOS: readonly CampoVisible[] = ['estado', 'responsable', 'falta', 'conte
 const BASICOS: readonly CampoVisible[] = ['estado', 'responsable', 'falta'];
 
 test('CA-C27: QUE_VE coincide celda por celda con la tabla de docs/decisiones.md', () => {
-  const md = readFileSync(new URL('../../../docs/decisiones.md', import.meta.url), 'utf8');
+  const md = readFileSync(new URL('../../docs/decisiones.md', import.meta.url), 'utf8');
   const inicio = md.indexOf('## Qué ve cada uno de un pedido');
   assert.ok(inicio >= 0);
   const resto = md.slice(inicio + 1);

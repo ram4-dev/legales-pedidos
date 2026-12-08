@@ -1,6 +1,6 @@
 # API de permisos (obligatoria)
 
-Servicio aparte e interno, gestionado por 021, que decide en el servidor qué puede ver cada usuario de cada pedido. app le pregunta; el navegador nunca le habla directo. Está hecho con `node:http`, sin dependencias de runtime, e importa el contrato desde `../../app/src/contrato/index.ts`.
+Servicio aparte e interno, gestionado por 021, que decide en el servidor qué puede ver cada usuario de cada pedido. app le pregunta; el navegador nunca le habla directo. Está hecho con `node:http`, sin dependencias de runtime, e importa solo el contrato neutro de la raíz (`../../contrato/src/index.ts`): no importa nada de app. Las reglas de permisos (`src/reglas.ts`) y el registro de personas y roles (`src/personas.ts`) viven solo acá.
 
 ## Comandos
 
@@ -21,7 +21,7 @@ SECRETO_SERVICIOS=<secreto> npm start
 - Si falta algo, el proceso termina con código 1 y una línea: `api-permisos: PUERTO inválido`, `api-permisos: falta SECRETO_SERVICIOS` o `api-permisos: SECRETO_SERVICIOS inválido` (el secreto solo admite caracteres ASCII imprimibles, sin espacios).
 - La API no llama a ningún servicio: no necesita la dirección de app. Toda la información para decidir le llega en la consulta.
 
-Lo que app pide a la API: `GET /interno/permisos/hechos?desde=<cursor>` con la firma v1, que devuelve `LecturaHechos<HechoPermisos>`, y las tres consultas `POST /interno/permisos/visibles`, `POST /interno/permisos/acceso` y `POST /interno/permisos/campos` con la firma v2 (ver abajo). Sin firma válida, la respuesta es el 404 igual a cualquier otro. App lee los hechos con `fuenteHechosHttp({ url, secreto })` y pregunta con `decisorHttp({ url, secreto })`, los dos del contrato, que firman por dentro.
+Lo que app pide a la API: `GET /interno/permisos/hechos?desde=<cursor>` con la firma v1, que devuelve `LecturaHechos<HechoPermisos>`; `GET /interno/permisos/personas` con la firma v1, que devuelve el registro de personas y roles (`{"clase":"ok","personas":[…]}`); y las tres consultas `POST /interno/permisos/visibles`, `POST /interno/permisos/acceso` y `POST /interno/permisos/campos` con la firma v2 (ver abajo). Sin firma válida, la respuesta es el 404 igual a cualquier otro. App lee los hechos con `fuenteHechosHttp`, las personas con `leerPersonas` y pregunta con `decisorHttp`, los tres del cliente de app (`app/src/contrato/cliente-permisos.ts`), que firman por dentro.
 
 ## Consultas internas de app
 
@@ -36,9 +36,9 @@ app le manda las fichas en la pregunta y la API responde solo la decisión.
 
 ## Reglas
 
-- La identidad la resuelve app desde el header `X-User` (ids de `USUARIOS`, comparación exacta) y llega como `usuario`; `null` si falta o no es un usuario.
+- La identidad la resuelve app desde el header `X-User` (ids del registro de personas, comparación exacta) y llega como `usuario`; `null` si falta o no es un usuario. La API vuelve a buscar ese id en su propio registro.
 - Se niega por defecto: sin una regla que lo permita, no ve nada.
-- `camposVisibles` (en el contrato) dice qué ve cada rol de un pedido:
+- `camposVisibles` (en `src/reglas.ts`) dice qué ve cada rol de un pedido:
 
 | Rol sobre el pedido | Ejemplo | Campos |
 |---|---|---|
@@ -48,6 +48,10 @@ app le manda las fichas en la pregunta y la API responde solo la decisión.
 | otro_empleado (también el admin) | `beto` en `P-0003` | ninguno |
 
 Con lo que decide la API, app responde `GET /pedidos/{id}/estado` (nunca contenido ni adjuntos) y `GET /pedidos/{id}` (contenido y adjuntos solo para el responsable). Las respuestas, el 404 único y las pruebas A y B están en [`app/README.md`](../app/README.md#consulta-de-un-pedido).
+
+## Personas y roles
+
+Supuesto: la empresa no tiene LDAP ni directorio de roles, así que el registro de personas lo maneja esta API (`src/personas.ts`). Cada persona tiene `id`, `email`, `nombre` y `rol` (`solicitante` o `empleado` con su `area`, `legales` con su `tarea`, o `admin`). Hoy es la lista fija del mock (11 personas); falta el alta y la baja desde una pantalla del front, con cada cambio en auditoría. app lee el registro por `GET /interno/permisos/personas` antes de atender cada pedido y, si la API no contesta, sigue con la última copia que leyó (sin ninguna copia, no reconoce a nadie y niega). Leer el registro no deja hecho.
 
 ## Auditoría
 

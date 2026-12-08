@@ -1,6 +1,6 @@
 # app
 
-`app/` es la aplicación de pedidos de Legales. Hoy tiene el contrato (`src/contrato/`: los tipos, las reglas y los datos ficticios que importan todos los módulos), el Triage (`src/triage/`, mock sin estado) y el Gestor de pedidos (`src/gestor/`, en memoria y con mocks sin estado para tests), el lector común de hechos (`src/lectura/`), los módulos transversales de #23 (`src/notificaciones/`, `src/auditoria/`, `src/metricas/`) y el servicio app (`src/servidor/`, #33), que los conecta en un servidor HTTP. Cada módulo nuevo va en su carpeta de `src/`.
+`app/` es la aplicación de pedidos de Legales. Hoy tiene el contrato (`src/contrato/`: los tipos y los datos ficticios que importan todos los módulos, más el contrato con la API de permisos, que vive en el paquete neutro [`contrato/`](../contrato/README.md) de la raíz), el Triage (`src/triage/`, mock sin estado) y el Gestor de pedidos (`src/gestor/`, en memoria y con mocks sin estado para tests), el lector común de hechos (`src/lectura/`), los módulos transversales de #23 (`src/notificaciones/`, `src/auditoria/`, `src/metricas/`) y el servicio app (`src/servidor/`, #33), que los conecta en un servidor HTTP. Cada módulo nuevo va en su carpeta de `src/`.
 
 ## Comandos
 
@@ -13,14 +13,15 @@ npm test
 
 ## Qué exporta el contrato
 
-`src/contrato/index.ts` re-exporta todo:
+`src/contrato/index.ts` re-exporta todo, incluido el paquete neutro `contrato/` de la raíz (lo que app comparte con la API de permisos: estados, faltantes, `Usuario` y roles, `FichaEstado`, `HechoPermisos`, `cursor`/`numeroDeCursor`, las rutas internas, la firma y la forma de cada pregunta y respuesta):
 
-- **Vocabulario y usuarios**: canales, tipos de pedido, estados del Intake y del Gestor, rutas, faltantes, áreas, roles (`solicitante`, `legales`, `empleado` y `admin`, con `esAdmin`) y `Usuario`.
+- **Vocabulario**: canales, tipos de pedido, motivos de fusión, acciones del Intake y las rutas de cada estado.
 - **Hechos**: `HechoIntake`, `HechoGestor` y `HechoPermisos`, la interfaz `FuenteHechos<H>` con `leerDesde(cursor)`, y `cursor`/`numeroDeCursor` para el formato del cursor. Los hechos nunca llevan contenido.
 - **Gestor**: `decidir` (función pura de transición e idempotencia por `requestId`), `huellaDe`, `ComandoGestor`, `PedidoGestor` y la interfaz `Gestor`.
-- **Permisos**: `QUE_VE`, `rolSobre`, `camposVisibles`, `decidirVisibles`, `puedeAcceder`, `LecturaEstado` y `LecturaContenido` (con `DetallePedido`, `ContenidoPedido` y `AdjuntoVisible`: el contenido que solo ve quien tomó el pedido).
+- **Lecturas para la consulta**: `LecturaEstado` y `LecturaContenido` (con `DetallePedido`, `ContenidoPedido` y `AdjuntoVisible`: el contenido que solo ve quien tomó el pedido). Las reglas de permisos (`QUE_VE`, `rolSobre`, `camposVisibles`) no están en app: viven solo en `api-permisos/src/reglas.ts`.
+- **Cliente de permisos** (`cliente-permisos.ts`): `llamarInterno`, `decisorHttp`, `fuenteHechosHttp` y `leerPersonas`, que firman por dentro y niegan si permisos falla.
 - **Documentos**: `RepositorioDocumentos`, `VersionDocumento` y `linkInterno`.
-- **Datos ficticios** (11 usuarios, con el admin `irene`): `USUARIOS`, `usuarioPorId`, `contextoFicticio`, `FICHAS` y `HECHOS_EJEMPLO`, todos con correos `empresa.test`.
+- **Datos ficticios**: `FICHAS` y `HECHOS_EJEMPLO`, con correos `empresa.test`. Las 11 personas (con el admin `irene`) ya no están acá: son el registro de la API de permisos (`api-permisos/src/personas.ts`), y app recibe una copia por `GET /interno/permisos/personas`.
 
 ## Triage (`src/triage/`)
 
@@ -36,7 +37,7 @@ Es un mock sin estado: una consulta a una tabla a partir del input, con datos fi
 
 ## Despacho (`src/despacho/`)
 
-`comandosDeDespacho(pedidos, usuarios?)` es puro y sin estado. Por cada pedido del Gestor que está en una ruta sin responsable (recién derivado por el Triage o escalado), devuelve un `tomar` a nombre de la persona de Legales de esa tarea con menos pedidos activos (en ruta o listos para entregar; los completados no cuentan). Si empatan, va la primera de `USUARIOS`. El `requestId` es `despacho:<pedido>:<estado>`, así que repetir el despacho no asigna dos veces. Si nadie tiene esa tarea, el pedido queda sin responsable. Es un punto de partida: el dispatcher real (disponibilidad, especialidad, prioridad) lo reemplaza.
+`comandosDeDespacho(pedidos, usuarios)` es puro y sin estado; `usuarios` es la copia del registro de personas de la API de permisos. Por cada pedido del Gestor que está en una ruta sin responsable (recién derivado por el Triage o escalado), devuelve un `tomar` a nombre de la persona de Legales de esa tarea con menos pedidos activos (en ruta o listos para entregar; los completados no cuentan). Si empatan, va la primera del registro. El `requestId` es `despacho:<pedido>:<estado>`, así que repetir el despacho no asigna dos veces. Si nadie tiene esa tarea, el pedido queda sin responsable. Es un punto de partida: el dispatcher real (disponibilidad, especialidad, prioridad) lo reemplaza.
 
 ## Gestor (`src/gestor/`)
 
@@ -58,15 +59,15 @@ const g = crearGestor({ ahora: () => new Date().toISOString() });
 - `leerDesde(cursor)` devuelve los hechos del Gestor de `HECHOS_EJEMPLO` con `null` y una lista vacía con otro cursor.
 - `crearRepositorioMock()` (`documentos.ts`) implementa `RepositorioDocumentos` sin guardar: sube la versión 1 con el input y lee datos ficticios fijos.
 
-## Cómo lo importa un paquete hermano
+## Cómo se comparte el contrato
 
-Un paquete hermano (`api-permisos/`) con `"type": "module"` en su `package.json` lo importa por ruta relativa y con extensión. `front/` no importa nada de `app/`: habla con el servicio app por HTTP.
+Ningún paquete hermano importa `app/`. Lo que app comparte con la API de permisos está en el paquete neutro `contrato/` de la raíz, con `"type": "module"`, que los dos importan por ruta relativa y con extensión. `front/` no importa nada: habla con el servicio app por HTTP.
 
 ```ts
-import { decidir } from '../../app/src/contrato/index.ts';
+import { RUTA_CAMPOS, consultaCampos } from '../../contrato/src/index.ts';
 ```
 
-`npm ci` en la carpeta del paquete alcanza para importar el contrato: no necesita `app/node_modules`. Importar el Intake (`app/src/intake/`) sí lo necesita: usa `postal-mime`, que se instala con `cd app && npm ci`.
+`npm ci` en `contrato/` alcanza para su typecheck y sus tests (`npm run typecheck`, `npm test`). Los tests de app usan la API de permisos en proceso (`test/permisos-falso.ts`: sus reglas y su registro de personas, sin HTTP); `app/src` nunca importa `api-permisos/` (lo verifica `test/modulos/independencia.test.ts`).
 
 ## Notificaciones, auditoría y métricas
 
@@ -112,7 +113,7 @@ Un servidor HTTP con el circuito y su estado (#33). `crearCircuito` (`circuito.t
 
 `GET /pedidos/{id}/estado` y `GET /pedidos/{id}` (`consulta.ts`) son las rutas públicas de la consigna. app lee la ficha del Gestor en `enSerie`, suelta la cola y le pregunta a la API de permisos qué campos ve ese usuario (`POST /interno/permisos/campos`, con la ficha en la pregunta, o `null` si el pedido no existe). Permisos decide y deja el hecho de acceso; app responde solo con esos campos. El detalle (contenido y adjuntos) se lee solo si permisos dejó ver `contenido` o `adjuntos`, y se copia clave por clave.
 
-- La identidad sale de `X-User` (ids de `USUARIOS`, comparación exacta). Sin `X-User`, desconocido o repetido, se pregunta con `usuario: null` y la respuesta es el 404.
+- La identidad sale de `X-User` (ids del registro de personas de la API de permisos, comparación exacta). Sin `X-User`, desconocido o repetido, se pregunta con `usuario: null` y la respuesta es el 404.
 - Quien no puede ver el pedido recibe `404 {"error":"no encontrado"}`, con el mismo status, cuerpo y headers (salvo `Date`) que un ID inexistente, un ID mal formado o un método distinto de `GET`. También es el 404 si la API de permisos no responde o responde fuera de contrato (`app: permisos no decidió, se niega`) y ante cualquier error (`app: error inesperado`): nunca un 500.
 - `/estado` nunca trae contenido ni adjuntos, ni para el responsable. Nunca se sirven los bytes del documento.
 
@@ -144,8 +145,8 @@ Con un error termina con código 1 y esa línea, sin el valor; con el puerto ocu
 
 ## Reglas
 
-- El contrato no importa nada fuera de su carpeta: ni `node:*`, ni paquetes, ni `..`.
+- El contrato no importa nada fuera de su carpeta, salvo el paquete neutro `contrato/` de la raíz: ni `node:*` ni paquetes.
 - Los módulos de #23 importan solo el contrato y `src/lectura/`; ninguno importa a otro.
 - Los hechos nunca llevan contenido (asunto, cuerpo, campos, adjuntos, texto ni `idOrigen`).
-- `camposVisibles` vacío equivale a 404: no se distingue «no existe» de «no tenés permiso».
+- Si la API de permisos no deja ver ningún campo, es el 404: no se distingue «no existe» de «no tenés permiso».
 - Solo el responsable actual de un pedido ve su contenido y sus adjuntos.

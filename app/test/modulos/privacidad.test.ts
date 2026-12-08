@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ACCIONES_INTAKE, CLAVES_CONTENIDO, USUARIOS } from '../../src/contrato/index.ts';
+import { ACCIONES_INTAKE, CLAVES_CONTENIDO } from '../../src/contrato/index.ts';
+import { USUARIOS } from '../permisos-falso.ts';
 import type { Hecho } from '../../src/contrato/index.ts';
 import { crearAuditoria } from '../../src/auditoria/index.ts';
 import { crearMetricas, PENDIENTES } from '../../src/metricas/index.ts';

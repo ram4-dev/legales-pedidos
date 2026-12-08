@@ -12,8 +12,8 @@ test('CA-F32: stdout de app es solo la línea de arranque y stderr solo líneas 
   const p = lanzar({ PUERTO: String(puerto), URL_PERMISOS: `http://127.0.0.1:${puertoPermisos}`, SECRETO_SERVICIOS: secreto });
   await p.linea;
   const prohibidos = [TRAMPAS.asunto, TRAMPAS.cuerpo, 'Acme', 'integracion', 'borrador', 'laura.gomez', secreto, /P-\d{4}/, /@/];
-  // Primero sin la API de permisos: auditoría y métricas dan 500 con la línea fija.
-  assert.equal((await pedir(puerto, { ruta: '/api/auditoria', xUser: 'irene' })).status, 500);
+  // Primero sin la API de permisos: sin su registro de personas app no reconoce a nadie y niega con el 404.
+  assert.equal((await pedir(puerto, { ruta: '/api/auditoria', xUser: 'irene' })).status, 404);
   const permisos = await lanzarPermisos(secreto, puertoPermisos);   // en el puerto que app ya conoce
   try {
     const a = await mandar(puerto, 'laura', { canal: 'correo', asunto: TRAMPAS.asunto, cuerpo: `${TRAMPAS.cuerpo}. Necesito un NDA` });
@@ -38,6 +38,9 @@ test('CA-F32: stdout de app es solo la línea de arranque y stderr solo líneas 
     await pedir(puerto, { metodo: 'POST', ruta: '/api/simulador/mensajes', xUser: 'laura', cuerpo: 'esto no es un objeto' });
     await pedir(puerto, { metodo: 'POST', ruta: '/api/simulador/demo', xUser: 'irene', cuerpo: {} });
     await pedir(puerto, { ruta: `/interno/pedidos/${id}/ficha` });
+    // Se cae permisos: app sigue reconociendo a irene por su última copia del registro, y auditoría da 500 con la línea fija.
+    await permisos.terminar();
+    assert.equal((await pedir(puerto, { ruta: '/api/auditoria', xUser: 'irene' })).status, 500);
   } finally {
     await permisos.terminar();
     const salida = await p.terminar();

@@ -1,4 +1,4 @@
-import type { UsuarioId } from './usuarios.ts';
+import type { UsuarioId } from '../../../contrato/src/index.ts';
 
 export type LinkInterno = `interno:documentos/${string}/v${number}`;   // un https:// no compila
 export function linkInterno(pedidoId: string, version: number): LinkInterno {

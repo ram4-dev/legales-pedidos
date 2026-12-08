@@ -1,4 +1,4 @@
-import { ENTORNO_SECRETO } from '../../app/src/contrato/index.ts';
+import { ENTORNO_SECRETO } from '../../contrato/src/index.ts';
 
 export const ERROR_PUERTO = 'api-permisos: PUERTO inválido';
 export const ERROR_FALTA_SECRETO = 'api-permisos: falta SECRETO_SERVICIOS';

@@ -1,4 +1,4 @@
-import type { FuenteHechos, HechoPermisos } from '../../app/src/contrato/index.ts';
+import type { FuenteHechos, HechoPermisos } from '../../contrato/src/index.ts';
 import type { RegistroAccesos } from './registro.ts';
 
 export interface Dependencias {

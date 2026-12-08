@@ -1,5 +1,5 @@
-import type { AccionIntake, Canal, EstadoIntake, MotivoFusion, NombreCampo, TipoConocido, TipoPedido } from '../contrato/vocabulario.ts';
-export type { Canal, TipoPedido, TipoConocido, EstadoIntake, MotivoFusion, NombreCampo } from '../contrato/vocabulario.ts';
+import type { AccionIntake, Canal, EstadoIntake, MotivoFusion, NombreCampo, TipoConocido, TipoPedido } from '../contrato/index.ts';
+export type { Canal, TipoPedido, TipoConocido, EstadoIntake, MotivoFusion, NombreCampo } from '../contrato/index.ts';
 export type AccionAuditoria = AccionIntake;
 export type CampoExtraible = 'contraparte' | 'proposito' | 'objeto_servicio' | 'plazo';
 export type Campos = Partial<Record<CampoExtraible, string>>;

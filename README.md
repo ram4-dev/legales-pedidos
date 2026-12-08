@@ -83,7 +83,7 @@ docs/
     generar_diagrama.py           generador viejo: el .excalidraw ya se edita a mano, no lo corras
     construir_visor.py            arma un visor HTML editable
 app/             aplicación de pedidos: un paquete, un módulo por carpeta
-  src/contrato/      tipos, reglas y datos ficticios que importan todos los módulos (#20)
+  src/contrato/      tipos y datos ficticios que importan todos los módulos, y el cliente de permisos (#20)
   src/intake/        Intake (2): lee correo y chat, valida, detecta duplicados y asigna ID
   src/triage/        ruta de cada pedido derivado, reglas en una tabla, mock sin estado (#21)
   src/despacho/      asigna responsable a lo que queda en una ruta sin nadie: menor carga de la tarea
@@ -93,7 +93,8 @@ app/             aplicación de pedidos: un paquete, un módulo por carpeta
   src/auditoria/     solo agregar (#23)
   src/metricas/      indicadores (#23)
   src/servidor/      servicio app: el circuito, su estado, /api/* y la consulta de pedidos, que le pregunta a la API de permisos (#33)
-api-permisos/    API de permisos obligatoria (3): servicio aparte e interno que importa app/src/contrato; app le pregunta y nunca la llama al revés (#22, #32)
+contrato/        contrato entre app y la API de permisos: rutas internas, firma y forma de cada pregunta y respuesta; no importa a nadie
+api-permisos/    API de permisos obligatoria (3): servicio aparte e interno, con las reglas y el registro de personas; importa solo contrato/ (#22, #32)
 front/           interfaz y proxy en el mismo origen; `npm start` levanta los tres servicios (#24, #33)
 metricas/        cómo sabemos si funciona (4)
 ```

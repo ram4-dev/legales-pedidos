@@ -6,6 +6,7 @@ import { RUTA_ACCESO, RUTA_CAMPOS, RUTA_VISIBLES, TIEMPO_MAXIMO_MS, decisorHttp,
 import { iniciar } from '../../src/servidor/http.ts';
 import { T_INC, T_RESP, accion, mandar, nuevoSecreto, pedir, relojFijo, subir } from './ayudas.ts';
 import type { Respuesta } from './ayudas.ts';
+import { DIRECTORIO } from '../permisos-falso.ts';
 
 // Algo que necesita la cola de app: si la operación que espera a permisos la tuviera tomada, esto esperaría hasta el tiempo máximo.
 const usarLaCola = (puerto: number): Promise<Respuesta> => pedir(puerto, { ruta: '/api/simulador/enviados', xUser: 'laura' });
@@ -28,7 +29,7 @@ test('#33: una operación que espera a permisos no tiene tomada la cola: otro pe
   });
   await new Promise<void>((r) => falsa.listen(0, '127.0.0.1', r));
   const urlPermisos = `http://127.0.0.1:${(falsa.address() as AddressInfo).port}`;
-  const s = await iniciar({ puerto: 0, reloj: relojFijo(), avisar: () => {}, permisos: fuenteHechosHttp({ url: urlPermisos, secreto }), decisor: decisorHttp({ url: urlPermisos, secreto }) });
+  const s = await iniciar({ personas: DIRECTORIO, puerto: 0, reloj: relojFijo(), avisar: () => {}, permisos: fuenteHechosHttp({ url: urlPermisos, secreto }), decisor: decisorHttp({ url: urlPermisos, secreto }) });
   puertoApp = s.puerto;
   try {
     assert.equal((await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC })).json['pedidoId'], 'P-0001');
@@ -70,6 +71,7 @@ test('CA-U27: tablero, mis pedidos, adjunto, entrega y la consulta de un pedido 
   await new Promise<void>((r) => falsa.listen(0, '127.0.0.1', r));
   const urlPermisos = `http://127.0.0.1:${(falsa.address() as AddressInfo).port}`;
   const s = await iniciar({
+    personas: DIRECTORIO,
     puerto: 0, reloj: relojFijo(), avisar: () => {}, permisos: fuenteHechosHttp({ url: urlPermisos, secreto }), decisor: decisorHttp({ url: urlPermisos, secreto }),
   });
   puertoApp = s.puerto;
