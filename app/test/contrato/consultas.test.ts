@@ -6,8 +6,8 @@ import type { AddressInfo } from 'node:net';
 import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  ACCESOS, AVISO_DECISOR, CABECERA_FIRMA, FICHAS, RESULTADOS_ACCESO, RUTA_ACCESO, RUTA_VISIBLES, TOPE_CONSULTA, consultaAcceso, consultaVisibles,
-  decisorHttp, firmarConCuerpo, firmarPedido, lecturaHechosPermisos, llamarInterno, respuestaAcceso, respuestaVisibles, verificarFirma,
+  ACCESOS, AVISO_DECISOR, CABECERA_FIRMA, FICHAS, RESULTADOS_ACCESO, RUTA_ACCESO, RUTA_CAMPOS, RUTA_VISIBLES, TOPE_CONSULTA, consultaAcceso, consultaCampos, consultaVisibles,
+  decisorHttp, firmarConCuerpo, firmarPedido, lecturaHechosPermisos, llamarInterno, respuestaAcceso, respuestaCampos, respuestaVisibles, verificarFirma,
   verificarFirmaConCuerpo,
 } from '../../src/contrato/index.ts';
 import type {
@@ -196,6 +196,7 @@ test('CA-U8: llamarInterno con cuerpo hace POST JSON firmado v2 sobre los bytes 
 test('CA-U4: el contrato exporta las rutas internas nuevas, el tope, el aviso del decisor, ACCESOS y RESULTADOS_ACCESO', () => {
   assert.equal(RUTA_VISIBLES, '/interno/permisos/visibles');
   assert.equal(RUTA_ACCESO, '/interno/permisos/acceso');
+  assert.equal(RUTA_CAMPOS, '/interno/permisos/campos');
   assert.equal(TOPE_CONSULTA, 1048576);
   assert.equal(AVISO_DECISOR, 'app: permisos no decidió, se niega');
   assert.deepEqual(ACCESOS, ['adjunto', 'entrega']);
@@ -214,7 +215,7 @@ test('CA-U4: consultas, respuestas y DecisorPermisos son uniones de tipos sin bo
   const mala: Acceso = 'otro';
   // @ts-expect-error 'quizas' no es una clase de RespuestaAcceso
   const mala2: RespuestaAcceso = { clase: 'quizas' };
-  const decisor: DecisorPermisos = { visibles: async () => [], acceso: async () => 'denegado' };
+  const decisor: DecisorPermisos = { visibles: async () => [], acceso: async () => 'denegado', campos: async () => [] };
   assert.deepEqual([cv.fichas.length, ca.acceso, rv.clase, ra.clase, a, r, mala, mala2.clase], [1, 'entrega', 'ok', 'permitido', 'adjunto', 'denegado', 'otro', 'quizas']);
   assert.deepEqual(await decisor.visibles(null, []), []);
   const fuente = readFileSync(new URL('../../src/contrato/servicios.ts', import.meta.url), 'utf8');
@@ -347,4 +348,50 @@ test('CA-U9: decisorHttp pregunta por POST y devuelve lo validado; ante cada fal
   assert.deepEqual(await sin.visibles(null, []), []);
   assert.equal(await sin.acceso('adjunto', null, FICHAS.recibido), 'denegado');
   assert.equal(await decisorHttp({ url: cerrado, secreto: '' }).acceso('adjunto', 'carla', FICHAS.recibido), 'denegado');
+});
+
+test('consultaCampos copia usuario, pedidoId y ficha (o null) sin claves extra, y da undefined ante cualquier pieza inválida o una ficha de otro pedido', () => {
+  const f = FICHAS.en_plantilla;
+  assert.deepEqual(consultaCampos({ usuario: 'carla', pedidoId: f.id, ficha: { ...f, contenido: 'trampa' } }), { usuario: 'carla', pedidoId: f.id, ficha: f });
+  assert.deepEqual(consultaCampos({ usuario: null, pedidoId: 'P-9999', ficha: null }), { usuario: null, pedidoId: 'P-9999', ficha: null });
+  const malas: readonly unknown[] = [
+    null, [], 'x', {}, { usuario: 'carla', pedidoId: f.id }, { usuario: 'carla', pedidoId: f.id, ficha: null, extra: 1 },
+    { usuario: 3, pedidoId: f.id, ficha: null }, { usuario: 'carla', pedidoId: 'P-1', ficha: null }, { usuario: 'carla', pedidoId: 'p-0004', ficha: null },
+    { usuario: 'carla', pedidoId: 'P-0099', ficha: f }, { usuario: 'carla', pedidoId: f.id, ficha: { ...f, estado: 'inventado' } },
+    { usuario: 'carla', pedidoId: f.id, ficha: 3 },
+  ];
+  for (const m of malas) assert.equal(consultaCampos(m), undefined, JSON.stringify(m));
+});
+
+test('respuestaCampos acepta campos válidos sin repetir, también vacíos, y nada más', () => {
+  assert.deepEqual(respuestaCampos({ clase: 'ok', campos: ['estado', 'falta'] }), { clase: 'ok', campos: ['estado', 'falta'] });
+  assert.deepEqual(respuestaCampos({ clase: 'ok', campos: [] }), { clase: 'ok', campos: [] });
+  const malas: readonly unknown[] = [
+    null, {}, { clase: 'ok' }, { clase: 'permitido' }, { clase: 'ok', campos: ['estado'], x: 1 }, { clase: 'ok', campos: ['inventado'] },
+    { clase: 'ok', campos: ['estado', 'estado'] }, { clase: 'ok', campos: 'estado' },
+  ];
+  for (const m of malas) assert.equal(respuestaCampos(m), undefined, JSON.stringify(m));
+});
+
+test('decisorHttp.campos pregunta por POST firmado con la ficha clave por clave (o null) y niega con [] y AVISO_DECISOR ante falla o respuesta fuera de contrato', async () => {
+  await conServidor(
+    (_req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"clase":"ok","campos":["estado","responsable","falta"]}'); },
+    async (url, recibidas) => {
+      const avisos: string[] = [];
+      const d = decisorHttp({ url, secreto: SECRETO }, (l) => avisos.push(l));
+      assert.deepEqual(await d.campos('laura', 'P-0004', { ...FICHAS.en_plantilla, contenido: 'trampa' } as FichaEstado), ['estado', 'responsable', 'falta']);
+      assert.deepEqual(await d.campos(null, 'P-9999', undefined), ['estado', 'responsable', 'falta']);
+      assert.deepEqual(avisos, []);
+      assert.deepEqual(recibidas.map((r) => [r.metodo, r.url, r.verificacion]), [['POST', RUTA_CAMPOS, 'valida'], ['POST', RUTA_CAMPOS, 'valida']]);
+      assert.deepEqual(JSON.parse(recibidas[0]?.cuerpo.toString('utf8') ?? ''), { usuario: 'laura', pedidoId: 'P-0004', ficha: FICHAS.en_plantilla });
+      assert.deepEqual(JSON.parse(recibidas[1]?.cuerpo.toString('utf8') ?? ''), { usuario: null, pedidoId: 'P-9999', ficha: null });
+    },
+  );
+  for (const m of [responder(500, '{}'), responder(200, 'no es json'), responder(200, '{"clase":"permitido"}'), responder(200, '{"clase":"ok","campos":["x"]}')]) {
+    await conServidor(m, async (url) => {
+      const avisos: string[] = [];
+      assert.deepEqual(await decisorHttp({ url, secreto: SECRETO, tiempoMs: 200 }, (l) => avisos.push(l)).campos('carla', 'P-0004', FICHAS.en_plantilla), []);
+      assert.deepEqual(avisos, [AVISO_DECISOR]);
+    });
+  }
 });

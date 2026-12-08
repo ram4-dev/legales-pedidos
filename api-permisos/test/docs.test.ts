@@ -36,59 +36,49 @@ test('CA-P2: el perfil suma api-permisos a preparar, verificar y probar la PR si
   }
 });
 
-test('CA-P3: el README de api-permisos documenta comandos, PUERTO, las pruebas A y B con P-0003 y P-9999, la auditoría y que escucha solo en 127.0.0.1', () => {
+test('CA-P3: el README de api-permisos documenta comandos, PUERTO, las reglas por rol, la auditoría y que escucha solo en 127.0.0.1', () => {
   const md = leer('../README.md');
   for (const s of [
-    '`npm ci`', '`npm run typecheck`', '`npm test`', '`npm start`', 'PUERTO', '8022', 'P-0003', 'P-9999', '`ana`', '`beto`', 'X-User',
-    'FuenteHechos<HechoPermisos>', 'leerDesde', 'cursor_invalido', '127.0.0.1',
-    'Se niega por defecto', 'solo en memoria', '`GET /pedidos/{id}/estado` nunca sirve contenido ni adjuntos',
-    'Solo el responsable recibe `contenido` y `adjuntos`, por `GET /pedidos/{id}`', 'Nunca se sirven los bytes del documento',
-    "curl -i -H 'X-User: carla' http://127.0.0.1:8022/pedidos/P-0004",
+    '`npm ci`', '`npm run typecheck`', '`npm test`', '`npm start`', 'PUERTO', '8022', 'X-User', 'camposVisibles',
+    'FuenteHechos<HechoPermisos>', 'leerDesde', 'cursor_invalido', '127.0.0.1', 'Se niega por defecto', 'solo en memoria',
+    'No tiene rutas públicas', '../app/README.md#consulta-de-un-pedido',
   ]) {
     assert.ok(md.includes(s), `falta «${s}»`);
   }
-  for (const [u, p, rol] of [['ana', 'P-0003', 'solicitante'], ['beto', 'P-0003', 'otro_empleado'], ['carla', 'P-0004', 'legales_responsable'], ['julia', 'P-0004', 'legales_otro']]) {
-    assert.ok(md.includes(`| \`${u}\` | \`${p}\` | ${rol} |`), `falta la fila de ${u} en la tabla de claves por rol`);
+  for (const [rol, ejemplo] of [['solicitante', '`ana` en `P-0003`'], ['legales_responsable', '`carla` en `P-0004`'], ['legales_otro', '`julia` en `P-0004`']]) {
+    assert.ok(md.includes(`| ${rol} | ${ejemplo} |`), `falta la fila de ${rol} en la tabla de campos por rol`);
   }
-  assert.ok(md.includes('| `carla` | `P-0004` | legales_responsable | 200 | `adjuntos, contenido, estado, falta, id, responsable` |'));
-  assert.ok(!md.includes('No se sirven contenido ni adjuntos, ni siquiera al responsable'));
-  assert.ok(!/P-001\b/.test(md), 'no debe quedar P-001');
-  assert.ok(!md.includes('## Pendiente'), 'no debe quedar la sección Pendiente');
+  assert.ok(md.includes('| otro_empleado (también el admin) | `beto` en `P-0003` | ninguno |'));
+  for (const viejo of ['http://127.0.0.1:8022/pedidos/', 'URL_APP', '/interno/pedidos/', '## Pendiente']) assert.ok(!md.includes(viejo), `sobra «${viejo}»`);
 });
 
-test('CA-H23: el README de api-permisos explica cómo levantarla con app, la firma, las rutas internas y los avisos', () => {
+test('CA-H23: el README de api-permisos explica cómo levantarla, la firma, las rutas internas y los avisos', () => {
   const md = leer('../README.md');
   for (const s of [
-    '## Levantarla con app',
-    'URL_APP=http://127.0.0.1:8023 SECRETO_SERVICIOS=<secreto> npm start',
+    '## Levantarla',
+    'SECRETO_SERVICIOS=<secreto> npm start',
     'x-firma-servicio',
     't=<unix s>,f=<hex>',
     'HMAC-SHA-256',
     'v1\\n<MÉTODO>\\n<ruta con query>\\n<t>',
     '60 s',
     'nunca viaja',
-    '/interno/pedidos/{id}/ficha',
-    '/interno/pedidos/{id}/detalle',
     '/interno/permisos/hechos?desde=<cursor>',
-    '{"clase":"no_existe"}',
+    '/interno/permisos/campos',
+    '"ficha":null',
     'fuenteHechosHttp',
-    '2 s',
-    '[::1]',
-    'https://',
-    'api-permisos: falta URL_APP',
-    'api-permisos: URL_APP inválida',
+    'decisorHttp',
+    'api-permisos: PUERTO inválido',
     'api-permisos: falta SECRETO_SERVICIOS',
     'api-permisos: SECRETO_SERVICIOS inválido',
-    'api-permisos: app no responde',
-    'api-permisos: app tardó de más',
-    'api-permisos: app rechazó la consulta',
-    'api-permisos: respuesta de app fuera de contrato',
+    'no necesita la dirección de app',
   ]) {
     assert.ok(md.includes(s), `falta «${s}»`);
   }
   assert.ok(!md.includes('usa los usuarios y las fichas ficticios del contrato'));
   assert.ok(!md.includes('endpoint de auditoría'));
   assert.ok(!md.includes('x-secreto-servicio'));
+  assert.ok(!md.includes('api-permisos: app no responde'));
 });
 
 test('CA-P3: el README raíz marca la API de permisos como hecha con su comando', () => {

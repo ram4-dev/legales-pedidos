@@ -2,8 +2,8 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { CABECERA_FIRMA, CANALES, USUARIOS, esDeLegales, usuarioPorId, verificarFirma } from '../contrato/index.ts';
-import type { DecisorPermisos, FuenteHechos, HechoPermisos, RespuestaDetalle, RespuestaFicha, Usuario } from '../contrato/index.ts';
+import { CANALES, USUARIOS, esDeLegales, usuarioPorId } from '../contrato/index.ts';
+import type { DecisorPermisos, FuenteHechos, HechoPermisos, Usuario } from '../contrato/index.ts';
 import { crearCircuito } from './circuito.ts';
 import type { AccionLegales, ArchivoSimulado, Circuito, MensajeSimulado, ResultadoAccion } from './circuito.ts';
 import { TOPE_VERSION } from './circuito.ts';
@@ -11,7 +11,6 @@ import { crearReloj } from './reloj.ts';
 
 export interface OpcionesServidor {
   readonly puerto: number;
-  readonly secreto: string;                              // el de /interno/*, compartido con la API de permisos
   readonly permisos: FuenteHechos<HechoPermisos>;        // los hechos de acceso, que lee Auditoría y Métricas
   readonly decisor: DecisorPermisos;                     // decide qué ve cada uno de cada pedido; main.ts usa decisorHttp
   readonly reloj?: () => string;
@@ -182,31 +181,29 @@ async function enviarMensaje(req: IncomingMessage, res: ServerResponse, u: Usuar
   else responderJson(res, 200, { pedidoId: r.pedidoId, mensaje: r.mensaje });
 }
 
-const RUTA_INTERNA = /^\/interno\/pedidos\/([^/]+)\/(ficha|detalle)$/;
-const idDecodificado = (crudo: string): string | undefined => { try { return decodeURIComponent(crudo); } catch { return undefined; } };
+// Las consultas públicas de un pedido. Permisos decide qué se ve; cualquier falla es el 404 único, nunca un 500.
+const RUTA_ESTADO = /^\/pedidos\/(P-\d{4,})\/estado$/;
+const RUTA_PEDIDO = /^\/pedidos\/(P-\d{4,})$/;
 
-// Solo para la API de permisos. La firma cubre req.url crudo, query incluida; cualquier falla es el 404 único.
-async function interno(req: IncomingMessage, res: ServerResponse, ruta: string, circuito: Circuito, secreto: string): Promise<void> {
-  if (req.method !== 'GET' || (await verificarFirma(req.headers[CABECERA_FIRMA], secreto, 'GET', req.url ?? '')) !== 'valida') { noEncontrado(res); return; }
-  const m = RUTA_INTERNA.exec(ruta);
-  const id = m === null ? undefined : idDecodificado(m[1] ?? '');
-  if (m === null || id === undefined) { noEncontrado(res); return; }
-  if (m[2] === 'ficha') {
-    const ficha = await circuito.ficha(id);
-    responderJson(res, 200, (ficha === undefined ? { clase: 'no_existe' } : { clase: 'ok', ficha }) satisfies RespuestaFicha);
-  } else {
-    const detalle = await circuito.detalle(id);
-    responderJson(res, 200, (detalle === undefined ? { clase: 'no_existe' } : { clase: 'ok', detalle }) satisfies RespuestaDetalle);
+async function consultaPublica(req: IncomingMessage, res: ServerResponse, ruta: string, circuito: Circuito, avisar: (linea: string) => void): Promise<void> {
+  const idEstado = RUTA_ESTADO.exec(ruta)?.[1];
+  const idPedido = RUTA_PEDIDO.exec(ruta)?.[1];
+  if (req.method !== 'GET' || (idEstado === undefined && idPedido === undefined)) { noEncontrado(res); return; }
+  const usuario = identidad(req)?.id ?? null;
+  try {
+    const r = idEstado !== undefined ? await circuito.estado(usuario, idEstado) : await circuito.pedido(usuario, idPedido ?? '');
+    if (r === undefined) noEncontrado(res); else responderJson(res, 200, r);
+  } catch {
+    avisar(AVISO_INESPERADO);
+    if (!res.headersSent) noEncontrado(res);
   }
 }
 
-async function responder(
-  req: IncomingMessage, res: ServerResponse, circuito: Circuito, secreto: string, avisar: (linea: string) => void,
-): Promise<void> {
+async function responder(req: IncomingMessage, res: ServerResponse, circuito: Circuito, avisar: (linea: string) => void): Promise<void> {
   try {
     const ruta = (req.url ?? '').split('?', 1)[0] ?? '';
     const consulta = new URLSearchParams((req.url ?? '').split('?').slice(1).join('?'));
-    if (ruta.startsWith('/interno/')) { await interno(req, res, ruta, circuito, secreto); return; }
+    if (ruta.startsWith('/pedidos/')) { await consultaPublica(req, res, ruta, circuito, avisar); return; }
     if (req.method === 'GET' && ruta === '/api/usuarios') {
       responderJson(res, 200, USUARIOS.map(publico));
       return;
@@ -282,7 +279,7 @@ export function iniciar(o: OpcionesServidor): Promise<Servidor> {
     permisos: o.permisos,
     decisor: o.decisor,
   });
-  const server = createServer((req, res) => { void responder(req, res, circuito, o.secreto, avisar); });
+  const server = createServer((req, res) => { void responder(req, res, circuito, avisar); });
   return new Promise((resolver, rechazar) => {
     server.once('error', rechazar);
     server.listen(o.puerto, '127.0.0.1', () => {

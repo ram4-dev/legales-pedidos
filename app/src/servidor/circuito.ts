@@ -11,7 +11,7 @@ import { comandosDeTriage } from '../triage/triage.ts';
 import { comandosDeDespacho } from '../despacho/despacho.ts';
 import { esAdmin, esDeLegales } from '../contrato/index.ts';
 import type {
-  CampoVisible, Cursor, DecisorPermisos, DetallePedido, ErrorGestor, EstadoPedido, Faltante, FichaEstado, FuenteHechos, HechoPermisos, TipoPedido, Usuario, UsuarioId,
+  CampoVisible, Cursor, DecisorPermisos, ErrorGestor, EstadoPedido, Faltante, FichaEstado, FuenteHechos, HechoPermisos, TipoPedido, Usuario, UsuarioId,
 } from '../contrato/index.ts';
 import { createHash } from 'node:crypto';
 import { abrirStore } from '../intake/store.ts';
@@ -21,6 +21,8 @@ import { bytesDeAdjuntos, leerArchivoDemo, leerTodaLaDemo, listarDemo } from './
 import { nombresDeAdjuntos } from './ficha.ts';
 import { crearReloj } from './reloj.ts';
 import { crearEspejo } from './espejo-permisos.ts';
+import { consultarEstado, consultarPedido } from './consulta.ts';
+import type { DepsConsulta, EstadoVisible, PedidoVisible } from './consulta.ts';
 
 export type CanalSimulado = 'correo' | 'chat';
 export interface ArchivoSimulado { readonly nombre: string; readonly tipoMime: string; readonly contenido: Uint8Array }
@@ -66,8 +68,8 @@ export interface Tablero { readonly incompletos: readonly FilaPedido[]; readonly
 export const TOPE_VERSION = 1024 * 1024;   // bytes decodificados
 
 export interface Circuito {
-  ficha(id: string): Promise<FichaEstado | undefined>;      // para la API de permisos (/interno/*)
-  detalle(id: string): Promise<DetallePedido | undefined>;
+  estado(usuario: UsuarioId | null, id: string): Promise<EstadoVisible | undefined>;   // GET /pedidos/{id}/estado
+  pedido(usuario: UsuarioId | null, id: string): Promise<PedidoVisible | undefined>;   // GET /pedidos/{id}
   recibir(por: Usuario, m: MensajeSimulado): Promise<ResultadoEnvio>;
   enviados(por: Usuario): Promise<readonly Enviado[]>;
   archivosDemo(): Promise<readonly ArchivoDemo[]>;
@@ -120,7 +122,7 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
   let cursorIntake: Cursor | null = null;
 
   // Una cadena de promesas: cada operación corre después de la anterior; un rechazo no corta la cadena.
-  // Adentro solo hay trabajo local: nada espera a otro servicio con la cola tomada, así /interno/* se atiende siempre.
+  // Adentro solo hay trabajo local: nada espera a otro servicio con la cola tomada.
   let cola: Promise<unknown> = Promise.resolve();
   function enSerie<T>(f: () => Promise<T>): Promise<T> {
     const r = cola.then(f);
@@ -155,9 +157,16 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
     return (await consulta.pedido(id))?.ficha;
   }
 
+  // Cada lectura toma la cola y la suelta; la pregunta a permisos va afuera.
+  const lecturas: DepsConsulta = {
+    lectura: { ficha: (id) => enSerie(() => fichaPorId(id)) },
+    contenido: { detalle: (id) => enSerie(() => consulta.detalle(id)) },
+    decisor: o.decisor,
+  };
+
   return {
-    ficha: (id) => enSerie(() => fichaPorId(id)),
-    detalle: (id) => enSerie(() => consulta.detalle(id)),
+    estado: (usuario, id) => consultarEstado(id, usuario, lecturas),
+    pedido: (usuario, id) => consultarPedido(id, usuario, lecturas),
     recibir: (por, m) => enSerie(async (): Promise<ResultadoEnvio> => {
       if (por.rol === 'admin') return { clase: 'no_encontrado' };
       if (m.cuerpo.trim() === '') return { clase: 'error', error: 'cuerpo_vacio' };

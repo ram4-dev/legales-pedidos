@@ -14,7 +14,7 @@ test('CA-F32: stdout de app es solo la línea de arranque y stderr solo líneas 
   const prohibidos = [TRAMPAS.asunto, TRAMPAS.cuerpo, 'Acme', 'integracion', 'borrador', 'laura.gomez', secreto, /P-\d{4}/, /@/];
   // Primero sin la API de permisos: auditoría y métricas dan 500 con la línea fija.
   assert.equal((await pedir(puerto, { ruta: '/api/auditoria', xUser: 'irene' })).status, 500);
-  const permisos = await lanzarPermisos(`http://127.0.0.1:${puerto}`, secreto, puertoPermisos);   // en el puerto que app ya conoce
+  const permisos = await lanzarPermisos(secreto, puertoPermisos);   // en el puerto que app ya conoce
   try {
     const a = await mandar(puerto, 'laura', { canal: 'correo', asunto: TRAMPAS.asunto, cuerpo: `${TRAMPAS.cuerpo}. Necesito un NDA` });
     const id = a.json['pedidoId'] ?? '';

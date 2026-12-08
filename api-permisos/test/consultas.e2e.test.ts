@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import type { IncomingMessage } from 'node:http';
 import {
-  CABECERA_FIRMA, FICHAS, RUTA_ACCESO, RUTA_HECHOS, RUTA_VISIBLES, TOPE_CONSULTA, decidirVisibles, firmarConCuerpo, firmarPedido, usuarioPorId,
+  CABECERA_FIRMA, FICHAS, RUTA_ACCESO, RUTA_CAMPOS, RUTA_HECHOS, RUTA_VISIBLES, TOPE_CONSULTA, decidirVisibles, firmarConCuerpo, firmarPedido, usuarioPorId,
 } from '../../app/src/contrato/index.ts';
 import type { FichaEstado } from '../../app/src/contrato/index.ts';
 import { leerCuerpo } from '../src/cuerpo.ts';
-import { contenidoFicticio, depsFicticias, levantar, pedir, sinDate } from './ayudas.ts';
-import { SECRETO_TEST } from './app-falso.ts';
+import { SECRETO_TEST, depsFicticias, levantar, pedir, sinDate } from './ayudas.ts';
 
 const CUERPO_404 = '{"error":"no encontrado"}';
 const AVISO_FUERA = 'api-permisos: consulta interna fuera de contrato';
@@ -23,12 +22,10 @@ const cierres: (() => Promise<void>)[] = [];
 after(async () => { for (const c of cierres) await c(); });
 
 async function servidor(conInterno = true) {
-  const lectura = { llamadas: 0, ficha: async () => { lectura.llamadas += 1; return undefined; } };
-  const contenido = contenidoFicticio();
-  const d = depsFicticias({ lectura, contenido });
+  const d = depsFicticias();
   const s = await levantar(conInterno ? { ...d.deps, interno: { secreto: SECRETO_TEST, hechos: d.registro } } : d.deps);
   cierres.push(s.cerrar);
-  return { ...d, ...s, lectura, contenido };
+  return { ...d, ...s };
 }
 type Recibido = Awaited<ReturnType<typeof pedir>>;
 const cabecera = (r: Recibido, nombre: string): string | undefined => r.crudos.find(([n]) => n.toLowerCase() === nombre)?.[1];
@@ -55,6 +52,7 @@ const hechos = async (s: Awaited<ReturnType<typeof servidor>>): Promise<readonly
 
 const LOTE = { usuario: 'carla', fichas: [FICHAS.en_plantilla, FICHAS.en_redaccion] };
 const ACCESO = { acceso: 'adjunto', usuario: 'carla', ficha: FICHAS.en_plantilla };
+const CAMPOS = { usuario: 'laura', pedidoId: FICHAS.en_plantilla.id, ficha: FICHAS.en_plantilla };
 
 test('CA-U11: con firma v2 válida, visibles responde las decisiones en orden y acceso permitido o denegado, con los headers de siempre', async () => {
   const s = await servidor();
@@ -102,6 +100,8 @@ test('CA-U12: sin firma, con firma v1, de otro secreto, vencida, de otro cuerpo,
     ['firma válida de otro cuerpo', { ruta: RUTA_VISIBLES, cuerpo, headers: await firmadoV2(RUTA_VISIBLES, otro) }],
     ['firma de la otra ruta', { ruta: RUTA_VISIBLES, cuerpo, headers: await firmadoV2(RUTA_ACCESO, cuerpo) }],
     ['acceso con firma de visibles', { ruta: RUTA_ACCESO, cuerpo: enBytes(ACCESO), headers: await firmadoV2(RUTA_VISIBLES, enBytes(ACCESO)) }],
+    ['campos sin firma', { ruta: RUTA_CAMPOS, cuerpo: enBytes(CAMPOS) }],
+    ['campos con firma de acceso', { ruta: RUTA_CAMPOS, cuerpo: enBytes(CAMPOS), headers: await firmadoV2(RUTA_ACCESO, enBytes(CAMPOS)) }],
     ['GET', { metodo: 'GET', ruta: RUTA_VISIBLES, cuerpo, headers: await firmadoV2(RUTA_VISIBLES, cuerpo, { metodo: 'GET' }) }],
     ['PUT', { metodo: 'PUT', ruta: RUTA_VISIBLES, cuerpo, headers: await firmadoV2(RUTA_VISIBLES, cuerpo, { metodo: 'PUT' }) }],
     ['DELETE', { metodo: 'DELETE', ruta: RUTA_ACCESO, cuerpo, headers: await firmadoV2(RUTA_ACCESO, cuerpo, { metodo: 'DELETE' }) }],
@@ -116,6 +116,7 @@ test('CA-U12: sin firma, con firma v1, de otro secreto, vencida, de otro cuerpo,
   // permisos sin interno: la firma es válida y aun así el 404
   igualA404(await post(sin.puerto, RUTA_VISIBLES, cuerpo), await referencia404(sin.puerto), 'sin interno');
   igualA404(await post(sin.puerto, RUTA_ACCESO, enBytes(ACCESO)), await referencia404(sin.puerto), 'sin interno, acceso');
+  igualA404(await post(sin.puerto, RUTA_CAMPOS, enBytes(CAMPOS)), await referencia404(sin.puerto), 'sin interno, campos');
   assert.deepEqual(await hechos(s), []);
   assert.deepEqual(await hechos(sin), []);
   assert.deepEqual(s.avisos, []);
@@ -229,30 +230,45 @@ test('CA-U16: un lote deja un solo listado con la cantidad de decisiones, tambi�
   assert.equal(l.cursor, 'permisos:4');
 });
 
-test('CA-U17: las consultas internas, válidas o no, no llaman a ficha ni a detalle', async () => {
+test('las rutas públicas de antes (/pedidos/*) ya no existen en permisos: el 404 sin hecho; GET /interno/permisos/hechos con firma v2 también da el 404', async () => {
   const s = await servidor();
-  await post(s.puerto, RUTA_VISIBLES, enBytes(LOTE));
-  await post(s.puerto, RUTA_ACCESO, enBytes(ACCESO));
-  await post(s.puerto, RUTA_VISIBLES, Buffer.from('basura'));
-  await post(s.puerto, RUTA_ACCESO, enBytes({ nada: 1 }));
-  await pedir(s.puerto, { metodo: 'POST', ruta: RUTA_VISIBLES, cuerpo: enBytes(LOTE) });
-  assert.equal(s.lectura.llamadas, 0);
-  assert.deepEqual(s.contenido.llamadas, []);
-});
-
-test('CA-U18: los GET de #32 siguen respondiendo igual y GET /interno/permisos/hechos con firma v2 da el 404', async () => {
-  const d = depsFicticias();
-  const s = await levantar({ ...d.deps, interno: { secreto: SECRETO_TEST, hechos: d.registro } });
-  cierres.push(s.cerrar);
   const ref = await referencia404(s.puerto);
-  const estado = await pedir(s.puerto, { ruta: '/pedidos/P-0003/estado', headers: { 'x-user': 'ana' } });
-  assert.equal(estado.status, 200);
-  assert.deepEqual(JSON.parse(estado.cuerpo), { id: 'P-0003', estado: 'en_triage', responsable: null, falta: [] });
-  const pedido = await pedir(s.puerto, { ruta: '/pedidos/P-0004', headers: { 'x-user': 'carla' } });
-  assert.equal(pedido.status, 200);
-  const hechosFirmado = await pedir(s.puerto, { ruta: RUTA_HECHOS, headers: { [CABECERA_FIRMA]: await firmarPedido(SECRETO_TEST, 'GET', RUTA_HECHOS, ahora()) } });
-  assert.equal(hechosFirmado.status, 200);
-  assert.equal((JSON.parse(hechosFirmado.cuerpo) as { hechos: unknown[] }).hechos.length, 2, 'los dos accesos de arriba');
+  igualA404(await pedir(s.puerto, { ruta: '/pedidos/P-0003/estado', headers: { 'x-user': 'ana' } }), ref, 'estado');
+  igualA404(await pedir(s.puerto, { ruta: '/pedidos/P-0004', headers: { 'x-user': 'carla' } }), ref, 'pedido');
+  assert.deepEqual(await hechos(s), []);
   const v2 = await firmarConCuerpo(SECRETO_TEST, 'GET', RUTA_HECHOS, new Uint8Array(0), ahora());
   igualA404(await pedir(s.puerto, { ruta: RUTA_HECHOS, headers: { [CABECERA_FIRMA]: v2 } }), ref, 'v2 en hechos');
+  const v1 = await pedir(s.puerto, { ruta: RUTA_HECHOS, headers: { [CABECERA_FIRMA]: await firmarPedido(SECRETO_TEST, 'GET', RUTA_HECHOS, ahora()) } });
+  assert.equal(v1.status, 200);
+});
+
+test('campos: con firma v2 válida responde los campos que ve el usuario y deja un hecho de acceso con el pedidoId', async () => {
+  const s = await servidor();
+  const tabla: readonly (readonly [unknown, string, string | null, string])[] = [
+    [CAMPOS, '{"clase":"ok","campos":["estado","responsable","falta"]}', 'laura', 'acceso_permitido'],
+    [{ ...CAMPOS, usuario: 'carla' }, '{"clase":"ok","campos":["estado","responsable","falta","contenido","adjuntos"]}', 'carla', 'acceso_permitido'],
+    [{ ...CAMPOS, usuario: 'beto' }, '{"clase":"ok","campos":[]}', 'beto', 'acceso_denegado'],
+    [{ ...CAMPOS, usuario: 'zoe' }, '{"clase":"ok","campos":[]}', null, 'acceso_denegado'],
+    [{ ...CAMPOS, usuario: null }, '{"clase":"ok","campos":[]}', null, 'acceso_denegado'],
+    [{ usuario: 'carla', pedidoId: 'P-9999', ficha: null }, '{"clase":"ok","campos":[]}', 'carla', 'acceso_denegado'],
+  ];
+  for (const [consulta, cuerpo] of tabla) {
+    const r = await post(s.puerto, RUTA_CAMPOS, enBytes(consulta));
+    assert.equal(r.status, 200, JSON.stringify(consulta));
+    assert.equal(r.cuerpo, cuerpo, JSON.stringify(consulta));
+  }
+  const hs = await hechos(s) as { pedidoId: string; usuario: string | null; accion: string }[];
+  assert.deepEqual(hs.map((h) => [h.pedidoId, h.usuario, h.accion]), tabla.map(([c, , u, a]) => [(c as { pedidoId: string }).pedidoId, u, a]));
+  for (const h of hs) assert.deepEqual(Object.keys(h).sort(), ['accion', 'en', 'id', 'origen', 'pedidoId', 'usuario']);
+  assert.deepEqual(s.avisos, []);
+});
+
+test('campos: una ficha de otro pedido, un ID mal formado o una clave de más dan el 404 sin hecho y un aviso fijo', async () => {
+  const s = await servidor();
+  const ref = await referencia404(s.puerto);
+  for (const mala of [{ ...CAMPOS, pedidoId: 'P-0099' }, { ...CAMPOS, pedidoId: 'P-1' }, { ...CAMPOS, extra: 1 }, { usuario: 'carla', pedidoId: 'P-0004' }]) {
+    igualA404(await post(s.puerto, RUTA_CAMPOS, enBytes(mala)), ref, JSON.stringify(mala));
+  }
+  assert.deepEqual(await hechos(s), []);
+  assert.deepEqual(s.avisos, Array(4).fill(AVISO_FUERA));
 });

@@ -7,7 +7,7 @@ export interface FichaEstado {
   readonly id: string; readonly estado: EstadoPedido; readonly responsable: UsuarioId | null;
   readonly falta: readonly Faltante[]; readonly solicitantes: readonly string[];   // emails, como los da el Intake
 }
-export interface LecturaEstado { ficha(pedidoId: string): Promise<FichaEstado | undefined> }   // la implementa #21, la consume #22
+export interface LecturaEstado { ficha(pedidoId: string): Promise<FichaEstado | undefined> }   // la da el Gestor; la usa la consulta de un pedido en app
 
 export const CAMPOS_VISIBLES = ['estado', 'responsable', 'falta', 'contenido', 'adjuntos'] as const;
 export type CampoVisible = (typeof CAMPOS_VISIBLES)[number];
@@ -41,7 +41,7 @@ export interface ContenidoPedido {
   readonly versiones: readonly VersionDocumento[];   // metadatos, nunca los bytes del documento
 }
 export interface DetallePedido { readonly contenido: ContenidoPedido; readonly adjuntos: readonly AdjuntoVisible[] }
-export interface LecturaContenido { detalle(pedidoId: string): Promise<DetallePedido | undefined> }   // la implementa #24, la consume #22; no autoriza
+export interface LecturaContenido { detalle(pedidoId: string): Promise<DetallePedido | undefined> }   // la da el Gestor; no autoriza
 
 // u o f undefined -> [] (404 indistinguible, niega por defecto). Si no, QUE_VE[rolSobre(u, f)].
 export function camposVisibles(u: Usuario | undefined, f: FichaEstado | undefined): readonly CampoVisible[] {

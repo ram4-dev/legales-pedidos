@@ -1,5 +1,5 @@
-import { decidirVisibles, puedeAcceder, usuarioPorId } from '../../app/src/contrato/index.ts';
-import type { ConsultaAcceso, ConsultaVisibles, RespuestaAcceso, RespuestaVisibles, Usuario } from '../../app/src/contrato/index.ts';
+import { camposVisibles, decidirVisibles, puedeAcceder, usuarioPorId } from '../../app/src/contrato/index.ts';
+import type { ConsultaAcceso, ConsultaCampos, ConsultaVisibles, RespuestaAcceso, RespuestaCampos, RespuestaVisibles, Usuario } from '../../app/src/contrato/index.ts';
 import { AVISO_REGISTRO, avisarPorDefecto } from './consulta.ts';
 import type { Dependencias } from './consulta.ts';
 
@@ -33,4 +33,17 @@ export async function decidirAcceso(c: ConsultaAcceso, deps: DepsDecision): Prom
     return undefined;
   }
   return { clase: r };
+}
+
+// Qué ve el usuario de un pedido consultado por ID. Sin ficha o sin campos: acceso_denegado y []. Un hecho por consulta.
+export async function decidirCampos(c: ConsultaCampos, deps: DepsDecision): Promise<RespuestaCampos | undefined> {
+  const u = resolver(c.usuario);
+  const campos = c.ficha === null ? [] : camposVisibles(u, c.ficha);
+  try {
+    await deps.registro.registrar({ pedidoId: c.pedidoId, usuario: u?.id ?? null, accion: campos.length > 0 ? 'acceso_permitido' : 'acceso_denegado' });
+  } catch {
+    (deps.avisar ?? avisarPorDefecto)(AVISO_REGISTRO);
+    return undefined;
+  }
+  return { clase: 'ok', campos: [...campos] };
 }

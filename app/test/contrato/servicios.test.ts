@@ -6,25 +6,13 @@ import type { AddressInfo } from 'node:net';
 import { createHmac } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
-  CABECERA_FIRMA, VENTANA_FIRMA_S, ENTORNO_SECRETO, TIEMPO_MAXIMO_MS, RUTA_HECHOS, rutaFicha, rutaDetalle, rutaHechos,
-  respuestaFicha, respuestaDetalle, lecturaHechosPermisos, llamarInterno, fuenteHechosHttp, firmarPedido, verificarFirma,
-  FICHAS,
+  CABECERA_FIRMA, VENTANA_FIRMA_S, ENTORNO_SECRETO, TIEMPO_MAXIMO_MS, RUTA_HECHOS, RUTA_VISIBLES, RUTA_ACCESO, RUTA_CAMPOS, rutaHechos,
+  lecturaHechosPermisos, llamarInterno, fuenteHechosHttp, firmarPedido, verificarFirma,
 } from '../../src/contrato/index.ts';
-import type { DetallePedido, VerificacionFirma, FuenteHechos, HechoPermisos, RespuestaFicha } from '../../src/contrato/index.ts';
+import type { VerificacionFirma, FuenteHechos, HechoPermisos } from '../../src/contrato/index.ts';
 
 const SECRETO = 'secreto-e2e-4b9d';
 const TRAMPA = 'contenido-trampa-7f3a';
-
-const DETALLE_P0004: DetallePedido = {
-  contenido: {
-    campos: { contraparte: 'Acme SA', objeto_servicio: 'evaluar integracion' },
-    versiones: [{
-      pedidoId: 'P-0004', version: 1, sha256: 'a'.repeat(64), bytes: 17, subidoPor: 'carla', en: '2026-12-01T09:08:00.000Z',
-      link: 'interno:documentos/P-0004/v1',
-    }],
-  },
-  adjuntos: [{ nombre: 'borrador.docx', tipoMime: 'application/msword', bytes: 2048 }],
-};
 
 const HECHO: HechoPermisos = { id: 'permisos:1', origen: 'permisos', en: '2026-12-01T09:00:00.000Z', pedidoId: 'P-0004', usuario: 'carla', accion: 'acceso_permitido' };
 
@@ -67,95 +55,21 @@ async function puertoCerrado(): Promise<string> {
   return url;
 }
 
-test('CA-H1: servicios.ts exporta el header de firma, la ventana, la variable, el tiempo máximo y las rutas internas con el ID y el cursor codificados', () => {
+test('CA-H1: servicios.ts exporta el header de firma, la ventana, la variable, el tiempo máximo y las rutas internas de permisos, con el cursor codificado', () => {
   assert.equal(CABECERA_FIRMA, 'x-firma-servicio');
   assert.equal(VENTANA_FIRMA_S, 60);
   assert.equal(ENTORNO_SECRETO, 'SECRETO_SERVICIOS');
   assert.equal(TIEMPO_MAXIMO_MS, 2000);
-  assert.equal(rutaFicha('P-0004'), '/interno/pedidos/P-0004/ficha');
-  assert.equal(rutaDetalle('P-0004'), '/interno/pedidos/P-0004/detalle');
-  assert.equal(rutaFicha('a/b'), '/interno/pedidos/a%2Fb/ficha');
-  assert.equal(rutaDetalle('a/b'), '/interno/pedidos/a%2Fb/detalle');
+  assert.deepEqual([RUTA_VISIBLES, RUTA_ACCESO, RUTA_CAMPOS], ['/interno/permisos/visibles', '/interno/permisos/acceso', '/interno/permisos/campos']);
   assert.equal(RUTA_HECHOS, '/interno/permisos/hechos');
   assert.equal(rutaHechos(null), RUTA_HECHOS);
   assert.equal(rutaHechos('permisos:3'), '/interno/permisos/hechos?desde=permisos%3A3');
 });
 
-test('CA-H2: no_existe es un 200 con clase no_existe, y un 404 de app es rechazado, no no_existe', async () => {
-  await conServidor(json(200, { clase: 'no_existe' }), async (s) => {
-    const l = await llamarInterno({ url: s.url, secreto: SECRETO }, rutaFicha('P-9999'));
-    assert.equal(l.clase, 'ok');
-    assert.deepEqual(respuestaFicha(l.clase === 'ok' ? l.cuerpo : undefined, 'P-9999'), { clase: 'no_existe' });
-  });
+test('CA-H2: un 404 del otro servicio es rechazado, nunca una respuesta', async () => {
   await conServidor(json(404, { error: 'no encontrado' }), async (s) => {
-    assert.deepEqual(await llamarInterno({ url: s.url, secreto: SECRETO }, rutaFicha('P-9999')), { clase: 'falla', falla: 'rechazado' });
+    assert.deepEqual(await llamarInterno({ url: s.url, secreto: SECRETO }, RUTA_HECHOS), { clase: 'falla', falla: 'rechazado' });
   });
-  // @ts-expect-error 'no_encontrado' no es una clase de RespuestaFicha
-  const mala: RespuestaFicha = { clase: 'no_encontrado' };
-  assert.equal(mala.clase, 'no_encontrado');
-});
-
-test('CA-H3: respuestaFicha copia la ficha válida sin claves extra y devuelve undefined ante cualquier pieza inválida', () => {
-  const ficha = FICHAS.en_triage;
-  const entrada = { clase: 'ok', ficha: { ...ficha, contenido: TRAMPA }, extra: TRAMPA };
-  const r = respuestaFicha(entrada, 'P-0003');
-  assert.deepEqual(r, { clase: 'ok', ficha });
-  assert.notEqual(r?.clase === 'ok' ? r.ficha : undefined, ficha);
-  assert.ok(!JSON.stringify(r).includes(TRAMPA));
-  assert.deepEqual(respuestaFicha({ clase: 'no_existe' }, 'P-0003'), { clase: 'no_existe' });
-  const con = (cambio: Record<string, unknown>): unknown => ({ clase: 'ok', ficha: { ...ficha, ...cambio } });
-  const casos: readonly (readonly [string, unknown])[] = [
-    ['no es un objeto', 'texto'], ['null', null], ['lista', []], ['clase desconocida', { clase: 'otra', ficha }],
-    ['falta ficha', { clase: 'ok' }], ['ficha no es objeto', { clase: 'ok', ficha: 3 }],
-    ['id de otro pedido', con({ id: 'P-0004' })], ['estado desconocido', con({ estado: 'inventado' })],
-    ['responsable numérico', con({ responsable: 3 })], ['responsable ausente', con({ responsable: undefined })],
-    ['falta no es lista', con({ falta: 'contraparte' })], ['falta con nombre desconocido', con({ falta: ['inventado'] })],
-    ['solicitantes no es lista', con({ solicitantes: 'a@empresa.test' })], ['solicitantes con número', con({ solicitantes: ['a@empresa.test', 3] })],
-  ];
-  for (const [d, e] of casos) assert.equal(respuestaFicha(e, 'P-0003'), undefined, d);
-  assert.deepEqual(respuestaFicha(con({ responsable: null }), 'P-0003'), { clase: 'ok', ficha: { ...ficha, responsable: null } });
-});
-
-test('CA-H4: respuestaDetalle copia el detalle válido sin claves extra y devuelve undefined ante campos, versiones, links o adjuntos inválidos', () => {
-  const sucio = {
-    clase: 'ok', texto: TRAMPA,
-    detalle: {
-      texto: TRAMPA,
-      contenido: {
-        cuerpo: TRAMPA,
-        campos: { ...DETALLE_P0004.contenido.campos, texto: TRAMPA },
-        versiones: [{ ...DETALLE_P0004.contenido.versiones[0], contenido: TRAMPA }],
-      },
-      adjuntos: [{ ...DETALLE_P0004.adjuntos[0], datos: TRAMPA }],
-    },
-  };
-  const r = respuestaDetalle(sucio, 'P-0004');
-  assert.deepEqual(r, { clase: 'ok', detalle: DETALLE_P0004 });
-  assert.notEqual(r?.clase === 'ok' ? r.detalle : undefined, DETALLE_P0004);
-  assert.ok(!JSON.stringify(r).includes(TRAMPA));
-  assert.deepEqual(respuestaDetalle({ clase: 'no_existe' }, 'P-0004'), { clase: 'no_existe' });
-
-  const version = DETALLE_P0004.contenido.versiones[0];
-  const adj = DETALLE_P0004.adjuntos[0];
-  const con = (d: Record<string, unknown>): unknown => ({
-    clase: 'ok',
-    detalle: { contenido: { campos: DETALLE_P0004.contenido.campos, versiones: [version], ...(d.contenido as object | undefined) }, adjuntos: [adj], ...(d.raiz as object | undefined) },
-  });
-  const v = (c: Record<string, unknown>): unknown => con({ contenido: { versiones: [{ ...version, ...c }] } });
-  const casos: readonly (readonly [string, unknown])[] = [
-    ['no es un objeto', 3], ['clase desconocida', { clase: 'x' }], ['falta detalle', { clase: 'ok' }], ['sin contenido', { clase: 'ok', detalle: { adjuntos: [] } }],
-    ['contraparte numérica', con({ contenido: { campos: { contraparte: 3 } } })], ['plazo numérico', con({ contenido: { campos: { plazo: 7 } } })],
-    ['campos no es objeto', con({ contenido: { campos: 'x' } })], ['versiones no es lista', con({ contenido: { versiones: {} } })],
-    ['pedidoId distinto', v({ pedidoId: 'P-0003' })], ['version 0', v({ version: 0, link: 'interno:documentos/P-0004/v0' })],
-    ['version fraccionaria', v({ version: 1.5 })], ['bytes negativos', v({ bytes: -1 })], ['bytes fraccionarios', v({ bytes: 1.5 })],
-    ['sha256 numérico', v({ sha256: 1 })], ['subidoPor numérico', v({ subidoPor: 1 })], ['en numérico', v({ en: 1 })],
-    ['link https', v({ link: 'https://empresa.test/doc' })], ['link de otra versión', v({ link: 'interno:documentos/P-0004/v2' })],
-    ['link de otro pedido', v({ link: 'interno:documentos/P-0003/v1' })],
-    ['adjuntos no es lista', con({ raiz: { adjuntos: 'x' } })], ['adjunto sin nombre', con({ raiz: { adjuntos: [{ tipoMime: 'a/b', bytes: 1 }] } })],
-    ['adjunto sin tipoMime', con({ raiz: { adjuntos: [{ nombre: 'a', bytes: 1 }] } })], ['adjunto con bytes negativos', con({ raiz: { adjuntos: [{ ...adj, bytes: -1 }] } })],
-    ['adjunto null', con({ raiz: { adjuntos: [null] } })],
-  ];
-  for (const [d, e] of casos) assert.equal(respuestaDetalle(e, 'P-0004'), undefined, d);
 });
 
 test('CA-H5: lecturaHechosPermisos acepta ok y cursor_invalido y rechaza hechos con otra forma o una clave de más', () => {
@@ -342,7 +256,7 @@ test('CA-H26: verificarFirma acepta solo el formato exacto del mismo pedido dent
 
 test('CA-H27: llamarInterno firma la ruta tal como llega a req.url, también con barras codificadas, no ASCII, query y ..', async () => {
   await conServidor(json(200, {}), async (s) => {
-    const rutas = [rutaFicha('P-0004'), rutaFicha('a/b'), rutaDetalle('ñ x'), rutaHechos('permisos:3'), rutaFicha('..'), `${RUTA_HECHOS}?`, `${RUTA_HECHOS}?#f`];
+    const rutas = ['/interno/pedidos/P-0004/ficha', '/interno/pedidos/a%2Fb/ficha', `/interno/pedidos/${encodeURIComponent('ñ x')}/detalle`, rutaHechos('permisos:3'), '/interno/pedidos/../ficha', `${RUTA_HECHOS}?`, `${RUTA_HECHOS}?#f`];
     for (const r of rutas) assert.deepEqual(await llamarInterno({ url: s.url, secreto: SECRETO }, r), { clase: 'ok', cuerpo: {} }, r);
     assert.deepEqual(s.recibidas.map((r) => r.verificacion), rutas.map(() => 'valida'));
     assert.equal(s.recibidas[4]?.url, '/interno/ficha');
@@ -352,7 +266,7 @@ test('CA-H27: llamarInterno firma la ruta tal como llega a req.url, también con
 
 test('CA-H28: llamarInterno y fuenteHechosHttp no mandan el secreto en ningún header ni en la URL, y el contrato no menciona x-secreto-servicio', async () => {
   await conServidor(json(200, { clase: 'cursor_invalido' }), async (s) => {
-    await llamarInterno({ url: s.url, secreto: SECRETO }, rutaFicha('P-0004'));
+    await llamarInterno({ url: s.url, secreto: SECRETO }, RUTA_HECHOS);
     await fuenteHechosHttp({ url: s.url, secreto: SECRETO }).leerDesde('permisos:2');
     assert.equal(s.recibidas.length, 2);
     for (const r of s.recibidas) {

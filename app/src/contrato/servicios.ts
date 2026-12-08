@@ -1,29 +1,22 @@
 import { numeroDeCursor } from './hechos.ts';
 import type { Cursor, FuenteHechos, HechoPermisos, LecturaHechos } from './hechos.ts';
 import { ACCESOS, CAMPOS_VISIBLES, RESULTADOS_ACCESO, ROLES_SOBRE_PEDIDO } from './permisos.ts';
-import type { Acceso, AdjuntoVisible, CampoContenido, CampoVisible, DecisionVisible, DetallePedido, FichaEstado, ResultadoAcceso } from './permisos.ts';
+import type { Acceso, CampoVisible, DecisionVisible, FichaEstado, ResultadoAcceso } from './permisos.ts';
 import type { UsuarioId } from './usuarios.ts';
 import { ESTADOS_PEDIDO, NOMBRES_CAMPO } from './vocabulario.ts';
 import type { Faltante } from './vocabulario.ts';
-import { linkInterno } from './documentos.ts';
-import type { VersionDocumento } from './documentos.ts';
 
 export const CABECERA_FIRMA = 'x-firma-servicio';       // en minúsculas, como lo da node:http
 export const VENTANA_FIRMA_S = 60;                       // segundos aceptados hacia atrás y hacia adelante
 export const ENTORNO_SECRETO = 'SECRETO_SERVICIOS';     // mismo nombre de variable en los dos servicios
 export const TIEMPO_MAXIMO_MS = 2000;                   // por llamada, cuerpo incluido
-export const rutaFicha = (id: string): string => `/interno/pedidos/${encodeURIComponent(id)}/ficha`;
-export const rutaDetalle = (id: string): string => `/interno/pedidos/${encodeURIComponent(id)}/detalle`;
 export const RUTA_HECHOS = '/interno/permisos/hechos';
 export const rutaHechos = (desde: Cursor | null): string => (desde === null ? RUTA_HECHOS : `${RUTA_HECHOS}?desde=${encodeURIComponent(desde)}`);
 export const RUTA_VISIBLES = '/interno/permisos/visibles';
 export const RUTA_ACCESO = '/interno/permisos/acceso';
+export const RUTA_CAMPOS = '/interno/permisos/campos';
 export const TOPE_CONSULTA = 1024 * 1024;                          // bytes del cuerpo de una consulta; más, el 404
 export const AVISO_DECISOR = 'app: permisos no decidió, se niega';  // una línea por consulta negada por falla
-
-// Respuestas 200 de app. Todo status distinto de 200 es una falla (rechazado), nunca «no existe».
-export type RespuestaFicha = { readonly clase: 'ok'; readonly ficha: FichaEstado } | { readonly clase: 'no_existe' };
-export type RespuestaDetalle = { readonly clase: 'ok'; readonly detalle: DetallePedido } | { readonly clase: 'no_existe' };
 
 export const FALLAS_INTERNAS = ['sin_respuesta', 'tiempo_agotado', 'rechazado', 'fuera_de_contrato'] as const;
 export type FallaInterna = (typeof FALLAS_INTERNAS)[number];
@@ -35,7 +28,7 @@ function objeto(x: unknown): Record<string, unknown> | undefined {
 }
 const texto = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const entero = (v: unknown, min: number): number | undefined => (typeof v === 'number' && Number.isSafeInteger(v) && v >= min ? v : undefined);
-// Mismo formato de ID que exigen el Intake y las rutas públicas de permisos.
+// Mismo formato de ID que exigen el Intake y las rutas públicas de app.
 const ID_PEDIDO = /^P-\d{4,}$/;
 const idDePedido = (v: unknown): string | undefined => { const t = texto(v); return t !== undefined && ID_PEDIDO.test(t) ? t : undefined; };
 
@@ -78,54 +71,6 @@ function ficha(x: unknown, pedidoId: string): FichaEstado | undefined {
   return { id: pedidoId, estado, responsable, falta, solicitantes };
 }
 
-export function respuestaFicha(x: unknown, pedidoId: string): RespuestaFicha | undefined {
-  const o = objeto(x);
-  if (o === undefined) return undefined;
-  if (o.clase === 'no_existe') return { clase: 'no_existe' };
-  if (o.clase !== 'ok') return undefined;
-  const f = ficha(o.ficha, pedidoId);
-  return f === undefined ? undefined : { clase: 'ok', ficha: f };
-}
-
-const CAMPOS: readonly CampoContenido[] = ['contraparte', 'proposito', 'objeto_servicio', 'plazo'];
-
-function campos(x: unknown): Partial<Record<CampoContenido, string>> | undefined {
-  const c = objeto(x);
-  if (c === undefined) return undefined;
-  const r: Partial<Record<CampoContenido, string>> = {};
-  for (const k of CAMPOS) {
-    const v = c[k];
-    if (v === undefined) continue;
-    const t = texto(v);
-    if (t === undefined) return undefined;
-    r[k] = t;
-  }
-  return r;
-}
-
-function version(x: unknown, pedidoId: string): VersionDocumento | undefined {
-  const v = objeto(x);
-  if (v === undefined || v.pedidoId !== pedidoId) return undefined;
-  const n = entero(v.version, 1);
-  const bytes = entero(v.bytes, 0);
-  const sha256 = texto(v.sha256);
-  const subidoPor = texto(v.subidoPor);
-  const en = texto(v.en);
-  if (n === undefined || bytes === undefined || sha256 === undefined || subidoPor === undefined || en === undefined) return undefined;
-  if (v.link !== linkInterno(pedidoId, n)) return undefined;
-  return { pedidoId, version: n, sha256, bytes, subidoPor, en, link: linkInterno(pedidoId, n) };
-}
-
-function adjunto(x: unknown): AdjuntoVisible | undefined {
-  const a = objeto(x);
-  if (a === undefined) return undefined;
-  const nombre = texto(a.nombre);
-  const tipoMime = texto(a.tipoMime);
-  const bytes = entero(a.bytes, 0);
-  if (nombre === undefined || tipoMime === undefined || bytes === undefined) return undefined;
-  return { nombre, tipoMime, bytes };
-}
-
 function mapear<T>(x: unknown, f: (e: unknown) => T | undefined): readonly T[] | undefined {
   const xs = lista(x);
   if (xs === undefined) return undefined;
@@ -136,26 +81,6 @@ function mapear<T>(x: unknown, f: (e: unknown) => T | undefined): readonly T[] |
     r.push(v);
   }
   return r;
-}
-
-function detalle(x: unknown, pedidoId: string): DetallePedido | undefined {
-  const d = objeto(x);
-  const c = objeto(d?.contenido);
-  if (d === undefined || c === undefined) return undefined;
-  const cs = campos(c.campos);
-  const versiones = mapear(c.versiones, (e) => version(e, pedidoId));
-  const adjuntos = mapear(d.adjuntos, adjunto);
-  if (cs === undefined || versiones === undefined || adjuntos === undefined) return undefined;
-  return { contenido: { campos: cs, versiones }, adjuntos };
-}
-
-export function respuestaDetalle(x: unknown, pedidoId: string): RespuestaDetalle | undefined {
-  const o = objeto(x);
-  if (o === undefined) return undefined;
-  if (o.clase === 'no_existe') return { clase: 'no_existe' };
-  if (o.clase !== 'ok') return undefined;
-  const d = detalle(o.detalle, pedidoId);
-  return d === undefined ? undefined : { clase: 'ok', detalle: d };
 }
 
 const ACCIONES_ACCESO = ['acceso_permitido', 'acceso_denegado'] as const;
@@ -315,6 +240,8 @@ export async function verificarFirmaConCuerpo(valor: unknown, secreto: string, m
 // Ida: las arma app, las valida permisos.
 export interface ConsultaVisibles { readonly usuario: UsuarioId | null; readonly fichas: readonly FichaEstado[] }
 export interface ConsultaAcceso { readonly acceso: Acceso; readonly usuario: UsuarioId | null; readonly ficha: FichaEstado }
+// Un pedido consultado por ID. ficha null: el Gestor no lo tiene; igual se pregunta, para que quede el hecho de acceso.
+export interface ConsultaCampos { readonly usuario: UsuarioId | null; readonly pedidoId: string; readonly ficha: FichaEstado | null }
 
 function fichaPropia(x: unknown): FichaEstado | undefined {
   const id = idDePedido(objeto(x)?.id);
@@ -341,9 +268,21 @@ export function consultaAcceso(x: unknown): ConsultaAcceso | undefined {
   return { acceso, usuario, ficha: f };
 }
 
+export function consultaCampos(x: unknown): ConsultaCampos | undefined {
+  const o = objeto(x);
+  if (o === undefined || Object.keys(o).length !== 3) return undefined;
+  const usuario = o.usuario === null ? null : texto(o.usuario);
+  const pedidoId = idDePedido(o.pedidoId);
+  if (usuario === undefined || pedidoId === undefined) return undefined;
+  if (o.ficha === null) return { usuario, pedidoId, ficha: null };
+  const f = ficha(o.ficha, pedidoId);
+  return f === undefined ? undefined : { usuario, pedidoId, ficha: f };
+}
+
 // Vuelta: las arma permisos, las valida app.
 export type RespuestaVisibles = { readonly clase: 'ok'; readonly visibles: readonly DecisionVisible[] };
 export type RespuestaAcceso = { readonly clase: 'permitido' } | { readonly clase: 'denegado' };
+export type RespuestaCampos = { readonly clase: 'ok'; readonly campos: readonly CampoVisible[] };   // vacío: no ve nada (el 404)
 
 export function respuestaVisibles(x: unknown, pedidas: readonly FichaEstado[]): RespuestaVisibles | undefined {
   const o = objeto(x);
@@ -374,10 +313,19 @@ export function respuestaAcceso(x: unknown): RespuestaAcceso | undefined {
   return clase === undefined ? undefined : { clase };
 }
 
+export function respuestaCampos(x: unknown): RespuestaCampos | undefined {
+  const o = objeto(x);
+  if (o === undefined || o.clase !== 'ok' || Object.keys(o).length !== 2) return undefined;
+  const cs = mapear(o.campos, (c) => CAMPOS_VISIBLES.find((k) => k === c));
+  if (cs === undefined || new Set<CampoVisible>(cs).size !== cs.length) return undefined;
+  return { clase: 'ok', campos: cs };
+}
+
 // El puerto que usa app. Nunca rechaza: falla o fuera de contrato = negar.
 export interface DecisorPermisos {
   visibles(usuario: UsuarioId | null, fichas: readonly FichaEstado[]): Promise<readonly DecisionVisible[]>;   // falla -> []
   acceso(a: Acceso, usuario: UsuarioId | null, ficha: FichaEstado): Promise<ResultadoAcceso>;                // falla -> 'denegado'
+  campos(usuario: UsuarioId | null, pedidoId: string, ficha: FichaEstado | undefined): Promise<readonly CampoVisible[]>;   // falla -> []
 }
 
 export function decisorHttp(d: DestinoInterno, avisar: (linea: string) => void = () => undefined): DecisorPermisos {
@@ -395,6 +343,12 @@ export function decisorHttp(d: DestinoInterno, avisar: (linea: string) => void =
       const v = l.clase === 'ok' ? respuestaAcceso(l.cuerpo) : undefined;
       if (v === undefined) { avisar(AVISO_DECISOR); return 'denegado'; }
       return v.clase;
+    },
+    campos: async (usuario, pedidoId, ficha) => {
+      const l = await llamarInterno(d, RUTA_CAMPOS, { usuario, pedidoId, ficha: ficha === undefined ? null : copia(ficha) });
+      const v = l.clase === 'ok' ? respuestaCampos(l.cuerpo) : undefined;
+      if (v === undefined) { avisar(AVISO_DECISOR); return []; }
+      return v.campos;
     },
   };
 }

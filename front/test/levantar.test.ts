@@ -82,7 +82,7 @@ test('#33: levantar funciona desde una carpeta con espacio y ñ en la ruta', asy
   }
 });
 
-test('#33: levantar pasa URL_APP y URL_PERMISOS cuando vienen en el entorno', async () => {
+test('#33: levantar le pasa al front URL_APP cuando viene en el entorno: /api/* y /pedidos/* van ahí', async () => {
   const falso = crearServidorHttp((req, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ falso: req.url })); });
   await new Promise<void>((r) => falso.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${(falso.address() as AddressInfo).port}`;

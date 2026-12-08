@@ -21,7 +21,7 @@ test('adjuntos: el documento que manda el solicitante lo descarga solo quien tom
     const id = r.json['pedidoId'] ?? '';
     const quien = await responsableDe(s.puerto, id);
     assert.notEqual(quien, '');
-    const detalle = JSON.parse((await pedir(s.permisos, { ruta: `/pedidos/${id}`, xUser: quien })).texto) as { adjuntos: { nombre: string }[] };
+    const detalle = JSON.parse((await pedir(s.puerto, { ruta: `/pedidos/${id}`, xUser: quien })).texto) as { adjuntos: { nombre: string }[] };
     assert.deepEqual(detalle.adjuntos.map((a) => a.nombre), ['contrato-delta.txt']);
     const ok = await pedir(s.puerto, { ruta: `/api/adjuntos/${id}/0`, xUser: quien });
     assert.equal(ok.status, 200);

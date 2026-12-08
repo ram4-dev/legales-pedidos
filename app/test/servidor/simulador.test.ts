@@ -27,7 +27,7 @@ test('CA-F6: por correo con asunto y cuerpo también pasa por el Intake', async 
   try {
     const r = await mandar(s.puerto, 'laura', { canal: 'correo', asunto: 'NDA Acme', cuerpo: 'Necesito un NDA con Acme SA para evaluar integracion' });
     assert.equal(r.status, 200);
-    const est = await pedir(s.permisos, { ruta: `/pedidos/${r.json['pedidoId']}/estado`, xUser: 'laura' });
+    const est = await pedir(s.puerto, { ruta: `/pedidos/${r.json['pedidoId']}/estado`, xUser: 'laura' });
     assert.equal(est.status, 200);
     assert.deepEqual(JSON.parse(est.texto), { id: 'P-0001', estado: 'en_plantilla', responsable: 'carla', falta: [] });
   } finally { await s.cerrar(); }
@@ -79,7 +79,7 @@ test('CA-F7: Irene (admin) no manda mensajes: 404 único y no se crea nada', asy
     const r = await mandar(s.puerto, 'irene', { canal: 'chat', cuerpo: T_INC });
     assert.equal(r.status, 404);
     assert.equal(r.texto, NO_ENCONTRADO);
-    assert.equal((await pedir(s.permisos, { ruta: '/pedidos/P-0001/estado', xUser: 'laura' })).status, 404);
+    assert.equal((await pedir(s.puerto, { ruta: '/pedidos/P-0001/estado', xUser: 'laura' })).status, 404);
   } finally { await s.cerrar(); }
 });
 
@@ -98,7 +98,7 @@ test('CA-F8: respondeA ajeno o inexistente da el mismo 404 único y no procesa n
   const s = await levantarConPermisos();
   try {
     const a = await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: T_INC });
-    const antes = (await pedir(s.permisos, { ruta: `/pedidos/${a.json['pedidoId']}/estado`, xUser: 'laura' })).texto;
+    const antes = (await pedir(s.puerto, { ruta: `/pedidos/${a.json['pedidoId']}/estado`, xUser: 'laura' })).texto;
     const ajeno = await mandar(s.puerto, 'beto', { canal: 'chat', cuerpo: T_RESP, respondeA: a.json['mensaje'] });
     const inexistente = await mandar(s.puerto, 'beto', { canal: 'chat', cuerpo: T_RESP, respondeA: 'm-99' });
     for (const r of [ajeno, inexistente]) {
@@ -107,7 +107,7 @@ test('CA-F8: respondeA ajeno o inexistente da el mismo 404 único y no procesa n
     }
     assert.equal((await pedir(s.puerto, { ruta: '/api/mis-pedidos', xUser: 'beto' })).texto, '[]');
     assert.equal((await pedir(s.puerto, { ruta: '/api/simulador/enviados', xUser: 'beto' })).texto, '[]');
-    assert.equal((await pedir(s.permisos, { ruta: `/pedidos/${a.json['pedidoId']}/estado`, xUser: 'laura' })).texto, antes);
+    assert.equal((await pedir(s.puerto, { ruta: `/pedidos/${a.json['pedidoId']}/estado`, xUser: 'laura' })).texto, antes);
     // Laura sigue siendo la única solicitante: el siguiente pedido es el P-0002.
     const c = await mandar(s.puerto, 'laura', { canal: 'chat', cuerpo: 'Necesito un NDA con Zeta SA para evaluar compras' });
     assert.equal(c.json['pedidoId'], 'P-0002');

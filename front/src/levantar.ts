@@ -18,7 +18,7 @@ const puertoPermisos = env['PUERTO_PERMISOS'] ?? '8022';
 const secreto = env['SECRETO_SERVICIOS'] || randomBytes(32).toString('hex');   // vacío o ausente: uno por arranque, que nunca se imprime
 const urlApp = env['URL_APP'] || `http://127.0.0.1:${puertoApp}`;
 const urlPermisos = env['URL_PERMISOS'] || `http://127.0.0.1:${puertoPermisos}`;
-// Cada hijo recibe solo las variables que le tocan: el front nunca ve el secreto.
+// Cada hijo recibe solo las variables que le tocan: el front nunca ve el secreto ni la dirección de permisos.
 const base = { ...env };
 for (const k of ['PUERTO', 'PUERTO_APP', 'PUERTO_PERMISOS', 'SECRETO_SERVICIOS', 'URL_APP', 'URL_PERMISOS']) delete base[k];
 
@@ -55,6 +55,6 @@ for (const senal of ['SIGINT', 'SIGTERM'] as const) process.on(senal, () => { te
 
 await Promise.all([
   lanzar('app', { PUERTO: puertoApp, URL_PERMISOS: urlPermisos, SECRETO_SERVICIOS: secreto }),
-  lanzar('api-permisos', { PUERTO: puertoPermisos, URL_APP: urlApp, SECRETO_SERVICIOS: secreto }),
+  lanzar('api-permisos', { PUERTO: puertoPermisos, SECRETO_SERVICIOS: secreto }),
 ]);
-if (!cerrando) await lanzar('front', { PUERTO: puertoFront, URL_APP: urlApp, URL_PERMISOS: urlPermisos });
+if (!cerrando) await lanzar('front', { PUERTO: puertoFront, URL_APP: urlApp });

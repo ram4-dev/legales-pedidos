@@ -36,7 +36,8 @@ test('CA-F37: el README raíz explica cómo levantar y recorrer el flujo, y su e
   assert.ok(fila(md, 'Intake').includes('Hecho: `cd app && npm run demo-intake`'));
   assert.ok(fila(md, 'Triage').includes('Mock sin estado en'));
   assert.ok(fila(md, 'Gestor de pedidos').includes('En memoria en'));
-  assert.ok(fila(md, 'API de permisos').includes('GET /pedidos/{id}'));
+  assert.ok(fila(md, 'Servicio app').includes('GET /pedidos/{id}'));
+  assert.ok(!fila(md, 'API de permisos').includes('GET /pedidos/{id}'));
   const estructura = seccion(md, '## Estructura del repo');
   const lineaFront = estructura.split(/\r?\n/).find((l) => l.startsWith('front/'));
   assert.ok(lineaFront, 'falta front/ en la estructura');

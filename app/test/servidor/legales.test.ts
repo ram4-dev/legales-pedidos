@@ -106,7 +106,7 @@ test('CA-F16: versiones 1 y 2, vacío 400, más de 1 MiB 413, no responsable 409
     assert.equal(ajena.status, 409);
     assert.equal(json(ajena)['error'], 'no_es_responsable');
 
-    const detalle = json(await pedir(s.permisos, { ruta: `/pedidos/${id}`, xUser: 'carla' }));
+    const detalle = json(await pedir(s.puerto, { ruta: `/pedidos/${id}`, xUser: 'carla' }));
     const versiones = (detalle['contenido'] as { versiones: { version: number; bytes: number; subidoPor: string }[] }).versiones;
     assert.deepEqual(versiones.map((v) => [v.version, v.subidoPor]), [[1, 'carla'], [2, 'carla'], [3, 'carla']]);
   } finally { await s.cerrar(); }
@@ -147,7 +147,7 @@ test('CA-F17: completar antes de listo da transicion_invalida; otra persona de L
     assert.deepEqual(json(vacio), { clase: 'error', error: 'sin_version' });
     assert.equal((await subir(s.puerto, 'carla', 'l-2c', id, 'documento final')).status, 200);
     assert.equal((await accion(s.puerto, 'carla', 'l-3', 'marcar_listo', id)).status, 200);
-    assert.equal(json(await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' }))['estado'], 'listo_para_entrega');
+    assert.equal(json(await pedir(s.puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' }))['estado'], 'listo_para_entrega');
     assert.equal(json(await accion(s.puerto, 'pablo', 'l-4', 'completar', id))['error'], 'no_es_responsable');
     assert.equal((await accion(s.puerto, 'carla', 'l-5', 'completar', id)).status, 200);
     const mios = (await tablero(s.puerto, 'carla')).mios;
@@ -178,7 +178,7 @@ test('CA-F18: Laura, Beto e Irene reciben el 404 único en las tres rutas, con I
     // Los 404 no sumaron entradas del Gestor: solo el ingreso, la ruta y la asignación del despacho.
     assert.deepEqual((await delGestor(s.puerto, id)).map((e) => e.accion), antesDelGestor);
     assert.deepEqual(antesDelGestor, ['ingresado', 'ruta_asignada', 'tomado']);
-    assert.equal(json(await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' }))['estado'], 'en_plantilla');
+    assert.equal(json(await pedir(s.puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' }))['estado'], 'en_plantilla');
   } finally { await s.cerrar(); }
 });
 
@@ -187,7 +187,7 @@ test('CA-F22: GET /pedidos/{id} de Carla trae los campos y la versión subida; P
   try {
     const id = await pedidoEnPlantilla(s.puerto);
     await subir(s.puerto, 'carla', 'd-2', id, 'borrador ficticio');
-    const carla = await pedir(s.permisos, { ruta: `/pedidos/${id}`, xUser: 'carla' });
+    const carla = await pedir(s.puerto, { ruta: `/pedidos/${id}`, xUser: 'carla' });
     assert.equal(carla.status, 200);
     const c = json(carla) as { contenido: { campos: unknown; versiones: Record<string, unknown>[] }; adjuntos: unknown[] };
     assert.deepEqual(Object.keys(c).sort(), ['adjuntos', 'contenido', 'estado', 'falta', 'id', 'responsable']);
@@ -197,12 +197,12 @@ test('CA-F22: GET /pedidos/{id} de Carla trae los campos y la versión subida; P
     assert.deepEqual(Object.keys(c.contenido.versiones[0] ?? {}).sort(), ['bytes', 'en', 'link', 'pedidoId', 'sha256', 'subidoPor', 'version']);
     assert.doesNotMatch(carla.texto, /borrador ficticio/);
     for (const u of ['pablo', 'laura']) {
-      const r = await pedir(s.permisos, { ruta: `/pedidos/${id}`, xUser: u });
+      const r = await pedir(s.puerto, { ruta: `/pedidos/${id}`, xUser: u });
       assert.equal(r.status, 200);
       assert.deepEqual(Object.keys(json(r)).sort(), ['estado', 'falta', 'id', 'responsable'], u);
       assert.doesNotMatch(r.texto, /Acme|evaluar/);
     }
-    assert.equal((await pedir(s.permisos, { ruta: `/pedidos/${id}`, xUser: 'beto' })).status, 404);
+    assert.equal((await pedir(s.puerto, { ruta: `/pedidos/${id}`, xUser: 'beto' })).status, 404);
   } finally { await s.cerrar(); }
 });
 
@@ -210,7 +210,7 @@ test('CA-F20: tras el flujo, Laura ve completado y responsable carla por /estado
   const s = await levantarConPermisos();
   try {
     const id = await flujoBasico(s.puerto);
-    const r = await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' });
+    const r = await pedir(s.puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' });
     assert.deepEqual(json(r), { id, estado: 'completado', responsable: 'carla', falta: [] });
     assert.doesNotMatch(r.texto, /Acme|evaluar/);
   } finally { await s.cerrar(); }
@@ -237,7 +237,7 @@ test('CA-F16: tras cualquier respuesta, cada version_subida de la auditoría tie
     assert.deepEqual(await asignados(s.puerto), { carla: [a], pablo: [b], julia: [], tomas: [] });
 
     const versiones = async (p: string): Promise<number> =>
-      ((json(await pedir(s.permisos, { ruta: `/pedidos/${p}`, xUser: responsable[p] ?? '' }))['contenido'] as { versiones: unknown[] }).versiones).length;
+      ((json(await pedir(s.puerto, { ruta: `/pedidos/${p}`, xUser: responsable[p] ?? '' }))['contenido'] as { versiones: unknown[] }).versiones).length;
     const coherente = async (paso: string): Promise<void> => {
       for (const p of [a, b]) {
         const subidas = (await delGestor(s.puerto, p)).filter((e) => e.accion === 'version_subida').length;

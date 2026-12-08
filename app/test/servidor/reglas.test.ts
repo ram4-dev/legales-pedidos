@@ -13,9 +13,12 @@ test('#33: un solo .listen( en src/servidor, en http.ts, con 127.0.0.1', () => {
   assert.match(con[0]?.texto ?? '', /\.listen\([^)]*'127\.0\.0\.1'/);
 });
 
-test('CA-F33: src/servidor no lee .campos de ningún pedido y solo ficha.ts lee .adjuntos (los de un mensaje)', () => {
-  assert.deepEqual(archivos(SERVIDOR).filter(({ texto }) => /\.campos\b/.test(texto)).map((f) => f.nombre), []);
-  assert.deepEqual(archivos(SERVIDOR).filter(({ texto }) => /\.adjuntos\b/.test(texto)).map((f) => f.nombre), ['ficha.ts']);
+// consulta.ts es la consulta de un pedido: lee el detalle del Gestor solo después de que permisos dejó ver contenido o adjuntos.
+test('CA-F33: en src/servidor solo consulta.ts lee .campos, y solo ficha.ts (los de un mensaje) y consulta.ts leen .adjuntos', () => {
+  assert.deepEqual(archivos(SERVIDOR).filter(({ texto }) => /\.campos\b/.test(texto)).map((f) => f.nombre), ['consulta.ts']);
+  assert.deepEqual(archivos(SERVIDOR).filter(({ texto }) => /\.adjuntos\b/.test(texto)).map((f) => f.nombre), ['consulta.ts', 'ficha.ts']);
+  const consulta = readFileSync(new URL('consulta.ts', SERVIDOR), 'utf8');
+  assert.match(consulta, /const a = await autorizar\(id, usuario, d\);\n  if \(a === undefined\) return undefined;[\s\S]*await d\.contenido\.detalle\(id\)/);
 });
 
 test('Los pedidos se consultan al Gestor: src/servidor no lee el resultado del Intake', () => {

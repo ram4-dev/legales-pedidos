@@ -4,21 +4,22 @@ import { readFileSync } from 'node:fs';
 
 const leer = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
-test('#33: app/README.md documenta el servicio app: rutas internas, variables, líneas fijas y dónde corre recibir', () => {
+test('#33: app/README.md documenta el servicio app: la consulta de un pedido, variables, líneas fijas y dónde corre recibir', () => {
   const md = leer('../../README.md');
   for (const s of [
-    '## Servicio app (`src/servidor/`)', 'enSerie', '/interno/pedidos/{id}/ficha', '/interno/pedidos/{id}/detalle', '{"clase":"no_existe"}', 'x-firma-servicio',
+    '## Servicio app (`src/servidor/`)', 'enSerie', '### Consulta de un pedido', '`GET /pedidos/{id}/estado`', '/interno/permisos/campos', 'A · autorizada', 'B · no autorizada', 'GET /pedidos/P-9999/estado',
     'fuenteHechosHttp', 'FuenteHechos<HechoPermisos>', 'PUERTO', '8023', 'URL_PERMISOS', 'http://127.0.0.1:8022', 'SECRETO_SERVICIOS',
     'app: PUERTO inválido', 'app: URL_PERMISOS inválida', 'app: falta SECRETO_SERVICIOS', 'app: SECRETO_SERVICIOS inválido', 'app: error inesperado',
     'app escuchando en http://127.0.0.1:<puerto>', '127.0.0.1', 'camposVisibles', 'rolSobre', 'npm run recibir', 'un solo escritor',
   ]) assert.ok(md.includes(s), `falta «${s}»`);
+  assert.ok(!md.includes('/interno/pedidos/'), 'app ya no atiende rutas internas');
 });
 
 test('#33: el README del Intake y decisiones.md dicen que recibir y app nunca escriben la misma base', () => {
   const intake = leer('../../src/intake/README.md');
   for (const s of ['app/src/servidor/', ':memory:', '--base', 'único escritor']) assert.ok(intake.includes(s), `Intake: falta «${s}»`);
   const decisiones = leer('../../../docs/decisiones.md');
-  for (const s of ['**Un solo escritor por base del Intake.**', '**El front es solo interfaz y proxy.**', 'Ya no va embebida en el front', 'app/src/servidor/']) {
+  for (const s of ['**Un solo escritor por base del Intake.**', '**El front es solo interfaz y proxy.**', '**La consulta de un pedido entra por app.**', 'Ya no va embebida en el front', 'app/src/servidor/']) {
     assert.ok(decisiones.includes(s), `decisiones: falta «${s}»`);
   }
 });

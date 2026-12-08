@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLAVES_CONTENIDO, USUARIOS } from '../../src/contrato/index.ts';
-import { TRAMPAS, accion, json, levantar, levantarConPermisos, mandar, pedir, servicio, subir } from './ayudas.ts';
+import { TRAMPAS, accion, json, levantar, levantarConPermisos, mandar, pedir, subir } from './ayudas.ts';
 import type { ConPermisos, Respuesta } from './ayudas.ts';
 
 const CUERPO_BASE = 'Necesito un NDA con Acme SA para evaluar integracion';
@@ -32,8 +32,8 @@ async function prepararYRecorrer(s: ConPermisos): Promise<{ id: string; recorrid
   const id = a.json['pedidoId'] ?? '';
   await mandar(puerto, 'ana', { canal: 'chat', cuerpo: `${TRAMPAS.cuerpo} Necesito un NDA` });
   await subir(puerto, 'carla', 'p-2', id, `bytes ${TRAMPAS.cuerpo}`);
-  await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' });
-  await pedir(s.permisos, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' });
+  await pedir(s.puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'beto' });
+  await pedir(s.puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' });
 
   const recorridos: Recorrido[] = [];
   const rutas: [string, string, unknown?][] = [
@@ -46,7 +46,7 @@ async function prepararYRecorrer(s: ConPermisos): Promise<{ id: string; recorrid
   ];
   for (const u of USUARIOS) {
     for (const [metodo, ruta, cuerpo] of rutas) {
-      const r = await pedir(servicio(s, ruta), cuerpo === undefined ? { metodo, ruta, xUser: u.id } : { metodo, ruta, xUser: u.id, cuerpo });
+      const r = await pedir(s.puerto, cuerpo === undefined ? { metodo, ruta, xUser: u.id } : { metodo, ruta, xUser: u.id, cuerpo });
       recorridos.push({ usuario: u.id, ruta, metodo, r });
     }
   }
@@ -145,7 +145,7 @@ test('CA-F31: ni siquiera el responsable recibe un texto que no sea un valor de 
   const s = await levantarConPermisos();
   try {
     const { id } = await prepararYRecorrer(s);
-    const r = await pedir(s.permisos, { ruta: `/pedidos/${id}`, xUser: 'carla' });
+    const r = await pedir(s.puerto, { ruta: `/pedidos/${id}`, xUser: 'carla' });
     assert.doesNotMatch(r.texto, /trampa|@/);
     const valores = strings(JSON.parse(r.texto)).map(([, v]) => v);
     assert.ok(valores.includes('Acme SA'));

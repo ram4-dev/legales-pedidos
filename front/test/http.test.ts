@@ -6,7 +6,7 @@ const NO_ENCONTRADO = '{"error":"no encontrado"}';
 const SIN_SERVICIO = `http://127.0.0.1:${await puertoLibre()}`;
 
 test('#33: lo que no es /api/*, /pedidos/*, GET / ni /assets da el 404 único del front sin llamar a ningún servicio', async () => {
-  const s = await levantar(SIN_SERVICIO, SIN_SERVICIO);
+  const s = await levantar(SIN_SERVICIO);
   try {
     for (const p of [
       { ruta: '/otra' }, { ruta: '/api' }, { ruta: '/pedidos' }, { ruta: '/interno/pedidos/P-0001/ficha' }, { ruta: '/interno/permisos/hechos' },
@@ -22,7 +22,7 @@ test('#33: lo que no es /api/*, /pedidos/*, GET / ni /assets da el 404 único de
 });
 
 test('CA-F1: GET / sirve la interfaz compilada con CSP (nonce por respuesta) y nosniff; /assets sirve JS y CSS', async () => {
-  const s = await levantar(SIN_SERVICIO, SIN_SERVICIO);
+  const s = await levantar(SIN_SERVICIO);
   try {
     const r = await pedir(s.puerto, { ruta: '/' });
     assert.equal(r.status, 200);
@@ -57,7 +57,7 @@ test('CA-F1: GET / sirve la interfaz compilada con CSP (nonce por respuesta) y n
 });
 
 test('CA-F1: los estáticos rechazan .., %2e, otras extensiones, subcarpetas y src/servidor con el 404 único', async () => {
-  const s = await levantar(SIN_SERVICIO, SIN_SERVICIO);
+  const s = await levantar(SIN_SERVICIO);
   try {
     for (const ruta of [
       '/assets/../servidor/http.ts', '/assets/%2e%2e/package.json', '/%2e%2e/package.json', '/assets/inexistente.js',
@@ -71,10 +71,10 @@ test('CA-F1: los estáticos rechazan .., %2e, otras extensiones, subcarpetas y s
   } finally { await s.cerrar(); }
 });
 
-test('CA-U31: POST a /interno/permisos/visibles y /interno/permisos/acceso da el 404 del front sin llamar a ningún servicio', async () => {
-  const s = await levantar(SIN_SERVICIO, SIN_SERVICIO);
+test('CA-U31: POST a /interno/permisos/visibles, /acceso y /campos da el 404 del front sin llamar a ningún servicio', async () => {
+  const s = await levantar(SIN_SERVICIO);
   try {
-    for (const ruta of ['/interno/permisos/visibles', '/interno/permisos/acceso']) {
+    for (const ruta of ['/interno/permisos/visibles', '/interno/permisos/acceso', '/interno/permisos/campos']) {
       for (const p of [{ metodo: 'POST', ruta }, { metodo: 'POST', ruta, cuerpo: { consulta: 'x' } }]) {
         const r = await pedir(s.puerto, p);
         assert.equal(r.status, 404, JSON.stringify(p));
