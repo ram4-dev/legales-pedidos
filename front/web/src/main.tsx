@@ -8,5 +8,5 @@ import { App } from '@/app.tsx';
 const nonce = document.querySelector('meta[name="csp-nonce"]')?.getAttribute('content');
 if (nonce !== null && nonce !== undefined && nonce !== '' && nonce !== '__NONCE__') setNonce(nonce);
 
-const raiz = document.getElementById('raiz');
-if (raiz !== null) createRoot(raiz).render(<StrictMode><App /></StrictMode>);
+const root = document.getElementById('root');
+if (root !== null) createRoot(root).render(<StrictMode><App /></StrictMode>);

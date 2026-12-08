@@ -25,13 +25,13 @@ Propuesta para ordenar cómo el equipo de Legales recibe y gestiona pedidos de c
 |---|---|---|
 | Intake | Módulo de la aplicación de pedidos. Lee **solo** el buzón dedicado `legales@` y el canal de chat de Legales, normaliza, identifica el tipo, valida campos mínimos, detecta duplicados y asigna ID | Hecho: `cd app && npm run demo-intake` ([`app/src/intake/`](app/src/intake/)) |
 | Triage | Módulo. Con el pedido y su tipo decide la ruta: plantilla, redacción o revisión especializada | Mock sin estado en [app/src/triage/](app/src/triage/) (#21) |
-| Despacho | Módulo. Asigna responsable a cada pedido que queda en una ruta sin nadie: la persona de esa tarea con menos pedidos activos. Legales no elige ni toma pedidos | Mínimo, sin estado, en [app/src/despacho/](app/src/despacho/); el dispatcher real lo reemplaza |
-| Gestor de pedidos | Módulo. Estado, responsable (lo asigna el Despacho), qué falta, link al documento vigente | En memoria en [app/src/gestor/](app/src/gestor/) (`crearGestorEnMemoria`, #24); mocks sin estado de #21 para tests |
-| API de permisos | Servicio aparte e interno, gestionado por 021. Decide en el servidor qué ve cada usuario de cada pedido: app le pregunta por HTTP firmado, con las fichas en la pregunta, y ella responde solo la decisión y deja el hecho de acceso. No tiene rutas públicas ni le pide nada a app | Obligatoria · hecha: `cd api-permisos && npm start` ([`api-permisos/`](api-permisos/)) |
-| Servicio app | Un servidor HTTP con el circuito y su estado: conecta Intake, Triage, Despacho, Gestor, avisos, auditoría y métricas, atiende `/api/*` y las consultas `GET /pedidos/{id}/estado` y `GET /pedidos/{id}` (contenido solo para quien tomó el pedido), preguntándole a la API de permisos qué ve cada uno | Hecho, en memoria: [`app/src/servidor/`](app/src/servidor/) (lo levanta `cd front && npm start`) |
-| Front | La interfaz, con una pantalla por rol e identidades ficticias. Hace de proxy en el mismo origen: `/api/*` y `/pedidos/*` van a app. No tiene estado ni reglas | Hecho: `cd front && npm start` levanta los tres servicios ([`front/`](front/)) |
+| Despacho | Módulo. Asigna responsable a cada pedido que queda en una ruta sin nadie: la persona de esa tarea con menos pedidos activos. Legales no elige ni toma pedidos | Mínimo, sin estado, en [app/src/dispatch/](app/src/dispatch/); el dispatcher real lo reemplaza |
+| Gestor de pedidos | Módulo. Estado, responsable (lo asigna el Despacho), qué falta, link al documento vigente | En memoria en [app/src/manager/](app/src/manager/) (`createManagerInMemory`, #24); mocks sin estado de #21 para tests |
+| API de permisos | Servicio aparte e interno, gestionado por 021. Decide en el servidor qué ve cada usuario de cada pedido: app le pregunta por HTTP firmado, con las fichas en la pregunta, y ella responde solo la decisión y deja el hecho de acceso. No tiene rutas públicas ni le pide nada a app | Obligatoria · hecha: `cd permissions-api && npm start` ([`permissions-api/`](permissions-api/)) |
+| Servicio app | Un servidor HTTP con el circuito y su estado: conecta Intake, Triage, Despacho, Gestor, avisos, auditoría y métricas, atiende `/api/*` y las consultas `GET /requests/{id}/status` y `GET /requests/{id}` (contenido solo para quien tomó el pedido), preguntándole a la API de permisos qué ve cada uno | Hecho, en memoria: [`app/src/server/`](app/src/server/) (lo levanta `cd front && npm start`) |
+| Front | La interfaz, con una pantalla por rol e identidades ficticias. Hace de proxy en el mismo origen: `/api/*` y `/requests/*` van a app. No tiene estado ni reglas | Hecho: `cd front && npm start` levanta los tres servicios ([`front/`](front/)) |
 | Repositorio de documentos | Sistema existente y aprobado. Una versión vigente por pedido, sin enlaces públicos | Se integra, no se construye |
-| Notificaciones, auditoría, métricas | Módulos transversales. Reciben eventos, nunca el contenido del contrato | Hecho en la app, en memoria ([`metricas/`](metricas/)) |
+| Notificaciones, auditoría, métricas | Módulos transversales. Reciben eventos, nunca el contenido del contrato | Hecho en la app, en memoria ([`metrics/`](metrics/)) |
 
 ## Cómo levantarlo
 
@@ -39,7 +39,7 @@ Hace falta Node 26 o más nuevo. Una vez, en cada paquete:
 
 ```bash
 cd app && npm ci && cd ..
-cd api-permisos && npm ci && cd ..
+cd permissions-api && npm ci && cd ..
 cd front && npm ci && cd ..
 ```
 
@@ -49,7 +49,7 @@ Después, desde la raíz:
 cd front && npm start
 ```
 
-`npm start` compila la interfaz (React y componentes de Obsidian UI, con Vite) y levanta los tres servicios como procesos aparte: app en `127.0.0.1:8023`, la API de permisos en `127.0.0.1:8022` y, cuando esos dos ya escuchan, el front en `127.0.0.1:8024`. Abrí `http://127.0.0.1:8024`. Los puertos se cambian con `PUERTO` (front), `PUERTO_APP` y `PUERTO_PERMISOS`, y las URL con las que se hablan los servicios con `URL_APP` y `URL_PERMISOS` (por defecto `http://127.0.0.1:` y el puerto de cada uno). app y la API de permisos comparten `SECRETO_SERVICIOS`; si no lo pasás, se genera uno por arranque que no se imprime, y el front nunca lo recibe. Si un servicio se cae, el comando baja a los otros dos y termina con código 1. Los tres escuchan solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar.
+`npm start` compila la interfaz (React y componentes de Obsidian UI, con Vite) y levanta los tres servicios como procesos aparte: app en `127.0.0.1:8023`, la API de permisos en `127.0.0.1:8022` y, cuando esos dos ya escuchan, el front en `127.0.0.1:8024`. Abrí `http://127.0.0.1:8024`. Los puertos se cambian con `PORT` (front), `APP_PORT` y `PERMISSIONS_PORT`, y las URL con las que se hablan los servicios con `APP_URL` y `PERMISSIONS_URL` (por defecto `http://127.0.0.1:` y el puerto de cada uno). app y la API de permisos comparten `SERVICES_SECRET`; si no lo pasás, se genera uno por arranque que no se imprime, y el front nunca lo recibe. Si un servicio se cae, el comando baja a los otros dos y termina con código 1. Los tres escuchan solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar.
 
 Para el E2E en navegador (`npm test` en `front/`) hace falta el Chromium de Playwright; desde la raíz: `cd front && npx playwright install chromium`.
 
@@ -83,26 +83,26 @@ docs/
     generar_diagrama.py           generador viejo: el .excalidraw ya se edita a mano, no lo corras
     construir_visor.py            arma un visor HTML editable
 app/             aplicación de pedidos: un paquete, un módulo por carpeta
-  src/contrato/      tipos y datos ficticios que importan todos los módulos, y el cliente de permisos (#20)
+  src/contract/      tipos y datos ficticios que importan todos los módulos, y el cliente de permisos (#20)
   src/intake/        Intake (2): lee correo y chat, valida, detecta duplicados y asigna ID
   src/triage/        ruta de cada pedido derivado, reglas en una tabla, mock sin estado (#21)
-  src/despacho/      asigna responsable a lo que queda en una ruta sin nadie: menor carga de la tarea
-  src/gestor/        estado, responsable (lo asigna el Despacho), qué falta y documento vigente: en memoria con decidir (#24) y mocks sin estado (#21)
-  src/lectura/       lector común de hechos (#23)
-  src/notificaciones/   bandeja de salida ficticia (#23)
-  src/auditoria/     solo agregar (#23)
-  src/metricas/      indicadores (#23)
-  src/servidor/      servicio app: el circuito, su estado, /api/* y la consulta de pedidos, que le pregunta a la API de permisos (#33)
-contrato/        contrato entre app y la API de permisos: rutas internas, firma y forma de cada pregunta y respuesta; no importa a nadie
-api-permisos/    API de permisos obligatoria (3): servicio aparte e interno, con las reglas y el registro de personas; importa solo contrato/ (#22, #32)
+  src/dispatch/      asigna responsable a lo que queda en una ruta sin nadie: menor carga de la tarea
+  src/manager/        estado, responsable (lo asigna el Despacho), qué falta y documento vigente: en memoria con decidir (#24) y mocks sin estado (#21)
+  src/reader/       lector común de hechos (#23)
+  src/notifications/   bandeja de salida ficticia (#23)
+  src/audit/     solo agregar (#23)
+  src/metrics/      indicadores (#23)
+  src/server/      servicio app: el circuito, su estado, /api/* y la consulta de pedidos, que le pregunta a la API de permisos (#33)
+contract/        contrato entre app y la API de permisos: rutas internas, firma y forma de cada pregunta y respuesta; no importa a nadie
+permissions-api/    API de permisos obligatoria (3): servicio aparte e interno, con las reglas y el registro de personas; importa solo contract/ (#22, #32)
 front/           interfaz y proxy en el mismo origen; `npm start` levanta los tres servicios (#24, #33)
-metricas/        cómo sabemos si funciona (4)
+metrics/        cómo sabemos si funciona (4)
 ```
 
 ## Ver y editar el diagrama
 
 - **En excalidraw.com:** menú → Abrir → `docs/diagrama/legales-circuito.excalidraw`.
-- **PNG del README:** después de editar, `cd docs/diagrama && PLAYWRIGHT=../../front/node_modules/playwright/index.js node exportar_png.mjs legales-circuito.excalidraw legales-circuito.png`.
+- **PNG del README:** después de editar, `cd docs/diagrama && PLAYWRIGHT=../../front/node_modules/playwright/index.js node exportar_png.mjs legal-circuit.excalidraw legal-circuit.png`.
 - **Visor local:**
 
   ```bash
@@ -128,4 +128,4 @@ Los issues se parten y se resuelven con [rstack](https://github.com/ram4-dev/pst
 ## Próximos pasos
 
 1. Intake: conector real de Gmail (ver [`app/src/intake/README.md`](app/src/intake/README.md)) y una medición de qué tan bien detecta duplicados y faltantes.
-2. Métricas: tomar la línea de base con el circuito actual y revisar los indicadores pendientes de [`metricas/README.md`](metricas/README.md).
+2. Métricas: tomar la línea de base con el circuito actual y revisar los indicadores pendientes de [`metrics/README.md`](metrics/README.md).

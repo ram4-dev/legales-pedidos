@@ -5,344 +5,344 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { mensaje } from './ayudas.ts';
-import { TEST_INTAKE } from './rutas-de-prueba.ts';
-import type { MensajeEntrante, Pedido } from '../../src/intake/tipos.ts';
-import { procesarBandeja } from '../../src/intake/intake.ts';
+import { message } from './helpers.ts';
+import { TEST_INTAKE } from './test-paths.ts';
+import type { IncomingMessage, Request } from '../../src/intake/types.ts';
+import { processInbox } from '../../src/intake/intake.ts';
 import {
-  abrirStore, BaseIncompatible, resolverRutaBase, RutaBaseInvalida, VARIABLE_BASE,
+  openStore, BaseIncompatible, resolveBasePath, InvalidBasePath, VARIABLE_BASE,
 } from '../../src/intake/store.ts';
 
 const L = 'laura.gomez@empresa.test', MR = 'martin.ruiz@empresa.test';
 const M01 = 'NDA con Acme Logística S.A. para evaluar la integración del sistema de envíos';
 const C01 = 'Necesito un NDA con Acme Logística para evaluar la integración de envíos, también lo mandé por mail';
 const M02 = 'Contrato de servicio con Limpiezas Sur S.R.L. Servicio de limpieza de oficinas. Plazo: 12 meses. Para tener las oficinas limpias';
-const en = (h: number, min = 0) => new Date(Date.UTC(2026, 10, 16, h, min)).toISOString();
+const at = (h: number, min = 0) => new Date(Date.UTC(2026, 10, 16, h, min)).toISOString();
 
-const raizTmp = mkdtempSync(join(tmpdir(), 'store-'));
-after(() => rmSync(raizTmp, { recursive: true, force: true }));
+const tmpRoot = mkdtempSync(join(tmpdir(), 'store-'));
+after(() => rmSync(tmpRoot, { recursive: true, force: true }));
 let n = 0;
-const nueva = () => join(raizTmp, `base-${(n += 1)}.sqlite`);
+const fresh = () => join(tmpRoot, `base-${(n += 1)}.sqlite`);
 
-const m01 = (extra: Partial<MensajeEntrante> = {}) =>
-  mensaje({ idOrigen: 'nda-acme@empresa.test', remitente: L, recibidoEn: en(13), cuerpo: M01, ...extra });
-const m02 = (extra: Partial<MensajeEntrante> = {}) =>
-  mensaje({ remitente: L, recibidoEn: en(13, 30), cuerpo: M02, ...extra });
+const m01 = (extra: Partial<IncomingMessage> = {}) =>
+  message({ sourceId: 'nda-acme@empresa.test', sender: L, receivedAt: at(13), body: M01, ...extra });
+const m02 = (extra: Partial<IncomingMessage> = {}) =>
+  message({ sender: L, receivedAt: at(13, 30), body: M02, ...extra });
 
-const TABLAS = ['mensajes', 'mensaje_palabras', 'pedidos', 'pedido_adjuntos', 'fusiones', 'posibles_duplicados', 'derivaciones', 'eventos', 'errores_lectura', 'cursores'];
+const TABLES = ['messages', 'message_words', 'requests', 'request_attachments', 'merges', 'possible_duplicates', 'referrals', 'events', 'read_errors', 'cursors'];
 
-function volcado(ruta: string): string {
-  const db = new DatabaseSync(ruta);
+function dump(path: string): string {
+  const db = new DatabaseSync(path);
   try {
-    return JSON.stringify(TABLAS.map((t) => db.prepare(`SELECT * FROM ${t}`).all()));
+    return JSON.stringify(TABLES.map((t) => db.prepare(`SELECT * FROM ${t}`).all()));
   } finally {
     db.close();
   }
 }
 
 test('CA-S1: resolverRutaBase usa el argumento, después INTAKE_BASE, y sin ruta, vacía o :memory: lanza RutaBaseInvalida', () => {
-  assert.equal(resolverRutaBase('/x/a.sqlite', { [VARIABLE_BASE]: '/x/b.sqlite' }), '/x/a.sqlite');
-  assert.equal(resolverRutaBase(undefined, { [VARIABLE_BASE]: '/x/b.sqlite' }), '/x/b.sqlite');
-  assert.throws(() => resolverRutaBase(undefined, {}), (e: Error) => e instanceof RutaBaseInvalida && e.message.includes('INTAKE_BASE'));
-  assert.throws(() => resolverRutaBase(undefined, { [VARIABLE_BASE]: '' }), RutaBaseInvalida);
-  assert.throws(() => resolverRutaBase('', {}), RutaBaseInvalida);
-  assert.throws(() => resolverRutaBase(':memory:', {}), RutaBaseInvalida);
-  assert.throws(() => resolverRutaBase(undefined, { [VARIABLE_BASE]: ':memory:' }), RutaBaseInvalida);
+  assert.equal(resolveBasePath('/x/a.sqlite', { [VARIABLE_BASE]: '/x/b.sqlite' }), '/x/a.sqlite');
+  assert.equal(resolveBasePath(undefined, { [VARIABLE_BASE]: '/x/b.sqlite' }), '/x/b.sqlite');
+  assert.throws(() => resolveBasePath(undefined, {}), (e: Error) => e instanceof InvalidBasePath && e.message.includes('INTAKE_BASE'));
+  assert.throws(() => resolveBasePath(undefined, { [VARIABLE_BASE]: '' }), InvalidBasePath);
+  assert.throws(() => resolveBasePath('', {}), InvalidBasePath);
+  assert.throws(() => resolveBasePath(':memory:', {}), InvalidBasePath);
+  assert.throws(() => resolveBasePath(undefined, { [VARIABLE_BASE]: ':memory:' }), InvalidBasePath);
 });
 
 test('CA-S2: abrirStore rechaza rutas dentro del repo (también por enlace) o con carpeta inexistente, sin crear el archivo', () => {
-  const enlace = join(raizTmp, 'enlace-test');
+  const link = join(tmpRoot, 'link-test');
   assert.ok(existsSync(TEST_INTAKE));
-  symlinkSync(TEST_INTAKE, enlace);
-  const casos = [
-    join(TEST_INTAKE, '..', 'estado.sqlite'),
-    join(fileURLToPath(new URL('../../../', import.meta.url)), 'estado-raiz.sqlite'),
-    join(enlace, 'b.sqlite'),
-    join(raizTmp, 'no-existe', 'b.sqlite'),
+  symlinkSync(TEST_INTAKE, link);
+  const cases = [
+    join(TEST_INTAKE, '..', 'status.sqlite'),
+    join(fileURLToPath(new URL('../../../', import.meta.url)), 'status-root.sqlite'),
+    join(link, 'b.sqlite'),
+    join(tmpRoot, 'no-exists', 'b.sqlite'),
   ];
-  for (const ruta of casos) {
-    assert.throws(() => abrirStore(ruta), RutaBaseInvalida, ruta);
-    assert.equal(existsSync(ruta), false, ruta);
+  for (const path of cases) {
+    assert.throws(() => openStore(path), InvalidBasePath, path);
+    assert.equal(existsSync(path), false, path);
   }
 });
 
 test('CA-S2: un enlace simbólico colgante hacia el repo se rechaza sin crear el archivo de destino', () => {
-  const destino = join(TEST_INTAKE, '..', `colgante-${process.pid}.sqlite`);
-  const dir = mkdtempSync(join(raizTmp, 'colgante-'));
-  const enlace = join(dir, 'base.sqlite');
-  symlinkSync(destino, enlace);
+  const destination = join(TEST_INTAKE, '..', `dangling-${process.pid}.sqlite`);
+  const dir = mkdtempSync(join(tmpRoot, 'dangling-'));
+  const link = join(dir, 'base.sqlite');
+  symlinkSync(destination, link);
   try {
-    assert.throws(() => abrirStore(enlace), RutaBaseInvalida);
-    assert.equal(existsSync(destino), false);
+    assert.throws(() => openStore(link), InvalidBasePath);
+    assert.equal(existsSync(destination), false);
   } finally {
-    rmSync(destino, { force: true });
+    rmSync(destination, { force: true });
   }
 });
 
 test('CA-S2: una ruta relativa se resuelve contra el cwd', () => {
-  const tmp = mkdtempSync(join(raizTmp, 'cwd-'));
-  const antes = process.cwd();
+  const tmp = mkdtempSync(join(tmpRoot, 'cwd-'));
+  const before = process.cwd();
   process.chdir(tmp);
   try {
-    const s = abrirStore('rel.sqlite');
-    s.cerrar();
+    const s = openStore('rel.sqlite');
+    s.close();
   } finally {
-    process.chdir(antes);
+    process.chdir(before);
   }
   assert.ok(existsSync(join(tmp, 'rel.sqlite')));
 });
 
 test('CA-S3: base nueva con modo 0600, user_version 3 y las 10 tablas; reabrir conserva resultado, errores y cursores', () => {
-  const ruta = nueva();
-  const s = abrirStore(ruta);
-  assert.equal(statSync(ruta).mode & 0o777, 0o600);
-  const otra = new DatabaseSync(ruta);
-  assert.equal(otra.prepare('PRAGMA user_version').get()?.['user_version'], 3);
-  const nombres = otra.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map((f) => f['name']).sort();
-  otra.close();
-  assert.deepEqual(nombres, [...TABLAS].sort());
-  assert.equal(JSON.stringify(s.leerResultado()), JSON.stringify(procesarBandeja([])));
-  assert.deepEqual(s.leerErroresLectura(), []);
-  assert.equal(s.leerCursor('gmail'), null);
+  const path = fresh();
+  const s = openStore(path);
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  const other = new DatabaseSync(path);
+  assert.equal(other.prepare('PRAGMA user_version').get()?.['user_version'], 4);
+  const names = other.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map((f) => f['name']).sort();
+  other.close();
+  assert.deepEqual(names, [...TABLES].sort());
+  assert.equal(JSON.stringify(s.readResult()), JSON.stringify(processInbox([])));
+  assert.deepEqual(s.readReadErrors(), []);
+  assert.equal(s.readCursor('gmail'), null);
 
-  s.procesarNuevos({
-    mensajes: [m01(), m02({ idOrigen: 'm02@empresa.test' })],
-    errores: [{ archivo: 'chat/c08.json', motivo: 'autor_desconocido' }],
-    cursores: { gmail: 'h1' },
+  s.processNew({
+    messages: [m01(), m02({ sourceId: 'm02@empresa.test' })],
+    errors: [{ file: 'chat/c08.json', reason: 'unknown_author' }],
+    cursors: { gmail: 'h1' },
   });
-  const resultado = JSON.stringify(s.leerResultado());
-  assert.equal(JSON.parse(resultado).pedidos.length, 2);
-  s.cerrar();
+  const result = JSON.stringify(s.readResult());
+  assert.equal(JSON.parse(result).requests.length, 2);
+  s.close();
 
-  const r = abrirStore(ruta);
+  const r = openStore(path);
   try {
-    assert.equal(JSON.stringify(r.leerResultado()), resultado);
-    assert.deepEqual(r.leerErroresLectura(), [{ archivo: 'chat/c08.json', motivo: 'autor_desconocido' }]);
-    assert.equal(r.leerCursor('gmail'), 'h1');
+    assert.equal(JSON.stringify(r.readResult()), result);
+    assert.deepEqual(r.readReadErrors(), [{ file: 'chat/c08.json', reason: 'unknown_author' }]);
+    assert.equal(r.readCursor('gmail'), 'h1');
   } finally {
-    r.cerrar();
+    r.close();
   }
 });
 
 test('CA-S4: user_version desconocida, tablas ajenas o archivo que no es SQLite lanzan BaseIncompatible sin modificar el archivo', () => {
-  const version = nueva();
+  const version = fresh();
   let db = new DatabaseSync(version);
   db.exec('PRAGMA user_version = 99');
   db.close();
-  const ajena = nueva();
-  db = new DatabaseSync(ajena);
-  db.exec('CREATE TABLE otra(x)');
+  const foreign = fresh();
+  db = new DatabaseSync(foreign);
+  db.exec('CREATE TABLE other(x)');
   db.close();
-  const plano = nueva();
-  writeFileSync(plano, 'esto no es una base sqlite, es texto plano\n'.repeat(10));
-  for (const ruta of [version, ajena, plano]) {
-    const antes = readFileSync(ruta);
-    assert.throws(() => abrirStore(ruta), BaseIncompatible, ruta);
-    assert.deepEqual(readFileSync(ruta), antes, ruta);
+  const flat = fresh();
+  writeFileSync(flat, 'esto no es una base sqlite, es texto plano\n'.repeat(10));
+  for (const path of [version, foreign, flat]) {
+    const before = readFileSync(path);
+    assert.throws(() => openStore(path), BaseIncompatible, path);
+    assert.deepEqual(readFileSync(path), before, path);
   }
 });
 
 test('CA-S4: pedidos con IDs no contiguos lanzan BaseIncompatible al procesar y la base no cambia', () => {
-  const ruta = nueva();
-  const s = abrirStore(ruta);
+  const path = fresh();
+  const s = openStore(path);
   try {
-    s.procesarNuevos({ mensajes: [m01(), m02()] });
-    const otra = new DatabaseSync(ruta);
-    otra.exec("UPDATE pedidos SET id = 'P-0009' WHERE id = 'P-0002'");
-    otra.close();
-    const antes = volcado(ruta);
-    assert.throws(() => s.procesarNuevos({ mensajes: [m02({ recibidoEn: en(15) })] }), BaseIncompatible);
-    assert.equal(volcado(ruta), antes);
-    assert.equal(JSON.parse(antes)[0].length, 2);
-    assert.equal(s.leerResultado().pedidos.length, 2);
+    s.processNew({ messages: [m01(), m02()] });
+    const other = new DatabaseSync(path);
+    other.exec("UPDATE requests SET id = 'P-0009' WHERE id = 'P-0002'");
+    other.close();
+    const before = dump(path);
+    assert.throws(() => s.processNew({ messages: [m02({ receivedAt: at(15) })] }), BaseIncompatible);
+    assert.equal(dump(path), before);
+    assert.equal(JSON.parse(before)[0].length, 2);
+    assert.equal(s.readResult().requests.length, 2);
   } finally {
-    s.cerrar();
+    s.close();
   }
 });
 
 test('CA-S7: un idOrigen repetido en la tanda o ya guardado da ya_procesado y no agrega filas', () => {
-  const ruta = nueva();
-  const s = abrirStore(ruta);
+  const path = fresh();
+  const s = openStore(path);
   try {
     const a = m01();
-    const r1 = s.procesarNuevos({ mensajes: [a, { ...a }] });
+    const r1 = s.processNew({ messages: [a, { ...a }] });
     assert.deepEqual(r1, [
-      { clase: 'procesado', idOrigen: a.idOrigen, pedidoId: 'P-0001' },
-      { clase: 'ya_procesado', idOrigen: a.idOrigen },
+      { kind: 'processed', sourceId: a.sourceId, requestId: 'P-0001' },
+      { kind: 'already_processed', sourceId: a.sourceId },
     ]);
-    const antes = volcado(ruta);
-    const r2 = s.procesarNuevos({ mensajes: [a] });
-    assert.deepEqual(r2, [{ clase: 'ya_procesado', idOrigen: a.idOrigen }]);
-    assert.equal(volcado(ruta), antes);
+    const before = dump(path);
+    const r2 = s.processNew({ messages: [a] });
+    assert.deepEqual(r2, [{ kind: 'already_processed', sourceId: a.sourceId }]);
+    assert.equal(dump(path), before);
   } finally {
-    s.cerrar();
+    s.close();
   }
 });
 
 test('CA-S8: después de reabrir, el próximo pedido es P-0003 y un pedido derivado no se vuelve a derivar', () => {
-  const ruta = nueva();
-  let s = abrirStore(ruta);
-  s.procesarNuevos({ mensajes: [m01(), m02()] });
-  s.cerrar();
-  s = abrirStore(ruta);
+  const path = fresh();
+  let s = openStore(path);
+  s.processNew({ messages: [m01(), m02()] });
+  s.close();
+  s = openStore(path);
   try {
-    const antes = s.leerResultado();
-    assert.equal(antes.derivaciones.length, 2);
-    const resp = mensaje({ remitente: L, recibidoEn: en(16), hiloOrigen: ['nda-acme@empresa.test'], cuerpo: 'Gracias' });
-    const nuevo = mensaje({ remitente: MR, recibidoEn: en(17), cuerpo: 'NDA con Beta Transportes S.A. para evaluar una alianza de transporte' });
-    const r = s.procesarNuevos({ mensajes: [resp, nuevo] });
-    assert.deepEqual(r.map((x) => x.clase === 'procesado' && x.pedidoId), ['P-0001', 'P-0003']);
-    const despues = s.leerResultado();
-    assert.equal(despues.derivaciones.filter((d) => d.pedidoId === 'P-0001').length, 1);
-    assert.equal(despues.eventos.filter((ev) => ev.pedidoId === 'P-0001' && ev.accion === 'derivado_a_triage').length, 1);
-    assert.deepEqual(despues.derivaciones.slice(0, 2), antes.derivaciones);
+    const before = s.readResult();
+    assert.equal(before.referrals.length, 2);
+    const resp = message({ sender: L, receivedAt: at(16), sourceThread: ['nda-acme@empresa.test'], body: 'Gracias' });
+    const fresh = message({ sender: MR, receivedAt: at(17), body: 'NDA con Beta Transportes S.A. para evaluar una alianza de transporte' });
+    const r = s.processNew({ messages: [resp, fresh] });
+    assert.deepEqual(r.map((x) => x.kind === 'processed' && x.requestId), ['P-0001', 'P-0003']);
+    const after = s.readResult();
+    assert.equal(after.referrals.filter((d) => d.requestId === 'P-0001').length, 1);
+    assert.equal(after.events.filter((ev) => ev.requestId === 'P-0001' && ev.action === 'referred_to_triage').length, 1);
+    assert.deepEqual(after.referrals.slice(0, 2), before.referrals);
   } finally {
-    s.cerrar();
+    s.close();
   }
 });
 
 test('CA-S9: hilo, ID en asunto y duplicado se asocian contra pedidos de una tanda anterior', () => {
-  const casos: [string, MensajeEntrante, string][] = [
-    ['hilo', mensaje({ remitente: L, recibidoEn: en(14), hiloOrigen: ['nda-acme@empresa.test'], cuerpo: 'Gracias' }), 'hilo'],
-    ['id_en_asunto', mensaje({ remitente: L, recibidoEn: en(14), asunto: 'Consulta P-0001', cuerpo: 'Una duda' }), 'id_en_asunto'],
-    ['duplicado', mensaje({ canal: 'chat', remitente: MR, recibidoEn: en(14), cuerpo: C01 }), 'duplicado'],
+  const cases: [string, IncomingMessage, string][] = [
+    ['thread', message({ sender: L, receivedAt: at(14), sourceThread: ['nda-acme@empresa.test'], body: 'Gracias' }), 'thread'],
+    ['id_in_subject', message({ sender: L, receivedAt: at(14), subject: 'Consulta P-0001', body: 'Una duda' }), 'id_in_subject'],
+    ['duplicate', message({ channel: 'chat', sender: MR, receivedAt: at(14), body: C01 }), 'duplicate'],
   ];
-  for (const [nombre, segundo, motivo] of casos) {
-    const s = abrirStore(nueva());
+  for (const [name, second, reason] of cases) {
+    const s = openStore(fresh());
     try {
-      s.procesarNuevos({ mensajes: [m01()] });
-      s.procesarNuevos({ mensajes: [segundo] });
-      const r = s.leerResultado();
-      assert.equal(r.pedidos.length, 1, nombre);
-      assert.equal(r.fusiones.at(-1)?.motivo, motivo, nombre);
-      assert.equal(r.fusiones.at(-1)?.pedidoId, 'P-0001', nombre);
+      s.processNew({ messages: [m01()] });
+      s.processNew({ messages: [second] });
+      const r = s.readResult();
+      assert.equal(r.requests.length, 1, name);
+      assert.equal(r.merges.at(-1)?.reason, reason, name);
+      assert.equal(r.merges.at(-1)?.requestId, 'P-0001', name);
     } finally {
-      s.cerrar();
+      s.close();
     }
   }
 });
 
 test('CA-S11: un mensaje con fecha anterior al último procesado se fusiona por duplicado con un pedido guardado y sus eventos llevan su recibidoEn', () => {
-  const s = abrirStore(nueva());
+  const s = openStore(fresh());
   try {
-    s.procesarNuevos({ mensajes: [m01()] });
-    const chat = mensaje({ canal: 'chat', idOrigen: 'chat:c01', remitente: MR, recibidoEn: en(12, 30), cuerpo: C01 });
-    s.procesarNuevos({ mensajes: [chat] });
-    const r = s.leerResultado();
-    assert.equal(r.pedidos.length, 1);
-    assert.equal(r.fusiones.at(-1)?.motivo, 'duplicado');
-    assert.equal(r.fusiones.at(-1)?.pedidoId, 'P-0001');
-    const acciones = r.eventos.filter((x) => x.en === en(12, 30)).map((x) => x.accion);
-    assert.ok(acciones.includes('mensaje_asociado'));
-    assert.ok(acciones.includes('solicitante_agregado'));
-    assert.deepEqual(r.pedidos[0]?.mensajes, ['nda-acme@empresa.test', 'chat:c01']);
+    s.processNew({ messages: [m01()] });
+    const chat = message({ channel: 'chat', sourceId: 'chat:c01', sender: MR, receivedAt: at(12, 30), body: C01 });
+    s.processNew({ messages: [chat] });
+    const r = s.readResult();
+    assert.equal(r.requests.length, 1);
+    assert.equal(r.merges.at(-1)?.reason, 'duplicate');
+    assert.equal(r.merges.at(-1)?.requestId, 'P-0001');
+    const actions = r.events.filter((x) => x.at === at(12, 30)).map((x) => x.action);
+    assert.ok(actions.includes('message_associated'));
+    assert.ok(actions.includes('requester_added'));
+    assert.deepEqual(r.requests[0]?.messages, ['nda-acme@empresa.test', 'chat:c01']);
   } finally {
-    s.cerrar();
+    s.close();
   }
 });
 
 test('CA-S11: el original de un hilo que llega después de su respuesta no se asocia hacia atrás', () => {
-  const s = abrirStore(nueva());
+  const s = openStore(fresh());
   try {
-    const resp = mensaje({ remitente: L, recibidoEn: en(14), hiloOrigen: ['nda-acme@empresa.test'], cuerpo: 'Plazo: 6 meses' });
-    s.procesarNuevos({ mensajes: [resp] });
-    s.procesarNuevos({ mensajes: [m01()] });
-    const r = s.leerResultado();
-    assert.equal(r.pedidos.length, 2);
-    assert.equal(r.fusiones.length, 0);
+    const resp = message({ sender: L, receivedAt: at(14), sourceThread: ['nda-acme@empresa.test'], body: 'Plazo: 6 meses' });
+    s.processNew({ messages: [resp] });
+    s.processNew({ messages: [m01()] });
+    const r = s.readResult();
+    assert.equal(r.requests.length, 2);
+    assert.equal(r.merges.length, 0);
   } finally {
-    s.cerrar();
+    s.close();
   }
 });
 
 test('CA-S12: los errores de lectura se registran una vez, salen como error después de los mensajes y una tanda solo con errores guarda el cursor', () => {
-  const s = abrirStore(nueva());
+  const s = openStore(fresh());
   try {
-    const e = { archivo: 'chat/c08.json', motivo: 'autor_desconocido' } as const;
+    const e = { file: 'chat/c08.json', reason: 'unknown_author' } as const;
     const a = m01();
-    const r1 = s.procesarNuevos({ mensajes: [a], errores: [e] });
-    assert.deepEqual(r1, [{ clase: 'procesado', idOrigen: a.idOrigen, pedidoId: 'P-0001' }, { clase: 'error', ...e }]);
-    const r2 = s.procesarNuevos({ mensajes: [], errores: [e], cursores: { demo: 'x' } });
-    assert.deepEqual(r2, [{ clase: 'error', ...e }]);
-    assert.deepEqual(s.leerErroresLectura(), [e]);
-    assert.equal(s.leerCursor('demo'), 'x');
-    const z = { archivo: 'chat/z.json', motivo: 'autor_desconocido' } as const;
-    const b = { archivo: 'chat/a.json', motivo: 'autor_desconocido' } as const;
-    s.procesarNuevos({ mensajes: [], errores: [z, b] });
-    assert.deepEqual(s.leerErroresLectura(), [e, z, b]);
+    const r1 = s.processNew({ messages: [a], errors: [e] });
+    assert.deepEqual(r1, [{ kind: 'processed', sourceId: a.sourceId, requestId: 'P-0001' }, { kind: 'error', ...e }]);
+    const r2 = s.processNew({ messages: [], errors: [e], cursors: { demo: 'x' } });
+    assert.deepEqual(r2, [{ kind: 'error', ...e }]);
+    assert.deepEqual(s.readReadErrors(), [e]);
+    assert.equal(s.readCursor('demo'), 'x');
+    const z = { file: 'chat/z.json', reason: 'unknown_author' } as const;
+    const b = { file: 'chat/a.json', reason: 'unknown_author' } as const;
+    s.processNew({ messages: [], errors: [z, b] });
+    assert.deepEqual(s.readReadErrors(), [e, z, b]);
   } finally {
-    s.cerrar();
+    s.close();
   }
 });
 
 test('CA-S13: leerCursor da null sin valor; los cursores se guardan con la tanda, se sobrescriben, son por fuente y persisten al reabrir', () => {
-  const ruta = nueva();
-  let s = abrirStore(ruta);
-  assert.equal(s.leerCursor('gmail'), null);
-  s.procesarNuevos({ mensajes: [m01()], cursores: { gmail: 'a', chat: 'z' } });
-  s.procesarNuevos({ mensajes: [], cursores: { gmail: 'b' } });
-  assert.equal(s.leerCursor('gmail'), 'b');
-  assert.equal(s.leerCursor('chat'), 'z');
-  assert.equal(s.leerCursor('otra'), null);
-  s.cerrar();
-  s = abrirStore(ruta);
+  const path = fresh();
+  let s = openStore(path);
+  assert.equal(s.readCursor('gmail'), null);
+  s.processNew({ messages: [m01()], cursors: { gmail: 'a', chat: 'z' } });
+  s.processNew({ messages: [], cursors: { gmail: 'b' } });
+  assert.equal(s.readCursor('gmail'), 'b');
+  assert.equal(s.readCursor('chat'), 'z');
+  assert.equal(s.readCursor('other'), null);
+  s.close();
+  s = openStore(path);
   try {
-    assert.equal(s.leerCursor('gmail'), 'b');
-    assert.equal(s.leerCursor('chat'), 'z');
+    assert.equal(s.readCursor('gmail'), 'b');
+    assert.equal(s.readCursor('chat'), 'z');
   } finally {
-    s.cerrar();
+    s.close();
   }
 });
 
 test('CA-S14: una excepción del núcleo deja la base sin cambios, se relanza y el store sigue usable', () => {
-  const ruta = nueva();
-  const s = abrirStore(ruta);
+  const path = fresh();
+  const s = openStore(path);
   try {
-    const buenos = [m01(), m02()];
-    const malo = mensaje({ remitente: L, recibidoEn: en(20), adjuntos: null as never, cuerpo: 'x' });
-    assert.throws(() => s.procesarNuevos({ mensajes: [...buenos, malo], cursores: { demo: 'a' } }));
-    const db = new DatabaseSync(ruta);
-    assert.equal(db.prepare('SELECT count(*) AS n FROM mensajes').get()?.['n'], 0);
+    const good = [m01(), m02()];
+    const bad = message({ sender: L, receivedAt: at(20), attachments: null as never, body: 'x' });
+    assert.throws(() => s.processNew({ messages: [...good, bad], cursors: { demo: 'a' } }));
+    const db = new DatabaseSync(path);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM messages').get()?.['n'], 0);
     db.close();
-    assert.equal(s.leerCursor('demo'), null);
-    const r = s.procesarNuevos({ mensajes: buenos });
-    assert.deepEqual(r.map((x) => x.clase), ['procesado', 'procesado']);
+    assert.equal(s.readCursor('demo'), null);
+    const r = s.processNew({ messages: good });
+    assert.deepEqual(r.map((x) => x.kind), ['processed', 'processed']);
   } finally {
-    s.cerrar();
+    s.close();
   }
 });
 
 test('CA-S15: con otro escritor activo procesarNuevos falla sin escribir y después funciona', () => {
-  const ruta = nueva();
-  const s = abrirStore(ruta);
+  const path = fresh();
+  const s = openStore(path);
   try {
-    const tanda = { mensajes: [m01()] };
-    const otro = new DatabaseSync(ruta);
-    otro.exec('BEGIN IMMEDIATE');
+    const batch = { messages: [m01()] };
+    const other = new DatabaseSync(path);
+    other.exec('BEGIN IMMEDIATE');
     try {
-      assert.throws(() => s.procesarNuevos(tanda), { errcode: 5 });
+      assert.throws(() => s.processNew(batch), { errcode: 5 });
     } finally {
-      otro.exec('ROLLBACK');
-      otro.close();
+      other.exec('ROLLBACK');
+      other.close();
     }
-    assert.equal(s.leerResultado().pedidos.length, 0);
-    assert.deepEqual(s.procesarNuevos(tanda).map((x) => x.clase), ['procesado']);
+    assert.equal(s.readResult().requests.length, 0);
+    assert.deepEqual(s.processNew(batch).map((x) => x.kind), ['processed']);
   } finally {
-    s.cerrar();
+    s.close();
   }
 });
 
 test('entregar: después del COMMIT recibe cada pedido que la tanda creó o cambió, una vez y en su estado final; lo ya procesado no se entrega', () => {
-  const store = abrirStore(':memory:');
-  const entregados: Pedido[] = [];
-  const incompleto = mensaje({ idOrigen: 'o@empresa.test', remitente: L, recibidoEn: en(9), cuerpo: 'Contrato de servicio con Limpiezas Sur S.R.L. Servicio de limpieza de oficinas. Para tener las oficinas limpias' });
-  const resp = mensaje({ idOrigen: 'r@empresa.test', remitente: L, recibidoEn: en(10), hiloOrigen: ['o@empresa.test'], cuerpo: 'Plazo: 6 meses' });
-  store.procesarNuevos({ mensajes: [incompleto, resp, m01()] }, (p) => { entregados.push(p); });
-  assert.deepEqual(entregados.map((p) => [p.id, p.estado]), [['P-0001', 'recibido'], ['P-0002', 'recibido']]);
-  assert.deepEqual(entregados[0]?.mensajes, ['o@empresa.test', 'r@empresa.test']);
-  entregados.length = 0;
-  store.procesarNuevos({ mensajes: [resp] }, (p) => { entregados.push(p); });
-  assert.deepEqual(entregados, []);
-  assert.doesNotThrow(() => store.procesarNuevos({ mensajes: [m01({ idOrigen: 'x@empresa.test' })] }));   // sin entregar, igual que antes
-  store.cerrar();
+  const store = openStore(':memory:');
+  const delivered: Request[] = [];
+  const incomplete = message({ sourceId: 'o@empresa.test', sender: L, receivedAt: at(9), body: 'Contrato de servicio con Limpiezas Sur S.R.L. Servicio de limpieza de oficinas. Para tener las oficinas limpias' });
+  const resp = message({ sourceId: 'r@empresa.test', sender: L, receivedAt: at(10), sourceThread: ['o@empresa.test'], body: 'Plazo: 6 meses' });
+  store.processNew({ messages: [incomplete, resp, m01()] }, (p) => { delivered.push(p); });
+  assert.deepEqual(delivered.map((p) => [p.id, p.status]), [['P-0001', 'received'], ['P-0002', 'received']]);
+  assert.deepEqual(delivered[0]?.messages, ['o@empresa.test', 'r@empresa.test']);
+  delivered.length = 0;
+  store.processNew({ messages: [resp] }, (p) => { delivered.push(p); });
+  assert.deepEqual(delivered, []);
+  assert.doesNotThrow(() => store.processNew({ messages: [m01({ sourceId: 'x@empresa.test' })] }));   // sin entregar, igual que antes
+  store.close();
 });

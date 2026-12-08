@@ -1,55 +1,55 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { BandejaInvalida, leerBandeja } from './bandeja.ts';
-import { procesarBandeja } from './intake.ts';
-import { armarReporte } from './reporte.ts';
-import { resumen } from './resumen.ts';
-import type { Reporte } from './tipos.ts';
+import { InvalidInbox, readInbox } from './inbox.ts';
+import { processInbox } from './intake.ts';
+import { buildReport } from './report.ts';
+import { overview } from './overview.ts';
+import type { Report } from './types.ts';
 
-const USO = 'Uso: node src/cli.ts <bandeja> [--salida <archivo>]';
+const USAGE = 'Usage: node src/cli.ts <inbox> [--output <file>]';
 
-function leerArgumentos(argv: string[]): { bandeja: string; salida?: string } | null {
+function readArguments(argv: string[]): { inbox: string; output?: string } | null {
   try {
     const { values, positionals } = parseArgs({
-      args: argv, allowPositionals: true, strict: true, options: { salida: { type: 'string' } },
+      args: argv, allowPositionals: true, strict: true, options: { output: { type: 'string' } },
     });
-    const [bandeja, ...resto] = positionals;
-    if (bandeja === undefined || resto.length > 0 || values.salida === '') return null;
-    return values.salida === undefined ? { bandeja } : { bandeja, salida: values.salida };
+    const [inbox, ...rest] = positionals;
+    if (inbox === undefined || rest.length > 0 || values.output === '') return null;
+    return values.output === undefined ? { inbox } : { inbox, output: values.output };
   } catch {
     return null;
   }
 }
 
 async function main(argv: string[]): Promise<void> {
-  const args = leerArgumentos(argv);
+  const args = readArguments(argv);
   if (args === null) {
-    console.error(USO);
+    console.error(USAGE);
     process.exitCode = 1;
     return;
   }
 
-  let reporte: Reporte;
+  let report: Report;
   try {
-    const { mensajes, errores, esperado } = await leerBandeja(args.bandeja);
-    const resultado = procesarBandeja(mensajes);
-    reporte = armarReporte({ mensajesLeidos: mensajes.length, erroresLectura: errores, resultado, esperado });
+    const { messages, errors, expected } = await readInbox(args.inbox);
+    const result = processInbox(messages);
+    report = buildReport({ readMessages: messages.length, readErrors: errors, result, expected });
   } catch (e) {
-    if (!(e instanceof BandejaInvalida)) throw e;
+    if (!(e instanceof InvalidInbox)) throw e;
     console.error(e.message);
     process.exitCode = 1;
     return;
   }
 
-  console.log(resumen(reporte));
+  console.log(overview(report));
 
-  if (args.salida !== undefined) {
+  if (args.output !== undefined) {
     try {
-      await writeFile(resolve(args.salida), JSON.stringify(reporte, null, 2) + '\n');
+      await writeFile(resolve(args.output), JSON.stringify(report, null, 2) + '\n');
     } catch (e) {
-      const codigo = e instanceof Error && 'code' in e ? String(e.code) : 'desconocido';
-      console.error(`No se pudo escribir ${args.salida}: ${codigo}`);
+      const code = e instanceof Error && 'code' in e ? String(e.code) : 'unknown';
+      console.error(`No se pudo escribir ${args.output}: ${code}`);
       process.exitCode = 1;
     }
   }

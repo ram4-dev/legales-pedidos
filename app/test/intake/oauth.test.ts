@@ -2,41 +2,41 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { connect } from 'node:net';
-import { autorizar, AutorizacionFallida, SCOPE } from '../../src/intake/fuentes/oauth.ts';
-import type { CodigoAutorizacion } from '../../src/intake/fuentes/oauth.ts';
-import { fetchGoogle, navegador } from './buzon-falso.ts';
-import type { Pagina, RespuestaGoogle as Respuesta } from './buzon-falso.ts';
+import { authorize, FailedAuthorization, SCOPE } from '../../src/intake/sources/oauth.ts';
+import type { AuthorizationCode } from '../../src/intake/sources/oauth.ts';
+import { fetchGoogle, browser } from './fake-mailbox.ts';
+import type { Page, GoogleResponse as Response } from './fake-mailbox.ts';
 
-const PAGINA = 'La autorización terminó. Podés cerrar esta ventana y volver a la terminal.';
-const CLIENTE = { clientId: 'id-cliente-de-prueba', clientSecret: 'secreto-de-prueba-no-real', cuenta: 'legales@empresa.test' };
+const PAGE = 'La autorización terminó. Podés cerrar esta ventana y volver a la terminal.';
+const CLIENT = { clientId: 'test-client-id', clientSecret: 'not-real-test-secret', account: 'legales@empresa.test' };
 
 test('CA-G1: la URL lleva PKCE S256, state, login_hint, scope gmail.readonly y redirect a 127.0.0.1, y se ignoran pedidos sin parámetros', async () => {
   const google = fetchGoogle();
   let url = '';
   let favicon = 0;
-  let pagina: Promise<Pagina> = Promise.resolve({ estado: 0, texto: '' });
-  const refresh = await autorizar({
-    ...CLIENTE, fetch: google, espera: 2000,
-    mostrarUrl: (u) => {
+  let page: Promise<Page> = Promise.resolve({ status: 0, text: '' });
+  const refresh = await authorize({
+    ...CLIENT, fetch: google, wait: 2000,
+    showUrl: (u) => {
       url = u;
-      pagina = (async () => {
+      page = (async () => {
         const r = await fetch(`${new URL(u).searchParams.get('redirect_uri')}/favicon.ico`);
         await r.text();
         favicon = r.status;
-        return navegador(u);
+        return browser(u);
       })();
     },
   });
-  assert.equal(refresh, 'refresh-de-prueba-no-real');
+  assert.equal(refresh, 'not-real-test-refresh');
   assert.equal(favicon, 404, 'un pedido sin parámetros recibe 404 y no corta la espera');
-  assert.equal((await pagina).estado, 200);
+  assert.equal((await page).status, 200);
 
   const u = new URL(url);
   assert.equal(u.protocol, 'https:');
   assert.equal(u.host, 'accounts.google.com');
   assert.equal(u.pathname, '/o/oauth2/v2/auth');
   const q = u.searchParams;
-  assert.equal(q.get('client_id'), 'id-cliente-de-prueba');
+  assert.equal(q.get('client_id'), 'test-client-id');
   assert.equal(q.get('response_type'), 'code');
   assert.equal(q.get('scope'), SCOPE);
   assert.equal(SCOPE, 'https://www.googleapis.com/auth/gmail.readonly');
@@ -45,14 +45,14 @@ test('CA-G1: la URL lleva PKCE S256, state, login_hint, scope gmail.readonly y r
   assert.equal(q.get('code_challenge_method'), 'S256');
   assert.ok((q.get('state') ?? '').length >= 16);
 
-  const canje = google.pedidos.find((p) => p.metodo === 'POST');
-  const verifier = canje?.cuerpo?.get('code_verifier') ?? '';
+  const exchange = google.requests.find((p) => p.method === 'POST');
+  const verifier = exchange?.body?.get('code_verifier') ?? '';
   assert.equal(verifier.length, 64);
   assert.equal(q.get('code_challenge'), createHash('sha256').update(verifier).digest('base64url'));
 });
 
 // Intenta abrir una conexión TCP local y la cierra enseguida. 127.0.0.2 es loopback en Linux: no sale a la red.
-function conecta(host: string, port: number): Promise<boolean> {
+function connects(host: string, port: number): Promise<boolean> {
   return new Promise((ok) => {
     const s = connect({ host, port });
     s.once('connect', () => { s.destroy(); ok(true); });
@@ -61,87 +61,87 @@ function conecta(host: string, port: number): Promise<boolean> {
 }
 
 test('CA-G1: el servidor de loopback escucha solo en 127.0.0.1', { skip: process.platform !== 'linux' && '127.0.0.2 solo es loopback garantizado en Linux' }, async () => {
-  let otra: Promise<boolean> = Promise.resolve(true);
-  let pagina: Promise<Pagina> = Promise.resolve({ estado: 0, texto: '' });
-  await autorizar({
-    ...CLIENTE, fetch: fetchGoogle(), espera: 2000,
-    mostrarUrl: (u) => {
+  let other: Promise<boolean> = Promise.resolve(true);
+  let page: Promise<Page> = Promise.resolve({ status: 0, text: '' });
+  await authorize({
+    ...CLIENT, fetch: fetchGoogle(), wait: 2000,
+    showUrl: (u) => {
       const port = Number(new URL(new URL(u).searchParams.get('redirect_uri') ?? '').port);
-      otra = conecta('127.0.0.2', port);
-      pagina = otra.then(() => navegador(u));
+      other = connects('127.0.0.2', port);
+      page = other.then(() => browser(u));
     },
   });
-  assert.equal((await pagina).estado, 200, 'por 127.0.0.1 sí responde');
-  assert.equal(await otra, false, 'por otra dirección local no acepta conexiones');
+  assert.equal((await page).status, 200, 'por 127.0.0.1 sí responde');
+  assert.equal(await other, false, 'por otra dirección local no acepta conexiones');
 });
 
 test('CA-G2: con consentimiento, scope y cuenta correctos devuelve el refresh token y la página no repite parámetros', async () => {
   const google = fetchGoogle();
   let url = '';
-  let pagina: Promise<Pagina> = Promise.resolve({ estado: 0, texto: '' });
-  const refresh = await autorizar({ ...CLIENTE, fetch: google, espera: 2000, mostrarUrl: (u) => { url = u; pagina = navegador(u); } });
-  assert.equal(refresh, 'refresh-de-prueba-no-real');
+  let page: Promise<Page> = Promise.resolve({ status: 0, text: '' });
+  const refresh = await authorize({ ...CLIENT, fetch: google, wait: 2000, showUrl: (u) => { url = u; page = browser(u); } });
+  assert.equal(refresh, 'not-real-test-refresh');
 
   const q = new URL(url).searchParams;
-  assert.deepEqual(google.pedidos.map((p) => `${p.metodo} ${p.url}`), [
+  assert.deepEqual(google.requests.map((p) => `${p.method} ${p.url}`), [
     'POST https://oauth2.googleapis.com/token',
     'GET https://gmail.googleapis.com/gmail/v1/users/me/profile',
   ]);
-  const [canje, perfil] = google.pedidos;
-  assert.equal(canje?.cuerpo?.get('code'), 'codigo-de-prueba');
-  assert.equal(canje?.cuerpo?.get('grant_type'), 'authorization_code');
-  assert.equal(canje?.cuerpo?.get('redirect_uri'), q.get('redirect_uri'));
-  assert.equal(canje?.cuerpo?.get('client_id'), 'id-cliente-de-prueba');
-  assert.equal(canje?.cuerpo?.get('client_secret'), 'secreto-de-prueba-no-real');
-  assert.equal(perfil?.autorizacion, 'Bearer acceso-de-prueba-no-real');
+  const [exchange, profile] = google.requests;
+  assert.equal(exchange?.body?.get('code'), 'test-code');
+  assert.equal(exchange?.body?.get('grant_type'), 'authorization_code');
+  assert.equal(exchange?.body?.get('redirect_uri'), q.get('redirect_uri'));
+  assert.equal(exchange?.body?.get('client_id'), 'test-client-id');
+  assert.equal(exchange?.body?.get('client_secret'), 'not-real-test-secret');
+  assert.equal(profile?.authorization, 'Bearer not-real-test-access');
 
-  const { estado, texto } = await pagina;
-  assert.equal(estado, 200);
-  assert.equal(texto, PAGINA);
-  assert.ok(!texto.includes('codigo-de-prueba'));
-  assert.ok(!texto.includes(q.get('state') ?? '-'));
+  const { status, text } = await page;
+  assert.equal(status, 200);
+  assert.equal(text, PAGE);
+  assert.ok(!text.includes('test-code'));
+  assert.ok(!text.includes(q.get('state') ?? '-'));
 });
 
 test('CA-G3: state distinto, rechazo, error de canje, sin refresh token, scope extra, cuenta distinta o tiempo agotado lanzan AutorizacionFallida', async () => {
-  const casos: { codigo: CodigoAutorizacion; volver?: (p: URLSearchParams) => void; canje?: Respuesta; perfil?: Respuesta; sinGoogle?: boolean }[] = [
-    { codigo: 'state_distinto', volver: (p) => p.set('state', 'otro-state'), sinGoogle: true },
-    { codigo: 'consentimiento_rechazado', volver: (p) => { p.delete('code'); p.set('error', 'access_denied'); }, sinGoogle: true },
-    { codigo: 'error_de_google', volver: (p) => { p.delete('code'); p.set('error', 'server_error'); }, sinGoogle: true },
-    { codigo: 'sin_codigo', volver: (p) => p.delete('code'), sinGoogle: true },
-    { codigo: 'canje_rechazado', canje: { estado: 400, cuerpo: { error: 'invalid_grant' } } },
-    { codigo: 'red', canje: 'red' },
-    { codigo: 'sin_refresh_token', canje: { cuerpo: { access_token: 'acceso-de-prueba-no-real', scope: SCOPE, token_type: 'Bearer' } } },
+  const cases: { code: AuthorizationCode; back?: (p: URLSearchParams) => void; exchange?: Response; profile?: Response; noGoogle?: boolean }[] = [
+    { code: 'different_state', back: (p) => p.set('state', 'other-state'), noGoogle: true },
+    { code: 'rejected_consent', back: (p) => { p.delete('code'); p.set('error', 'access_denied'); }, noGoogle: true },
+    { code: 'google_error', back: (p) => { p.delete('code'); p.set('error', 'server_error'); }, noGoogle: true },
+    { code: 'no_code', back: (p) => p.delete('code'), noGoogle: true },
+    { code: 'rejected_exchange', exchange: { status: 400, body: { error: 'invalid_grant' } } },
+    { code: 'network', exchange: 'network' },
+    { code: 'no_refresh_token', exchange: { body: { access_token: 'not-real-test-access', scope: SCOPE, token_type: 'Bearer' } } },
     {
-      codigo: 'scope_distinto',
-      canje: { cuerpo: { access_token: 'acceso-de-prueba-no-real', refresh_token: 'refresh-de-prueba-no-real', scope: `${SCOPE} https://www.googleapis.com/auth/gmail.send`, token_type: 'Bearer' } },
+      code: 'different_scope',
+      exchange: { body: { access_token: 'not-real-test-access', refresh_token: 'not-real-test-refresh', scope: `${SCOPE} https://www.googleapis.com/auth/gmail.send`, token_type: 'Bearer' } },
     },
-    { codigo: 'perfil_fallido', perfil: { estado: 500, cuerpo: { error: { code: 500 } } } },
-    { codigo: 'cuenta_distinta', perfil: { cuerpo: { emailAddress: 'sofia.paz@empresa.test', historyId: '1' } } },
+    { code: 'failed_profile', profile: { status: 500, body: { error: { code: 500 } } } },
+    { code: 'different_account', profile: { body: { emailAddress: 'sofia.paz@empresa.test', historyId: '1' } } },
   ];
-  for (const c of casos) {
-    const google = fetchGoogle({ ...(c.canje === undefined ? {} : { canje: c.canje }), ...(c.perfil === undefined ? {} : { perfil: c.perfil }) });
-    let pagina: Promise<Pagina> = Promise.resolve({ estado: 0, texto: '' });
+  for (const c of cases) {
+    const google = fetchGoogle({ ...(c.exchange === undefined ? {} : { exchange: c.exchange }), ...(c.profile === undefined ? {} : { profile: c.profile }) });
+    let page: Promise<Page> = Promise.resolve({ status: 0, text: '' });
     await assert.rejects(
-      autorizar({ ...CLIENTE, fetch: google, espera: 2000, mostrarUrl: (u) => { pagina = navegador(u, c.volver); } }),
+      authorize({ ...CLIENT, fetch: google, wait: 2000, showUrl: (u) => { page = browser(u, c.back); } }),
       (e: unknown) => {
-        assert.ok(e instanceof AutorizacionFallida, c.codigo);
-        assert.equal(e.codigo, c.codigo);
-        assert.equal(e.message, `Autorización fallida: ${c.codigo}`);
+        assert.ok(e instanceof FailedAuthorization, c.code);
+        assert.equal(e.code, c.code);
+        assert.equal(e.message, `Autorización fallida: ${c.code}`);
         assert.ok(!String(e.stack).includes('sofia.paz'), 'el mensaje no muestra la cuenta autorizada');
         return true;
       },
-      c.codigo,
+      c.code,
     );
-    assert.equal((await pagina).texto, PAGINA, c.codigo);
-    if (c.sinGoogle === true) assert.equal(google.pedidos.length, 0, `${c.codigo}: no se llama al endpoint de token`);
+    assert.equal((await page).text, PAGE, c.code);
+    if (c.noGoogle === true) assert.equal(google.requests.length, 0, `${c.code}: no se llama al endpoint de token`);
   }
 
   const google = fetchGoogle();
-  const inicio = Date.now();
+  const start = Date.now();
   await assert.rejects(
-    autorizar({ ...CLIENTE, fetch: google, espera: 100, mostrarUrl: () => {} }),
-    (e: unknown) => e instanceof AutorizacionFallida && e.codigo === 'tiempo_agotado' && e.message === 'Autorización fallida: tiempo_agotado',
+    authorize({ ...CLIENT, fetch: google, wait: 100, showUrl: () => {} }),
+    (e: unknown) => e instanceof FailedAuthorization && e.code === 'timed_out' && e.message === 'Autorización fallida: timed_out',
   );
-  assert.ok(Date.now() - inicio < 1500);
-  assert.equal(google.pedidos.length, 0);
+  assert.ok(Date.now() - start < 1500);
+  assert.equal(google.requests.length, 0);
 });

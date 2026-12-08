@@ -4,32 +4,32 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { eml } from './ayudas.ts';
-import { APP, DEMO, SRC_INTAKE } from './rutas-de-prueba.ts';
+import { eml } from './helpers.ts';
+import { APP, DEMO, SRC_INTAKE } from './test-paths.ts';
 
 // E2E de proceso: node src/intake/cli.ts sobre carpetas temporales (CA-6, CA-I1, CA-I2, §3.4).
 
-const DIRECTORIO = JSON.stringify({ U01: 'laura.gomez@empresa.test' });
+const DIRECTORY = JSON.stringify({ U01: 'laura.gomez@empresa.test' });
 
-let raiz = '';
-let vacia = '';
-let chica = '';
+let root = '';
+let empty = '';
+let small = '';
 
-function correr(...args: string[]) {
+function run(...args: string[]) {
   const r = spawnSync(process.execPath, ['src/intake/cli.ts', ...args], { cwd: APP, encoding: 'utf8' });
-  return { codigo: r.status, stdout: r.stdout, stderr: r.stderr };
+  return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
 before(async () => {
-  raiz = await mkdtemp(join(tmpdir(), 'cli-'));
-  vacia = join(raiz, 'vacia');
-  chica = join(raiz, 'chica');
-  await mkdir(vacia);
-  await writeFile(join(vacia, 'directorio.json'), DIRECTORIO);
-  await mkdir(join(chica, 'correo'), { recursive: true });
-  await writeFile(join(chica, 'directorio.json'), DIRECTORIO);
+  root = await mkdtemp(join(tmpdir(), 'cli-'));
+  empty = join(root, 'empty');
+  small = join(root, 'small');
+  await mkdir(empty);
+  await writeFile(join(empty, 'directory.json'), DIRECTORY);
+  await mkdir(join(small, 'email'), { recursive: true });
+  await writeFile(join(small, 'directory.json'), DIRECTORY);
   await writeFile(
-    join(chica, 'correo', 'm01.eml'),
+    join(small, 'email', 'm01.eml'),
     eml(
       [
         'From: Laura Gomez <laura.gomez@empresa.test>',
@@ -45,106 +45,106 @@ before(async () => {
 });
 
 after(async () => {
-  await rm(raiz, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true });
 });
 
 test('CA-6: bandeja vacía: código 0, `0 mensajes, 0 pedidos` y `Sin esperado.json`', () => {
-  const r = correr(vacia);
-  assert.equal(r.codigo, 0, r.stderr);
+  const r = run(empty);
+  assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^0 mensajes, 0 pedidos$/m);
   assert.match(r.stdout, /Sin esperado\.json/);
   assert.equal(r.stderr, '');
 });
 
 test('CA-6: ruta inexistente: código 1 y stderr con la ruta', () => {
-  const ruta = join(raiz, 'no-existe');
-  const r = correr(ruta);
-  assert.equal(r.codigo, 1);
-  assert.ok(r.stderr.includes(ruta), r.stderr);
+  const path = join(root, 'no-exists');
+  const r = run(path);
+  assert.equal(r.code, 1);
+  assert.ok(r.stderr.includes(path), r.stderr);
   assert.equal(r.stdout, '');
 });
 
 test('CA-6: sin directorio.json: código 1 y stderr con la ruta', async () => {
-  const sinDirectorio = join(raiz, 'sin-directorio');
-  await mkdir(sinDirectorio);
-  const r = correr(sinDirectorio);
-  assert.equal(r.codigo, 1);
-  assert.ok(r.stderr.includes(sinDirectorio), r.stderr);
+  const noDirectory = join(root, 'no-directory');
+  await mkdir(noDirectory);
+  const r = run(noDirectory);
+  assert.equal(r.code, 1);
+  assert.ok(r.stderr.includes(noDirectory), r.stderr);
   assert.equal(r.stdout, '');
 });
 
-test('CA-I2: sin argumentos, opción desconocida o --salida sin valor: uso en stderr, código 1, stdout vacío', () => {
-  for (const args of [[], ['--nada', vacia], [vacia, '--salida'], [vacia, '--salida='], ['--salida']]) {
-    const r = correr(...args);
-    assert.equal(r.codigo, 1, args.join(' '));
-    assert.match(r.stderr, /Uso: node src\/cli\.ts <bandeja> \[--salida <archivo>\]/, args.join(' '));
+test('CA-I2: sin argumentos, opción desconocida o --output sin valor: uso en stderr, código 1, stdout vacío', () => {
+  for (const args of [[], ['--nothing', empty], [empty, '--output'], [empty, '--output='], ['--output']]) {
+    const r = run(...args);
+    assert.equal(r.code, 1, args.join(' '));
+    assert.match(r.stderr, /Usage: node src\/cli\.ts <inbox> \[--output <file>\]/, args.join(' '));
     assert.equal(r.stdout, '', args.join(' '));
   }
 });
 
-test('CA-I1: --salida en carpeta inexistente: código 1, resumen impreso y stderr con la ruta y el código', () => {
-  const salida = join(raiz, 'no-existe', 'reporte.json');
-  const r = correr(chica, '--salida', salida);
-  assert.equal(r.codigo, 1);
+test('CA-I1: --output en carpeta inexistente: código 1, resumen impreso y stderr con la ruta y el código', () => {
+  const output = join(root, 'no-exists', 'report.json');
+  const r = run(small, '--output', output);
+  assert.equal(r.code, 1);
   assert.match(r.stdout, /^1 mensajes, 1 pedidos$/m);
-  assert.equal(r.stderr.trim(), `No se pudo escribir ${salida}: ENOENT`);
+  assert.equal(r.stderr.trim(), `No se pudo escribir ${output}: ENOENT`);
 });
 
-test('§3.4: bandeja chica con --salida: claves en orden, `evaluacion: null` y resumen en stdout', async () => {
-  const salida = join(raiz, 'reporte.json');
-  const r = correr(chica, '--salida', salida);
-  assert.equal(r.codigo, 0, r.stderr);
+test('§3.4: bandeja chica con --output: claves en orden, `evaluacion: null` y resumen en stdout', async () => {
+  const output = join(root, 'report.json');
+  const r = run(small, '--output', output);
+  assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^1 mensajes, 1 pedidos$/m);
   assert.match(r.stdout, /Derivaciones a Triage: 1/);
 
-  const texto = await readFile(salida, 'utf8');
-  assert.ok(texto.endsWith('}\n'));
-  assert.ok(texto.startsWith('{\n  "mensajesLeidos": 1,'), 'indentación de 2 espacios');
-  const reporte = JSON.parse(texto);
-  assert.deepEqual(Object.keys(reporte), [
-    'mensajesLeidos', 'erroresLectura', 'pedidos', 'fusiones', 'posiblesDuplicados',
-    'derivaciones', 'eventos', 'evaluacion',
+  const text = await readFile(output, 'utf8');
+  assert.ok(text.endsWith('}\n'));
+  assert.ok(text.startsWith('{\n  "readMessages": 1,'), 'indentación de 2 espacios');
+  const report = JSON.parse(text);
+  assert.deepEqual(Object.keys(report), [
+    'readMessages', 'readErrors', 'requests', 'merges', 'possibleDuplicates',
+    'referrals', 'events', 'evaluation',
   ]);
-  assert.equal(reporte.evaluacion, null);
-  assert.equal(reporte.pedidos[0].id, 'P-0001');
-  assert.equal(reporte.pedidos[0].tipo, 'nda');
-  assert.equal(reporte.pedidos[0].campos.contraparte, 'Acme Logística S.A.');
-  assert.equal(reporte.eventos[0].accion, 'pedido_creado');
+  assert.equal(report.evaluation, null);
+  assert.equal(report.requests[0].id, 'P-0001');
+  assert.equal(report.requests[0].type, 'nda');
+  assert.equal(report.requests[0].fields.counterparty, 'Acme Logística S.A.');
+  assert.equal(report.events[0].action, 'request_created');
 });
 
-test('--salida relativa se resuelve contra el cwd y sobrescribe el archivo', async () => {
-  const nombre = `reporte-prueba-${process.pid}.json`;
-  const destino = join(APP, nombre);
+test('--output relativa se resuelve contra el cwd y sobrescribe el archivo', async () => {
+  const name = `report-test-${process.pid}.json`;
+  const destination = join(APP, name);
   try {
-    await writeFile(destino, 'viejo');
-    const r = correr(chica, '--salida', nombre);
-    assert.equal(r.codigo, 0, r.stderr);
-    assert.equal(JSON.parse(await readFile(destino, 'utf8')).mensajesLeidos, 1);
+    await writeFile(destination, 'old');
+    const r = run(small, '--output', name);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(JSON.parse(await readFile(destination, 'utf8')).readMessages, 1);
   } finally {
-    await rm(destino, { force: true });
+    await rm(destination, { force: true });
   }
 });
 
 test('demo (CA-24, CA-I3): código 0 con el error de c08, cada sección del resumen y el mismo JSON en dos corridas', async () => {
   const demo = DEMO;
-  const a = join(raiz, 'demo-a.json');
-  const b = join(raiz, 'demo-b.json');
-  const r = correr(demo, '--salida', a);
-  assert.equal(r.codigo, 0, r.stderr);
+  const a = join(root, 'demo-a.json');
+  const b = join(root, 'demo-b.json');
+  const r = run(demo, '--output', a);
+  assert.equal(r.code, 0, r.stderr);
   assert.equal(r.stderr, '');
-  const lineas = r.stdout.split('\n');
-  for (const esperada of [
+  const lines = r.stdout.split('\n');
+  for (const expected of [
     '19 mensajes, 11 pedidos',
     'Errores de lectura: 1',
-    '  chat/c08.json: autor_desconocido',
-    'Pedidos por estado: recibido 9, incompleto 2',
-    'Pedidos por tipo: nda 5, proveedor 3, revision_documento 2, desconocido 1',
-    'Fusiones: hilo 3, id_en_asunto 1, duplicado 4',
+    '  chat/c08.json: unknown_author',
+    'Pedidos por estado: received 9, incomplete 2',
+    'Pedidos por tipo: nda 5, supplier 3, document_review 2, unknown 1',
+    'Fusiones: thread 3, id_in_subject 1, duplicate 4',
     'Posibles duplicados: 1',
     '  P-0007 con P-0001',
     'Pedidos de datos: 6 (P-0004, P-0005, P-0006, P-0009, P-0010, P-0011)',
     'Derivaciones a Triage: 9',
-    'Incompletos al final: P-0009 [plazo], P-0011 [tipo]',
+    'Incompletos al final: P-0009 [term], P-0011 [type]',
     'Evaluación',
     '  Duplicados: vp 4, fp 0, fn 0, precisión 1.00, recall 1.00',
     '  Posibles duplicados: esperados 1, marcados 1, coinciden 1',
@@ -152,38 +152,38 @@ test('demo (CA-24, CA-I3): código 0 con el error de c08, cada sección del resu
     '  Pedidos: esperados 11, obtenidos 11, diferencias 0',
     '  Errores de lectura: esperados 1, obtenidos 1, coinciden 1',
   ]) {
-    assert.ok(lineas.includes(esperada), `falta la línea «${esperada}» en:\n${r.stdout}`);
+    assert.ok(lines.includes(expected), `falta la línea «${expected}» en:\n${r.stdout}`);
   }
 
-  assert.equal(correr(demo, '--salida', b).codigo, 0);
+  assert.equal(run(demo, '--output', b).code, 0);
   const [ja, jb] = [await readFile(a, 'utf8'), await readFile(b, 'utf8')];
   assert.equal(ja, jb);
-  const reporte = JSON.parse(ja);
-  assert.equal(reporte.mensajesLeidos, 19);
-  assert.equal(reporte.pedidos.length, 11);
-  assert.deepEqual(reporte.erroresLectura, [{ archivo: 'chat/c08.json', motivo: 'autor_desconocido' }]);
-  assert.equal(reporte.evaluacion.pedidos.diferencias.length, 0);
+  const report = JSON.parse(ja);
+  assert.equal(report.readMessages, 19);
+  assert.equal(report.requests.length, 11);
+  assert.deepEqual(report.readErrors, [{ file: 'chat/c08.json', reason: 'unknown_author' }]);
+  assert.equal(report.evaluation.requests.differences.length, 0);
 });
 
-test('CA-S16: el CLI con --salida no crea ninguna base aunque INTAKE_BASE esté definida', async () => {
+test('CA-S16: el CLI con --output no crea ninguna base aunque INTAKE_BASE esté definida', async () => {
   const tmp = await mkdtemp(join(tmpdir(), 'cli-base-'));
   try {
     const r = spawnSync(
       process.execPath,
-      [join(SRC_INTAKE, 'cli.ts'), DEMO, '--salida', 'reporte.json'],
+      [join(SRC_INTAKE, 'cli.ts'), DEMO, '--output', 'report.json'],
       { cwd: tmp, encoding: 'utf8', env: { ...process.env, INTAKE_BASE: join(tmp, 'base.sqlite') } },
     );
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(await readdir(tmp), ['reporte.json']);
+    assert.deepEqual(await readdir(tmp), ['report.json']);
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
 });
 
 test('CA-S16: intake.ts, cli.ts, reporte.ts y resumen.ts no importan node:sqlite ni store.ts', async () => {
-  for (const f of ['intake.ts', 'cli.ts', 'reporte.ts', 'resumen.ts']) {
-    const fuente = await readFile(join(SRC_INTAKE, f), 'utf8');
-    assert.doesNotMatch(fuente, /node:sqlite/, f);
-    assert.doesNotMatch(fuente, /store\.ts/, f);
+  for (const f of ['intake.ts', 'cli.ts', 'report.ts', 'overview.ts']) {
+    const source = await readFile(join(SRC_INTAKE, f), 'utf8');
+    assert.doesNotMatch(source, /node:sqlite/, f);
+    assert.doesNotMatch(source, /store\.ts/, f);
   }
 });

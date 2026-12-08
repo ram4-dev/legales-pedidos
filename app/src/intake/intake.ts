@@ -1,163 +1,163 @@
 import type {
-  AccionAuditoria, Adjunto, Campos, CampoExtraible, DetalleEvento, Derivacion, EventoAuditoria,
-  ConsultasAsociacion, Fusion, MensajeEntrante, MotivoFusion, NombreCampo, Pedido, PosibleDuplicado,
-  ResultadoIntake, TipoConocido,
-} from './tipos.ts';
-import { textoDe } from './normalizar.ts';
-import { clasificar } from './clasificar.ts';
-import { extraerCampos } from './extraer.ts';
-import { camposFaltantes } from './validar.ts';
-import { asociar } from './asociar.ts';
-import { abrirBaseEnMemoria, leerResultado, RepoSqlite } from './base.ts';
+  AuditAction, Attachment, Fields, ExtractableField, EventDetail, Referral, AuditEvent,
+  AssociationQueries, Merge, IncomingMessage, MergeReason, FieldName, Request, PossibleDuplicate,
+  IntakeResult, KnownType,
+} from './types.ts';
+import { textOf } from './normalize.ts';
+import { classify } from './classify.ts';
+import { extractFields } from './extract.ts';
+import { missingFields } from './validate.ts';
+import { associate } from './associate.ts';
+import { openBaseInMemory, readResult, RepoSqlite } from './base.ts';
 
 // Lo que el Intake necesita de la base. La implementación es SQL (base.ts): nada se carga entero en memoria.
-export interface Listas {
-  fusiones: Fusion; posiblesDuplicados: PosibleDuplicado; derivaciones: Derivacion; eventos: EventoAuditoria;
+export interface Lists {
+  merges: Merge; possibleDuplicates: PossibleDuplicate; referrals: Referral; events: AuditEvent;
 }
-export interface Repo extends ConsultasAsociacion {
-  existeMensaje(idOrigen: string): boolean;
-  guardarMensaje(m: MensajeEntrante, pedidoId: string): void;
-  mensajesDe(pedidoId: string): MensajeEntrante[];   // en orden de llegada
-  guardarPedido(p: Pedido): void;                     // crea o reemplaza
-  siguienteId(): string;
-  fueDerivado(pedidoId: string): boolean;
-  agregar<K extends keyof Listas>(lista: K, x: Listas[K]): void;
+export interface Repo extends AssociationQueries {
+  messageExists(sourceId: string): boolean;
+  saveMessage(m: IncomingMessage, requestId: string): void;
+  messagesOf(requestId: string): IncomingMessage[];   // en orden de llegada
+  saveRequest(p: Request): void;                     // crea o reemplaza
+  nextId(): string;
+  wasReferred(requestId: string): boolean;
+  add<K extends keyof Lists>(list: K, x: Lists[K]): void;
 }
 
-function comparar(a: MensajeEntrante, b: MensajeEntrante): number {
-  if (a.recibidoEn !== b.recibidoEn) return a.recibidoEn < b.recibidoEn ? -1 : 1;
-  if (a.idOrigen !== b.idOrigen) return a.idOrigen < b.idOrigen ? -1 : 1;
+function compare(a: IncomingMessage, b: IncomingMessage): number {
+  if (a.receivedAt !== b.receivedAt) return a.receivedAt < b.receivedAt ? -1 : 1;
+  if (a.sourceId !== b.sourceId) return a.sourceId < b.sourceId ? -1 : 1;
   return 0;
 }
 
-function sinRepetir(adjuntos: readonly Adjunto[], previos: readonly Adjunto[] = []): Adjunto[] {
-  const vistos = new Set(previos.map((a) => a.sha256));
-  const nuevos: Adjunto[] = [];
-  for (const a of adjuntos) {
-    if (vistos.has(a.sha256)) continue;
-    vistos.add(a.sha256);
-    nuevos.push(a);
+function noRepeat(attachments: readonly Attachment[], previous: readonly Attachment[] = []): Attachment[] {
+  const seen = new Set(previous.map((a) => a.sha256));
+  const fresh: Attachment[] = [];
+  for (const a of attachments) {
+    if (seen.has(a.sha256)) continue;
+    seen.add(a.sha256);
+    fresh.push(a);
   }
-  return nuevos;
+  return fresh;
 }
 
-function emitir(r: Repo, m: MensajeEntrante, pedidoId: string, accion: AccionAuditoria, detalle: DetalleEvento): void {
-  r.agregar('eventos', { en: m.recibidoEn, actor: 'intake', pedidoId, accion, detalle });
+function emit(r: Repo, m: IncomingMessage, requestId: string, action: AuditAction, detail: EventDetail): void {
+  r.add('events', { at: m.receivedAt, actor: 'intake', requestId, action, detail });
 }
 
 // Emite pedido_incompleto. El pedido de datos al solicitante (texto y canal) lo arma Notificaciones a partir de ese hecho.
-function marcarIncompleto(r: Repo, m: MensajeEntrante, p: Pedido): void {
-  emitir(r, m, p.id, 'pedido_incompleto', { campos: [...p.faltantes] });
+function markIncomplete(r: Repo, m: IncomingMessage, p: Request): void {
+  emit(r, m, p.id, 'incomplete_request', { fields: [...p.missing] });
 }
 
-function derivar(r: Repo, m: MensajeEntrante, p: Pedido): void {
-  if (p.tipo === 'desconocido' || r.fueDerivado(p.id)) return;
-  const tipo: TipoConocido = p.tipo;
-  r.agregar('derivaciones', { pedidoId: p.id, tipo, en: m.recibidoEn });
-  emitir(r, m, p.id, 'derivado_a_triage', { tipo });
+function refer(r: Repo, m: IncomingMessage, p: Request): void {
+  if (p.type === 'unknown' || r.wasReferred(p.id)) return;
+  const type: KnownType = p.type;
+  r.add('referrals', { requestId: p.id, type, at: m.receivedAt });
+  emit(r, m, p.id, 'referred_to_triage', { type });
 }
 
-function crearPedido(r: Repo, m: MensajeEntrante, id: string, posible?: { candidato: string; confianza: number }): void {
-  const texto = textoDe(m);
-  const tipo = clasificar(texto);
-  const campos = extraerCampos(texto);
-  const adjuntos = sinRepetir(m.adjuntos);
-  const faltantes = camposFaltantes(tipo, campos, adjuntos.length);
-  const pedido: Pedido = {
-    id, tipo, solicitantes: [m.remitente],
-    estado: faltantes.length > 0 ? 'incompleto' : 'recibido',
-    campos, faltantes, mensajes: [m.idOrigen], adjuntos,
+function createRequest(r: Repo, m: IncomingMessage, id: string, possible?: { candidate: string; confidence: number }): void {
+  const text = textOf(m);
+  const type = classify(text);
+  const fields = extractFields(text);
+  const attachments = noRepeat(m.attachments);
+  const missing = missingFields(type, fields, attachments.length);
+  const request: Request = {
+    id, type, requesters: [m.sender],
+    status: missing.length > 0 ? 'incomplete' : 'received',
+    fields, missing, messages: [m.sourceId], attachments,
   };
-  r.guardarPedido(pedido);
-  emitir(r, m, pedido.id, 'pedido_creado', { idOrigen: m.idOrigen, canal: m.canal, tipo, solicitante: m.remitente });
-  if (posible) {
-    emitir(r, m, pedido.id, 'posible_duplicado', { idOrigen: m.idOrigen, candidato: posible.candidato, confianza: posible.confianza });
-    r.agregar('posiblesDuplicados', { pedidoId: pedido.id, candidato: posible.candidato, idOrigen: m.idOrigen, confianza: posible.confianza });
+  r.saveRequest(request);
+  emit(r, m, request.id, 'request_created', { sourceId: m.sourceId, channel: m.channel, type, requester: m.sender });
+  if (possible) {
+    emit(r, m, request.id, 'possible_duplicate', { sourceId: m.sourceId, candidate: possible.candidate, confidence: possible.confidence });
+    r.add('possibleDuplicates', { requestId: request.id, candidate: possible.candidate, sourceId: m.sourceId, confidence: possible.confidence });
   }
-  if (faltantes.length > 0) marcarIncompleto(r, m, pedido);
-  else derivar(r, m, pedido);
+  if (missing.length > 0) markIncomplete(r, m, request);
+  else refer(r, m, request);
 }
 
-function aplicarExistente(r: Repo, m: MensajeEntrante, pedido: Pedido, motivo: MotivoFusion, confianza: number): void {
+function applyExisting(r: Repo, m: IncomingMessage, request: Request, reason: MergeReason, confidence: number): void {
   // 1. Asociar el mensaje.
-  const cantidadAdjuntosAntes = pedido.adjuntos.length;
-  pedido.mensajes.push(m.idOrigen);
-  pedido.adjuntos.push(...sinRepetir(m.adjuntos, pedido.adjuntos));
-  r.agregar('fusiones', { pedidoId: pedido.id, idOrigen: m.idOrigen, motivo, confianza });
-  emitir(r, m, pedido.id, 'mensaje_asociado', { idOrigen: m.idOrigen, canal: m.canal, solicitante: m.remitente, motivo, confianza });
+  const attachmentCountBefore = request.attachments.length;
+  request.messages.push(m.sourceId);
+  request.attachments.push(...noRepeat(m.attachments, request.attachments));
+  r.add('merges', { requestId: request.id, sourceId: m.sourceId, reason, confidence });
+  emit(r, m, request.id, 'message_associated', { sourceId: m.sourceId, channel: m.channel, requester: m.sender, reason, confidence });
   // 2. Sumar al remitente si no era solicitante (hilo o duplicado).
-  if (!pedido.solicitantes.includes(m.remitente)) {
-    pedido.solicitantes.push(m.remitente);
-    emitir(r, m, pedido.id, 'solicitante_agregado', { solicitante: m.remitente, motivo, confianza });
+  if (!request.requesters.includes(m.sender)) {
+    request.requesters.push(m.sender);
+    emit(r, m, request.id, 'requester_added', { requester: m.sender, reason, confidence });
   }
   // 3. Reclasificar solo si es desconocido.
-  const antes = [...pedido.faltantes];
-  let antesParaCompletados: NombreCampo[] = antes;
-  if (pedido.tipo === 'desconocido') {
-    const nuevo = clasificar(r.mensajesDe(pedido.id).map(textoDe).join('\n'));
-    if (nuevo !== 'desconocido') {
+  const before = [...request.missing];
+  let beforeForCompleted: FieldName[] = before;
+  if (request.type === 'unknown') {
+    const fresh = classify(r.messagesOf(request.id).map(textOf).join('\n'));
+    if (fresh !== 'unknown') {
       // Los faltantes del tipo recién fijado, con los datos que había antes de este mensaje.
-      antesParaCompletados = [...antes, ...camposFaltantes(nuevo, pedido.campos, cantidadAdjuntosAntes)];
-      pedido.tipo = nuevo;
+      beforeForCompleted = [...before, ...missingFields(fresh, request.fields, attachmentCountBefore)];
+      request.type = fresh;
     }
   }
   // 4. Campos nuevos, sin pisar.
-  const extraidos = extraerCampos(textoDe(m));
-  for (const k of Object.keys(extraidos) as CampoExtraible[]) {
-    const valor = extraidos[k];
-    if (valor !== undefined && pedido.campos[k] === undefined) (pedido.campos as Campos)[k] = valor;
+  const extracted = extractFields(textOf(m));
+  for (const k of Object.keys(extracted) as ExtractableField[]) {
+    const value = extracted[k];
+    if (value !== undefined && request.fields[k] === undefined) (request.fields as Fields)[k] = value;
   }
   // 5. Revalidar.
-  pedido.faltantes = camposFaltantes(pedido.tipo, pedido.campos, pedido.adjuntos.length);
-  const completados = antesParaCompletados.filter((f, i, a) => a.indexOf(f) === i && !pedido.faltantes.includes(f));
-  if (completados.length > 0) emitir(r, m, pedido.id, 'datos_completados', { idOrigen: m.idOrigen, motivo, campos: completados });
+  request.missing = missingFields(request.type, request.fields, request.attachments.length);
+  const completed = beforeForCompleted.filter((f, i, a) => a.indexOf(f) === i && !request.missing.includes(f));
+  if (completed.length > 0) emit(r, m, request.id, 'data_completed', { sourceId: m.sourceId, reason, fields: completed });
   // 6. Estado, derivación y avisos.
-  if (pedido.faltantes.length === 0) {
-    pedido.estado = 'recibido';
-    derivar(r, m, pedido);
+  if (request.missing.length === 0) {
+    request.status = 'received';
+    refer(r, m, request);
   } else {
-    pedido.estado = 'incompleto';
-    if (antes.join() !== pedido.faltantes.join()) marcarIncompleto(r, m, pedido);
+    request.status = 'incomplete';
+    if (before.join() !== request.missing.join()) markIncomplete(r, m, request);
   }
-  r.guardarPedido(pedido);
+  r.saveRequest(request);
 }
 
-export type PasoMensaje =
-  | { clase: 'procesado'; idOrigen: string; pedidoId: string }
-  | { clase: 'ya_procesado'; idOrigen: string };
+export type MessageStep =
+  | { kind: 'processed'; sourceId: string; requestId: string }
+  | { kind: 'already_processed'; sourceId: string };
 
 // Procesa una tanda contra lo que ya está en la base. Cada mensaje ve lo que dejaron los anteriores de la misma tanda.
-export function avanzar(r: Repo, mensajes: readonly MensajeEntrante[]): PasoMensaje[] {
-  const pasos: PasoMensaje[] = [];
-  for (const m of [...mensajes].sort(comparar)) {
-    if (r.existeMensaje(m.idOrigen)) {
-      pasos.push({ clase: 'ya_procesado', idOrigen: m.idOrigen });
+export function advance(r: Repo, messages: readonly IncomingMessage[]): MessageStep[] {
+  const steps: MessageStep[] = [];
+  for (const m of [...messages].sort(compare)) {
+    if (r.messageExists(m.sourceId)) {
+      steps.push({ kind: 'already_processed', sourceId: m.sourceId });
       continue;
     }
-    const a = asociar(m, r);
-    if (a.clase === 'nuevo') {
-      const id = r.siguienteId();
-      r.guardarMensaje(m, id);
-      crearPedido(r, m, id, a.posibleDuplicado);
-      pasos.push({ clase: 'procesado', idOrigen: m.idOrigen, pedidoId: id });
+    const a = associate(m, r);
+    if (a.kind === 'fresh') {
+      const id = r.nextId();
+      r.saveMessage(m, id);
+      createRequest(r, m, id, a.possibleDuplicate);
+      steps.push({ kind: 'processed', sourceId: m.sourceId, requestId: id });
     } else {
-      const pedido = r.pedido(a.pedidoId);
-      r.guardarMensaje(m, a.pedidoId);
-      if (pedido) aplicarExistente(r, m, pedido, a.motivo, a.confianza);
-      pasos.push({ clase: 'procesado', idOrigen: m.idOrigen, pedidoId: a.pedidoId });
+      const request = r.request(a.requestId);
+      r.saveMessage(m, a.requestId);
+      if (request) applyExisting(r, m, request, a.reason, a.confidence);
+      steps.push({ kind: 'processed', sourceId: m.sourceId, requestId: a.requestId });
     }
   }
-  return pasos;
+  return steps;
 }
 
 // La bandeja de demo usa el mismo motor, con una base en memoria que se descarta al terminar.
-export function procesarBandeja(mensajes: readonly MensajeEntrante[]): ResultadoIntake {
-  const db = abrirBaseEnMemoria();
+export function processInbox(messages: readonly IncomingMessage[]): IntakeResult {
+  const db = openBaseInMemory();
   try {
     db.exec('BEGIN');
-    avanzar(new RepoSqlite(db), mensajes);
+    advance(new RepoSqlite(db), messages);
     db.exec('COMMIT');
-    return leerResultado(db, ':memory:');
+    return readResult(db, ':memory:');
   } finally {
     db.close();
   }

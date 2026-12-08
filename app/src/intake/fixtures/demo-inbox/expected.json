@@ -1,0 +1,232 @@
+{
+  "requests": [
+    {
+      "messages": [
+        {
+          "sourceId": "m01@empresa.test",
+          "reason": "source"
+        },
+        {
+          "sourceId": "chat:c01",
+          "reason": "duplicate"
+        }
+      ],
+      "type": "nda",
+      "status": "received",
+      "requesters": [
+        "laura.gomez@empresa.test"
+      ],
+      "missingAtEntry": [],
+      "missing": []
+    },
+    {
+      "messages": [
+        {
+          "sourceId": "m02@empresa.test",
+          "reason": "source"
+        },
+        {
+          "sourceId": "chat:c02",
+          "reason": "duplicate"
+        },
+        {
+          "sourceId": "m11@empresa.test",
+          "reason": "duplicate"
+        }
+      ],
+      "type": "supplier",
+      "status": "received",
+      "requesters": [
+        "martin.ruiz@empresa.test",
+        "sofia.paz@empresa.test"
+      ],
+      "missingAtEntry": [],
+      "missing": []
+    },
+    {
+      "messages": [
+        {
+          "sourceId": "m03@empresa.test",
+          "reason": "source"
+        },
+        {
+          "sourceId": "chat:c03",
+          "reason": "duplicate"
+        }
+      ],
+      "type": "document_review",
+      "status": "received",
+      "requesters": [
+        "diego.alvarez@empresa.test"
+      ],
+      "missingAtEntry": [],
+      "missing": []
+    },
+    {
+      "messages": [
+        {
+          "sourceId": "m04@empresa.test",
+          "reason": "source"
+        },
+        {
+          "sourceId": "m05@empresa.test",
+          "reason": "thread"
+        }
+      ],
+      "type": "supplier",
+      "status": "received",
+      "requesters": [
+        "ana.torres@empresa.test"
+      ],
+      "missingAtEntry": [
+        "service_scope",
+        "term"
+      ],
+      "missing": []
+    },
+    {
+      "messages": [
+        {
+          "sourceId": "chat:c04",
+          "reason": "source"
+        },
+        {
+          "sourceId": "m06@empresa.test",
+          "reason": "id_in_subject"
+        }
+      ],
+      "type": "nda",
+      "status": "received",
+      "requesters": [
+        "martin.ruiz@empresa.test"
+      ],
+      "missingAtEntry": [
+        "counterparty",
+        "purpose"
+      ],
+      "missing": []
+    },
+    {
+      "messages": [
+        {
+          "sourceId": "chat:c05",
+          "reason": "source"
+        },
+        {
+          "sourceId": "chat:c06",
+          "reason": "thread"
+        }
+      ],
+      "type": "nda",
+      "status": "received",
+      "requesters": [
+        "laura.gomez@empresa.test"
+      ],
+      "missingAtEntry": [
+        "type"
+      ],
+      "missing": []
+    },
+    {
+      "messages": [
+        {
+          "sourceId": "m07@empresa.test",
+          "reason": "source"
+        }
+      ],
+      "type": "nda",
+      "status": "received",
+      "requesters": [
+        "diego.alvarez@empresa.test"
+      ],
+      "missingAtEntry": [],
+      "missing": []
+    },
+    {
+      "messages": [
+        {
+          "sourceId": "m08@empresa.test",
+          "reason": "source"
+        }
+      ],
+      "type": "nda",
+      "status": "received",
+      "requesters": [
+        "sofia.paz@empresa.test"
+      ],
+      "missingAtEntry": [],
+      "missing": []
+    },
+    {
+      "messages": [
+        {
+          "sourceId": "chat:c07",
+          "reason": "source"
+        }
+      ],
+      "type": "supplier",
+      "status": "incomplete",
+      "requesters": [
+        "martin.ruiz@empresa.test"
+      ],
+      "missingAtEntry": [
+        "term"
+      ],
+      "missing": [
+        "term"
+      ]
+    },
+    {
+      "messages": [
+        {
+          "sourceId": "m09@empresa.test",
+          "reason": "source"
+        },
+        {
+          "sourceId": "m10@empresa.test",
+          "reason": "thread"
+        }
+      ],
+      "type": "document_review",
+      "status": "received",
+      "requesters": [
+        "laura.gomez@empresa.test"
+      ],
+      "missingAtEntry": [
+        "attached_document"
+      ],
+      "missing": []
+    },
+    {
+      "messages": [
+        {
+          "sourceId": "m12@empresa.test",
+          "reason": "source"
+        }
+      ],
+      "type": "unknown",
+      "status": "incomplete",
+      "requesters": [
+        "ana.torres@empresa.test"
+      ],
+      "missingAtEntry": [
+        "type"
+      ],
+      "missing": [
+        "type"
+      ]
+    }
+  ],
+  "possibleDuplicates": [
+    {
+      "sourceId": "m07@empresa.test",
+      "sourceCandidate": "m01@empresa.test"
+    }
+  ],
+  "readErrors": [
+    {
+      "file": "chat/c08.json",
+      "reason": "unknown_author"
+    }
+  ]
+}

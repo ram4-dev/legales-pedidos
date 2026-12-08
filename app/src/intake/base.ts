@@ -1,97 +1,97 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { StatementSync } from 'node:sqlite';
-import type { EventoAuditoria, MensajeEntrante, Parecido, Pedido, ResultadoIntake } from './tipos.ts';
-import type { Listas, Repo } from './intake.ts';   // solo tipos: intake.ts importa este archivo
-import { palabras, textoDe } from './normalizar.ts';
+import type { AuditEvent, IncomingMessage, Similar, Request, IntakeResult } from './types.ts';
+import type { Lists, Repo } from './intake.ts';   // solo tipos: intake.ts importa este archivo
+import { words, textOf } from './normalize.ts';
 
 export class BaseIncompatible extends Error { override name = 'BaseIncompatible'; }
 
-export const VERSION = 3;   // 3: sin la tabla avisos (los avisos los arma Notificaciones a partir de los hechos)
+export const VERSION = 4;   // 4: English table and key names. 3: sin la tabla avisos (los avisos los arma Notificaciones a partir de los hechos)
 
 // Tabla -> clave de ResultadoIntake. Los nombres de tabla salen de esta constante, nunca de la entrada.
-export const LISTAS = [
-  ['fusiones', 'fusiones'],
-  ['posibles_duplicados', 'posiblesDuplicados'],
-  ['derivaciones', 'derivaciones'],
-  ['eventos', 'eventos'],
-] as const satisfies readonly (readonly [string, keyof Listas])[];
+export const LISTS = [
+  ['merges', 'merges'],
+  ['possible_duplicates', 'possibleDuplicates'],
+  ['referrals', 'referrals'],
+  ['events', 'events'],
+] as const satisfies readonly (readonly [string, keyof Lists])[];
 
-const TABLA: Readonly<Record<keyof Listas, string>> = Object.fromEntries(LISTAS.map(([t, k]) => [k, t])) as Record<keyof Listas, string>;
+const TABLE: Readonly<Record<keyof Lists, string>> = Object.fromEntries(LISTS.map(([t, k]) => [k, t])) as Record<keyof Lists, string>;
 
 // mensaje_palabras y pedido_adjuntos son índices para buscar candidatos a duplicado sin leer todo:
 // las palabras de cada mensaje (las mismas que usa el Jaccard) y los sha256 de los adjuntos de cada pedido.
-export const ESQUEMA = `
-  CREATE TABLE mensajes (
-    orden INTEGER PRIMARY KEY, id_origen TEXT NOT NULL UNIQUE, pedido_id TEXT NOT NULL,
-    cantidad_palabras INTEGER NOT NULL, json TEXT NOT NULL
+export const SCHEMA = `
+  CREATE TABLE messages (
+    position INTEGER PRIMARY KEY, source_id TEXT NOT NULL UNIQUE, request_id TEXT NOT NULL,
+    word_count INTEGER NOT NULL, json TEXT NOT NULL
   );
-  CREATE INDEX mensajes_por_pedido ON mensajes (pedido_id, orden);
-  CREATE TABLE mensaje_palabras (palabra TEXT NOT NULL, mensaje INTEGER NOT NULL, PRIMARY KEY (palabra, mensaje)) WITHOUT ROWID;
-  CREATE TABLE pedidos  (orden INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, json TEXT NOT NULL);
-  CREATE TABLE pedido_adjuntos (sha256 TEXT NOT NULL, pedido_id TEXT NOT NULL, PRIMARY KEY (sha256, pedido_id)) WITHOUT ROWID;
-  CREATE TABLE fusiones            (orden INTEGER PRIMARY KEY, json TEXT NOT NULL);
-  CREATE TABLE posibles_duplicados (orden INTEGER PRIMARY KEY, json TEXT NOT NULL);
-  CREATE TABLE derivaciones        (orden INTEGER PRIMARY KEY, pedido_id TEXT NOT NULL UNIQUE, json TEXT NOT NULL);
-  CREATE TABLE eventos             (orden INTEGER PRIMARY KEY, json TEXT NOT NULL);
-  CREATE TABLE errores_lectura (orden INTEGER PRIMARY KEY, archivo TEXT NOT NULL, motivo TEXT NOT NULL, UNIQUE (archivo, motivo));
-  CREATE TABLE cursores (fuente TEXT PRIMARY KEY, valor TEXT NOT NULL);
+  CREATE INDEX messages_by_request ON messages (request_id, position);
+  CREATE TABLE message_words (word TEXT NOT NULL, message INTEGER NOT NULL, PRIMARY KEY (word, message)) WITHOUT ROWID;
+  CREATE TABLE requests  (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, json TEXT NOT NULL);
+  CREATE TABLE request_attachments (sha256 TEXT NOT NULL, request_id TEXT NOT NULL, PRIMARY KEY (sha256, request_id)) WITHOUT ROWID;
+  CREATE TABLE merges            (position INTEGER PRIMARY KEY, json TEXT NOT NULL);
+  CREATE TABLE possible_duplicates (position INTEGER PRIMARY KEY, json TEXT NOT NULL);
+  CREATE TABLE referrals        (position INTEGER PRIMARY KEY, request_id TEXT NOT NULL UNIQUE, json TEXT NOT NULL);
+  CREATE TABLE events             (position INTEGER PRIMARY KEY, json TEXT NOT NULL);
+  CREATE TABLE read_errors (position INTEGER PRIMARY KEY, file TEXT NOT NULL, reason TEXT NOT NULL, UNIQUE (file, reason));
+  CREATE TABLE cursors (source TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
-export function formatearId(n: number): string {
+export function formatId(n: number): string {
   return `P-${String(n).padStart(4, '0')}`;
 }
 
-export function abrirBaseEnMemoria(): DatabaseSync {
+export function openBaseInMemory(): DatabaseSync {
   const db = new DatabaseSync(':memory:');
-  db.exec(`${ESQUEMA} PRAGMA user_version = ${VERSION};`);
+  db.exec(`${SCHEMA} PRAGMA user_version = ${VERSION};`);
   return db;
 }
 
-export function texto(v: unknown, tabla: string): string {
-  if (typeof v !== 'string') throw new BaseIncompatible(`La tabla ${tabla} tiene una columna que no es texto.`);
+export function text(v: unknown, table: string): string {
+  if (typeof v !== 'string') throw new BaseIncompatible(`La tabla ${table} tiene una columna que no es texto.`);
   return v;
 }
 
-function parsear(v: unknown, tabla: string, ruta: string): unknown {
-  const t = texto(v, tabla);
+function parse(v: unknown, table: string, path: string): unknown {
+  const t = text(v, table);
   try {
     return JSON.parse(t) as unknown;
   } catch {
-    throw new BaseIncompatible(`La base ${ruta} tiene una fila ilegible en ${tabla}.`);
+    throw new BaseIncompatible(`La base ${path} tiene una fila ilegible en ${table}.`);
   }
 }
 
-export function filas(db: DatabaseSync, tabla: string, ruta: string): unknown[] {
+export function rows(db: DatabaseSync, table: string, path: string): unknown[] {
   // `tabla` siempre viene de constantes de este archivo.
-  return db.prepare(`SELECT json FROM ${tabla} ORDER BY orden`).all().map((f) => parsear(f['json'], tabla, ruta));
+  return db.prepare(`SELECT json FROM ${table} ORDER BY position`).all().map((f) => parse(f['json'], table, path));
 }
 
 // El resultado completo, para el reporte. El procesamiento no lo usa.
-export function leerResultado(db: DatabaseSync, ruta: string): ResultadoIntake {
-  const pedidos = filas(db, 'pedidos', ruta);
-  const [fusiones, posiblesDuplicados, derivaciones, eventos] = LISTAS.map(([t]) => filas(db, t, ruta));
-  return { pedidos, fusiones, posiblesDuplicados, derivaciones, eventos } as ResultadoIntake;
+export function readResult(db: DatabaseSync, path: string): IntakeResult {
+  const requests = rows(db, 'requests', path);
+  const [merges, possibleDuplicates, referrals, events] = LISTS.map(([t]) => rows(db, t, path));
+  return { requests, merges, possibleDuplicates, referrals, events } as IntakeResult;
 }
 
 // Para el canal de hechos (solo lectura). 0 si no hay eventos.
-export function ultimoOrdenEventos(db: DatabaseSync): number {
-  return Number(db.prepare('SELECT coalesce(max(orden), 0) AS n FROM eventos').get()?.['n'] ?? 0);
+export function lastEventPosition(db: DatabaseSync): number {
+  return Number(db.prepare('SELECT coalesce(max(position), 0) AS n FROM events').get()?.['n'] ?? 0);
 }
 
 // Eventos con orden > desde, en orden. Un JSON ilegible es BaseIncompatible.
-export function eventosDesde(db: DatabaseSync, desde: number, ruta: string): { orden: number; evento: EventoAuditoria }[] {
-  return db.prepare('SELECT orden, json FROM eventos WHERE orden > ? ORDER BY orden').all(desde)
-    .map((f) => ({ orden: Number(f['orden']), evento: parsear(f['json'], 'eventos', ruta) as EventoAuditoria }));
+export function eventsSince(db: DatabaseSync, since: number, path: string): { position: number; event: AuditEvent }[] {
+  return db.prepare('SELECT position, json FROM events WHERE position > ? ORDER BY position').all(since)
+    .map((f) => ({ position: Number(f['position']), event: parse(f['json'], 'events', path) as AuditEvent }));
 }
 
 export class RepoSqlite implements Repo {
   #db: DatabaseSync;
-  #ruta: string;
+  #path: string;
   #sentencias = new Map<string, StatementSync>();
 
-  constructor(db: DatabaseSync, ruta = ':memory:') {
+  constructor(db: DatabaseSync, path = ':memory:') {
     this.#db = db;
-    this.#ruta = ruta;
+    this.#path = path;
   }
 
   #s(sql: string): StatementSync {
@@ -103,97 +103,97 @@ export class RepoSqlite implements Repo {
     return s;
   }
 
-  existeMensaje(idOrigen: string): boolean {
-    return this.#s('SELECT 1 FROM mensajes WHERE id_origen = ?').get(idOrigen) !== undefined;
+  messageExists(sourceId: string): boolean {
+    return this.#s('SELECT 1 FROM messages WHERE source_id = ?').get(sourceId) !== undefined;
   }
 
-  guardarMensaje(m: MensajeEntrante, pedidoId: string): void {
-    const ps = palabras(textoDe(m));
-    const { lastInsertRowid: orden } = this.#s('INSERT INTO mensajes (id_origen, pedido_id, cantidad_palabras, json) VALUES (?, ?, ?, ?)')
-      .run(m.idOrigen, pedidoId, ps.size, JSON.stringify(m));
-    const ins = this.#s('INSERT INTO mensaje_palabras (palabra, mensaje) VALUES (?, ?)');
-    for (const p of ps) ins.run(p, orden);
+  saveMessage(m: IncomingMessage, requestId: string): void {
+    const ps = words(textOf(m));
+    const { lastInsertRowid: position } = this.#s('INSERT INTO messages (source_id, request_id, word_count, json) VALUES (?, ?, ?, ?)')
+      .run(m.sourceId, requestId, ps.size, JSON.stringify(m));
+    const ins = this.#s('INSERT INTO message_words (word, message) VALUES (?, ?)');
+    for (const p of ps) ins.run(p, position);
   }
 
-  mensajesDe(pedidoId: string): MensajeEntrante[] {
-    return this.#s('SELECT json FROM mensajes WHERE pedido_id = ? ORDER BY orden').all(pedidoId)
-      .map((f) => parsear(f['json'], 'mensajes', this.#ruta) as MensajeEntrante);
+  messagesOf(requestId: string): IncomingMessage[] {
+    return this.#s('SELECT json FROM messages WHERE request_id = ? ORDER BY position').all(requestId)
+      .map((f) => parse(f['json'], 'messages', this.#path) as IncomingMessage);
   }
 
-  pedido(id: string): Pedido | undefined {
-    const f = this.#s('SELECT json FROM pedidos WHERE id = ?').get(id);
-    return f === undefined ? undefined : parsear(f['json'], 'pedidos', this.#ruta) as Pedido;
+  request(id: string): Request | undefined {
+    const f = this.#s('SELECT json FROM requests WHERE id = ?').get(id);
+    return f === undefined ? undefined : parse(f['json'], 'requests', this.#path) as Request;
   }
 
-  guardarPedido(p: Pedido): void {
-    this.#s('INSERT INTO pedidos (id, json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json')
+  saveRequest(p: Request): void {
+    this.#s('INSERT INTO requests (id, json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json')
       .run(p.id, JSON.stringify(p));
-    const ins = this.#s('INSERT OR IGNORE INTO pedido_adjuntos (sha256, pedido_id) VALUES (?, ?)');
-    for (const a of p.adjuntos) ins.run(a.sha256, p.id);
+    const ins = this.#s('INSERT OR IGNORE INTO request_attachments (sha256, request_id) VALUES (?, ?)');
+    for (const a of p.attachments) ins.run(a.sha256, p.id);
   }
 
   // Los IDs son contiguos (store.ts lo verifica antes de cada tanda): el siguiente es el último orden + 1.
-  siguienteId(): string {
-    const f = this.#s('SELECT coalesce(max(orden), 0) AS n FROM pedidos').get();
-    return formatearId(Number(f?.['n'] ?? 0) + 1);
+  nextId(): string {
+    const f = this.#s('SELECT coalesce(max(position), 0) AS n FROM requests').get();
+    return formatId(Number(f?.['n'] ?? 0) + 1);
   }
 
-  fueDerivado(pedidoId: string): boolean {
-    return this.#s('SELECT 1 FROM derivaciones WHERE pedido_id = ?').get(pedidoId) !== undefined;
+  wasReferred(requestId: string): boolean {
+    return this.#s('SELECT 1 FROM referrals WHERE request_id = ?').get(requestId) !== undefined;
   }
 
-  agregar<K extends keyof Listas>(lista: K, x: Listas[K]): void {
-    const tabla = TABLA[lista];
-    if (lista === 'derivaciones') {
-      this.#s(`INSERT INTO ${tabla} (pedido_id, json) VALUES (?, ?)`).run((x as Listas['derivaciones']).pedidoId, JSON.stringify(x));
+  add<K extends keyof Lists>(list: K, x: Lists[K]): void {
+    const table = TABLE[list];
+    if (list === 'referrals') {
+      this.#s(`INSERT INTO ${table} (request_id, json) VALUES (?, ?)`).run((x as Lists['referrals']).requestId, JSON.stringify(x));
     } else {
-      this.#s(`INSERT INTO ${tabla} (json) VALUES (?)`).run(JSON.stringify(x));
+      this.#s(`INSERT INTO ${table} (json) VALUES (?)`).run(JSON.stringify(x));
     }
   }
 
-  pedidoDeHilo(ids: readonly string[]): string | undefined {
+  threadRequest(ids: readonly string[]): string | undefined {
     if (ids.length === 0) return undefined;
     const f = this.#s(`
-      SELECT p.id FROM mensajes m JOIN pedidos p ON p.id = m.pedido_id
-      WHERE m.id_origen IN (SELECT value FROM json_each(?))
-      ORDER BY p.orden LIMIT 1`).get(JSON.stringify(ids));
-    return f === undefined ? undefined : texto(f['id'], 'pedidos');
+      SELECT p.id FROM messages m JOIN requests p ON p.id = m.request_id
+      WHERE m.source_id IN (SELECT value FROM json_each(?))
+      ORDER BY p.position LIMIT 1`).get(JSON.stringify(ids));
+    return f === undefined ? undefined : text(f['id'], 'requests');
   }
 
-  parecidos(ps: ReadonlySet<string>, hashes: ReadonlySet<string>): Parecido[] {
-    const porPedido = new Map<string, { orden: number; jaccard: number; adjunto: boolean }>();
-    const fila = (id: string, orden: number) => {
-      let x = porPedido.get(id);
+  similar(ps: ReadonlySet<string>, hashes: ReadonlySet<string>): Similar[] {
+    const byRequest = new Map<string, { position: number; jaccard: number; attachment: boolean }>();
+    const row = (id: string, position: number) => {
+      let x = byRequest.get(id);
       if (x === undefined) {
-        x = { orden, jaccard: 0, adjunto: false };
-        porPedido.set(id, x);
+        x = { position, jaccard: 0, attachment: false };
+        byRequest.set(id, x);
       }
       return x;
     };
     if (ps.size > 0) {
       // Por mensaje: cuántas palabras comparte con el candidato. El Jaccard se calcula acá con los mismos enteros.
-      const comunes = this.#s(`
-        SELECT m.pedido_id AS pedido, p.orden AS orden, m.cantidad_palabras AS n, c.comunes AS comunes
+      const common = this.#s(`
+        SELECT m.request_id AS request, p.position AS position, m.word_count AS n, c.common AS common
         FROM (
-          SELECT mensaje, count(*) AS comunes FROM mensaje_palabras
-          WHERE palabra IN (SELECT value FROM json_each(?)) GROUP BY mensaje
+          SELECT message, count(*) AS common FROM message_words
+          WHERE word IN (SELECT value FROM json_each(?)) GROUP BY message
         ) c
-        JOIN mensajes m ON m.orden = c.mensaje
-        JOIN pedidos p ON p.id = m.pedido_id`).all(JSON.stringify([...ps]));
-      for (const f of comunes) {
-        const c = Number(f['comunes']);
+        JOIN messages m ON m.position = c.message
+        JOIN requests p ON p.id = m.request_id`).all(JSON.stringify([...ps]));
+      for (const f of common) {
+        const c = Number(f['common']);
         const j = c / (ps.size + Number(f['n']) - c);
-        const x = fila(texto(f['pedido'], 'mensajes'), Number(f['orden']));
+        const x = row(text(f['request'], 'messages'), Number(f['position']));
         if (j > x.jaccard) x.jaccard = j;
       }
     }
     if (hashes.size > 0) {
-      const conAdjunto = this.#s(`
-        SELECT a.pedido_id AS pedido, p.orden AS orden FROM pedido_adjuntos a JOIN pedidos p ON p.id = a.pedido_id
+      const withAttachment = this.#s(`
+        SELECT a.request_id AS request, p.position AS position FROM request_attachments a JOIN requests p ON p.id = a.request_id
         WHERE a.sha256 IN (SELECT value FROM json_each(?))`).all(JSON.stringify([...hashes]));
-      for (const f of conAdjunto) fila(texto(f['pedido'], 'pedido_adjuntos'), Number(f['orden'])).adjunto = true;
+      for (const f of withAttachment) row(text(f['request'], 'request_attachments'), Number(f['position'])).attachment = true;
     }
-    return [...porPedido].sort(([, a], [, b]) => a.orden - b.orden)
-      .map(([pedidoId, x]) => ({ pedidoId, jaccard: x.jaccard, adjunto: x.adjunto }));
+    return [...byRequest].sort(([, a], [, b]) => a.position - b.position)
+      .map(([requestId, x]) => ({ requestId, jaccard: x.jaccard, attachment: x.attachment }));
   }
 }

@@ -1,38 +1,38 @@
-export interface UsuarioPublico { readonly id: string; readonly nombre: string; readonly rol: string; readonly tarea?: string }
-export interface Respuesta { readonly status: number; readonly cuerpo: unknown }
+export interface PublicUser { readonly id: string; readonly name: string; readonly role: string; readonly task?: string }
+export interface Response { readonly status: number; readonly body: unknown }
 
 // Identidad elegida: la única que el navegador manda en X-User.
-let identidad: string | null = null;
-export const fijarIdentidad = (id: string | null): void => { identidad = id; };
+let identity: string | null = null;
+export const setIdentity = (id: string | null): void => { identity = id; };
 
 // Un error de red da {status: 0}; la vista muestra «No se pudo conectar con el servidor».
-export async function pedir(metodo: string, ruta: string, cuerpo?: unknown): Promise<Respuesta> {
-  const cabeceras: Record<string, string> = { 'content-type': 'application/json' };
-  if (identidad !== null) cabeceras['X-User'] = identidad;
+export async function request(method: string, path: string, body?: unknown): Promise<Response> {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (identity !== null) headers['X-User'] = identity;
   try {
-    const init: RequestInit = { method: metodo, headers: cabeceras };
-    if (cuerpo !== undefined) init.body = JSON.stringify(cuerpo);
-    const r = await fetch(ruta, init);
-    const texto = await r.text();
-    let valor: unknown = null;
-    try { valor = texto === '' ? null : (JSON.parse(texto) as unknown); } catch { valor = null; }
-    return { status: r.status, cuerpo: valor };
+    const init: RequestInit = { method: method, headers: headers };
+    if (body !== undefined) init.body = JSON.stringify(body);
+    const r = await fetch(path, init);
+    const text = await r.text();
+    let value: unknown = null;
+    try { value = text === '' ? null : (JSON.parse(text) as unknown); } catch { value = null; }
+    return { status: r.status, body: value };
   } catch {
-    return { status: 0, cuerpo: null };
+    return { status: 0, body: null };
   }
 }
 
 // Baja un archivo con la misma identidad (X-User) y lo guarda con el nombre que manda el servidor.
-export async function descargar(ruta: string, porDefecto: string): Promise<number> {
+export async function download(path: string, byDefault: string): Promise<number> {
   try {
-    const r = await fetch(ruta, { headers: identidad === null ? {} : { 'X-User': identidad } });
+    const r = await fetch(path, { headers: identity === null ? {} : { 'X-User': identity } });
     if (r.status !== 200) return r.status;
-    const cabecera = r.headers.get('content-disposition') ?? '';
-    const utf8 = /filename\*=UTF-8''([^;]+)/.exec(cabecera)?.[1];
-    const nombre = utf8 !== undefined ? decodeURIComponent(utf8) : (/filename="([^"]+)"/.exec(cabecera)?.[1] ?? porDefecto);
+    const header = r.headers.get('content-disposition') ?? '';
+    const utf8 = /filename\*=UTF-8''([^;]+)/.exec(header)?.[1];
+    const name = utf8 !== undefined ? decodeURIComponent(utf8) : (/filename="([^"]+)"/.exec(header)?.[1] ?? byDefault);
     const url = URL.createObjectURL(await r.blob());
     const a = document.createElement('a');
-    a.href = url; a.download = nombre;
+    a.href = url; a.download = name;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
     return 200;
@@ -42,34 +42,34 @@ export async function descargar(ruta: string, porDefecto: string): Promise<numbe
 }
 
 // La entrega viaja como adjunto de la respuesta al hilo.
-export const descargarEntrega = (pedidoId: string): Promise<number> => descargar(`/api/entregas/${encodeURIComponent(pedidoId)}`, pedidoId);
+export const downloadDelivery = (requestId: string): Promise<number> => download(`/api/deliveries/${encodeURIComponent(requestId)}`, requestId);
 // Un adjunto del pedido: solo lo baja quien lo tomó.
-export const descargarAdjunto = (pedidoId: string, indice: number, nombre: string): Promise<number> =>
-  descargar(`/api/adjuntos/${encodeURIComponent(pedidoId)}/${indice}`, nombre);
+export const downloadAttachment = (requestId: string, index: number, name: string): Promise<number> =>
+  download(`/api/attachments/${encodeURIComponent(requestId)}/${index}`, name);
 
 // El mensaje tal como quedó en el buzón simulado de quien lo mandó (solo esa persona lo recibe).
 // Formato: «Asunto:» y «Adjuntos:» opcionales, una línea vacía y el texto.
-export interface TextoEnviado { readonly asunto?: string; readonly adjuntos: readonly string[]; readonly cuerpo: string }
-const textos = new Map<string, TextoEnviado>();
-export async function textoEnviado(mensaje: string): Promise<TextoEnviado | undefined> {
-  const clave = `${identidad ?? ''}>${mensaje}`;
-  const guardado = textos.get(clave);
-  if (guardado !== undefined) return guardado;
+export interface SentText { readonly subject?: string; readonly attachments: readonly string[]; readonly body: string }
+const texts = new Map<string, SentText>();
+export async function sentText(message: string): Promise<SentText | undefined> {
+  const key = `${identity ?? ''}>${message}`;
+  const saved = texts.get(key);
+  if (saved !== undefined) return saved;
   try {
-    const r = await fetch(`/api/simulador/enviados/${encodeURIComponent(mensaje)}`, { headers: identidad === null ? {} : { 'X-User': identidad } });
+    const r = await fetch(`/api/simulator/sent/${encodeURIComponent(message)}`, { headers: identity === null ? {} : { 'X-User': identity } });
     if (r.status !== 200) return undefined;
-    const crudo = await r.text();
-    const corte = crudo.indexOf('\n\n');
-    const encabezados = crudo.slice(0, corte < 0 ? 0 : corte).split('\n');
-    const valor = (nombre: string): string | undefined => encabezados.find((l) => l.startsWith(`${nombre}: `))?.slice(nombre.length + 2);
-    const asunto = valor('Asunto');
-    const adjuntos = valor('Adjuntos');
-    const t: TextoEnviado = {
-      ...(asunto === undefined ? {} : { asunto }),
-      adjuntos: adjuntos === undefined ? [] : adjuntos.split(', '),
-      cuerpo: corte < 0 ? crudo : crudo.slice(corte + 2),
+    const raw = await r.text();
+    const cut = raw.indexOf('\n\n');
+    const headings = raw.slice(0, cut < 0 ? 0 : cut).split('\n');
+    const value = (name: string): string | undefined => headings.find((l) => l.startsWith(`${name}: `))?.slice(name.length + 2);
+    const subject = value('Asunto');
+    const attachments = value('Adjuntos');
+    const t: SentText = {
+      ...(subject === undefined ? {} : { subject }),
+      attachments: attachments === undefined ? [] : attachments.split(', '),
+      body: cut < 0 ? raw : raw.slice(cut + 2),
     };
-    textos.set(clave, t);
+    texts.set(key, t);
     return t;
   } catch {
     return undefined;
@@ -77,20 +77,20 @@ export async function textoEnviado(mensaje: string): Promise<TextoEnviado | unde
 }
 
 // Archivos elegidos en el navegador, listos para mandar en el JSON del mensaje.
-export interface ArchivoElegido { readonly nombre: string; readonly tipoMime: string; readonly base64: string; readonly bytes: number }
-export async function leerArchivo(f: File): Promise<ArchivoElegido> {
+export interface ChosenFile { readonly name: string; readonly mimeType: string; readonly base64: string; readonly bytes: number }
+export async function readFile(f: File): Promise<ChosenFile> {
   const b = new Uint8Array(await f.arrayBuffer());
-  let binario = '';
-  for (let i = 0; i < b.length; i += 0x8000) binario += String.fromCharCode(...b.subarray(i, i + 0x8000));
-  return { nombre: f.name, tipoMime: f.type, base64: btoa(binario), bytes: b.length };
+  let binary = '';
+  for (let i = 0; i < b.length; i += 0x8000) binary += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return { name: f.name, mimeType: f.type, base64: btoa(binary), bytes: b.length };
 }
 
-export interface Envio {
-  readonly canal: string; readonly cuerpo: string; readonly asunto?: string; readonly respondeA?: string; readonly adjuntos?: readonly ArchivoElegido[];
+export interface Sending {
+  readonly channel: string; readonly body: string; readonly subject?: string; readonly repliesTo?: string; readonly attachments?: readonly ChosenFile[];
 }
-export async function enviarMensaje(e: Envio): Promise<Respuesta> {
-  const { adjuntos, ...resto } = e;
-  return pedir('POST', '/api/simulador/mensajes', adjuntos === undefined || adjuntos.length === 0
-    ? resto
-    : { ...resto, adjuntos: adjuntos.map(({ nombre, tipoMime, base64 }) => ({ nombre, tipoMime, base64 })) });
+export async function sendMessage(e: Sending): Promise<Response> {
+  const { attachments, ...rest } = e;
+  return request('POST', '/api/simulator/messages', attachments === undefined || attachments.length === 0
+    ? rest
+    : { ...rest, attachments: attachments.map(({ name, mimeType, base64 }) => ({ name, mimeType, base64 })) });
 }
