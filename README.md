@@ -80,7 +80,7 @@ docs/
   diagrama/
     legales-circuito.excalidraw   fuente editable del diagrama
     legales-circuito.png          imagen para leer en GitHub
-    generar_diagrama.py           genera el .excalidraw desde código
+    generar_diagrama.py           generador viejo: el .excalidraw ya se edita a mano, no lo corras
     construir_visor.py            arma un visor HTML editable
 app/             aplicación de pedidos: un paquete, un módulo por carpeta
   src/contrato/      tipos, reglas y datos ficticios que importan todos los módulos (#20)
@@ -92,8 +92,8 @@ app/             aplicación de pedidos: un paquete, un módulo por carpeta
   src/notificaciones/   bandeja de salida ficticia (#23)
   src/auditoria/     solo agregar (#23)
   src/metricas/      indicadores (#23)
-  src/servidor/      servicio app: el circuito, su estado, /api/* y los endpoints internos para la API de permisos (#33)
-api-permisos/    API de permisos obligatoria (3): servicio aparte que importa app/src/contrato y lee de app por HTTP (#22, #32)
+  src/servidor/      servicio app: el circuito, su estado, /api/* y la consulta de pedidos, que le pregunta a la API de permisos (#33)
+api-permisos/    API de permisos obligatoria (3): servicio aparte e interno que importa app/src/contrato; app le pregunta y nunca la llama al revés (#22, #32)
 front/           interfaz y proxy en el mismo origen; `npm start` levanta los tres servicios (#24, #33)
 metricas/        cómo sabemos si funciona (4)
 ```
@@ -101,11 +101,11 @@ metricas/        cómo sabemos si funciona (4)
 ## Ver y editar el diagrama
 
 - **En excalidraw.com:** menú → Abrir → `docs/diagrama/legales-circuito.excalidraw`.
+- **PNG del README:** después de editar, `cd docs/diagrama && PLAYWRIGHT=../../front/node_modules/playwright/index.js node exportar_png.mjs legales-circuito.excalidraw legales-circuito.png`.
 - **Visor local:**
 
   ```bash
   cd docs/diagrama
-  python3 generar_diagrama.py legales-circuito.excalidraw   # opcional: regenerar desde el código
   python3 construir_visor.py legales-circuito.excalidraw legales-circuito.html
   open legales-circuito.html
   ```

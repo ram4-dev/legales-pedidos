@@ -1,3 +1,5 @@
+# OJO: desde 2026-12-08 legales-circuito.excalidraw se edita a mano en excalidraw.com.
+# Correr este script pisa esos cambios. Queda como referencia.
 import json, random, sys
 
 random.seed(21)
