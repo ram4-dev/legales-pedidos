@@ -122,7 +122,7 @@ metricas/        cómo sabemos si funciona (4)
 
 ## Cómo se trabaja
 
-Los issues se parten y se resuelven con [rstack](https://github.com/ram4-dev/pstack/tree/main/rstack). Labels, comandos de verificación y reglas del repo: [`docs/issue-workflow.md`](docs/issue-workflow.md).
+Los issues se parten y se resuelven con [rstack](https://github.com/ram4-dev/rstack). Labels, comandos de verificación y reglas del repo: [`docs/issue-workflow.md`](docs/issue-workflow.md).
 
 ## Próximos pasos
 

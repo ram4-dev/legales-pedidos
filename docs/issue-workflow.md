@@ -1,6 +1,6 @@
 # Flujo de issues
 
-Este repo usa [rstack](https://github.com/ram4-dev/pstack/tree/main/rstack): `rstack:plan-issues` parte el trabajo en issues y `rstack:issue-worker` resuelve cada uno (research, diseño, specs, implementación, review, tests y PR). El plugin se activa solo al abrir el repo con Claude Code, por `.claude/settings.json`.
+Este repo usa [rstack](https://github.com/ram4-dev/rstack): `rstack:plan-issues` parte el trabajo en issues y `rstack:issue-worker` resuelve cada uno con los playbooks de `poteto-mode` y un review adversarial obligatorio antes de la PR. El plugin se activa solo al abrir el repo con Claude Code, por `.claude/settings.json`.
 
 Cómo se trabaja:
 
