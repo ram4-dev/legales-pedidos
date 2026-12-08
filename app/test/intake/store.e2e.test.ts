@@ -3,129 +3,129 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEMO } from './rutas-de-prueba.ts';
+import { DEMO } from './test-paths.ts';
 import { DatabaseSync } from 'node:sqlite';
-import { leerBandeja } from '../../src/intake/bandeja.ts';
-import { procesarBandeja } from '../../src/intake/intake.ts';
-import { abrirStore } from '../../src/intake/store.ts';
+import { readInbox } from '../../src/intake/inbox.ts';
+import { processInbox } from '../../src/intake/intake.ts';
+import { openStore } from '../../src/intake/store.ts';
 import type { Store } from '../../src/intake/store.ts';
-import type { MensajeEntrante } from '../../src/intake/tipos.ts';
+import type { IncomingMessage } from '../../src/intake/types.ts';
 
-const { mensajes, errores } = await leerBandeja(DEMO);
-const ordenDemo = (ms: MensajeEntrante[]) => [...ms].sort((a, b) =>
-  a.recibidoEn !== b.recibidoEn ? (a.recibidoEn < b.recibidoEn ? -1 : 1) : a.idOrigen < b.idOrigen ? -1 : a.idOrigen > b.idOrigen ? 1 : 0);
-const ordenados = ordenDemo(mensajes);
-const esperado = JSON.stringify(procesarBandeja(mensajes));
+const { messages, errors } = await readInbox(DEMO);
+const demoPosition = (ms: IncomingMessage[]) => [...ms].sort((a, b) =>
+  a.receivedAt !== b.receivedAt ? (a.receivedAt < b.receivedAt ? -1 : 1) : a.sourceId < b.sourceId ? -1 : a.sourceId > b.sourceId ? 1 : 0);
+const sorted = demoPosition(messages);
+const expected = JSON.stringify(processInbox(messages));
 
 const tmp = mkdtempSync(join(tmpdir(), 'store-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
-const nueva = () => join(tmp, `demo-${(n += 1)}.sqlite`);
+const fresh = () => join(tmp, `demo-${(n += 1)}.sqlite`);
 
-const TABLAS = ['mensajes', 'mensaje_palabras', 'pedidos', 'pedido_adjuntos', 'fusiones', 'posibles_duplicados', 'derivaciones', 'eventos', 'errores_lectura', 'cursores'];
-function volcado(ruta: string): string {
-  const db = new DatabaseSync(ruta);
+const TABLES = ['messages', 'message_words', 'requests', 'request_attachments', 'merges', 'possible_duplicates', 'referrals', 'events', 'read_errors', 'cursors'];
+function dump(path: string): string {
+  const db = new DatabaseSync(path);
   try {
-    return JSON.stringify(TABLAS.map((t) => db.prepare(`SELECT * FROM ${t}`).all()));
+    return JSON.stringify(TABLES.map((t) => db.prepare(`SELECT * FROM ${t}`).all()));
   } finally {
     db.close();
   }
 }
 
-function conStore<T>(ruta: string, f: (s: Store) => T): T {
-  const s = abrirStore(ruta);
+function withStore<T>(path: string, f: (s: Store) => T): T {
+  const s = openStore(path);
   try {
     return f(s);
   } finally {
-    s.cerrar();
+    s.close();
   }
 }
 
-test('CA-S6: la demo en una tanda da el mismo ResultadoIntake que procesarBandeja, 19 procesados y el error de c08', () => {
-  conStore(nueva(), (s) => {
-    const r = s.procesarNuevos({ mensajes, errores });
-    assert.equal(JSON.stringify(s.leerResultado()), esperado);
-    const procesados = r.filter((x) => x.clase === 'procesado');
-    assert.equal(procesados.length, 19);
-    assert.deepEqual(procesados.map((x) => x.idOrigen), ordenados.map((m) => m.idOrigen));
-    const pedidosDe = procesarBandeja(mensajes).pedidos;
-    for (const x of procesados) {
-      const dueno = pedidosDe.find((p) => p.mensajes.includes(x.idOrigen));
-      assert.equal(x.pedidoId, dueno?.id, x.idOrigen);
+test('CA-S6: the demo in one batch gives the same IntakeResult as processInbox, 19 processed and the c08 error', () => {
+  withStore(fresh(), (s) => {
+    const r = s.processNew({ messages, errors });
+    assert.equal(JSON.stringify(s.readResult()), expected);
+    const processed = r.filter((x) => x.kind === 'processed');
+    assert.equal(processed.length, 19);
+    assert.deepEqual(processed.map((x) => x.sourceId), sorted.map((m) => m.sourceId));
+    const requestsOf = processInbox(messages).requests;
+    for (const x of processed) {
+      const owner = requestsOf.find((p) => p.messages.includes(x.sourceId));
+      assert.equal(x.requestId, owner?.id, x.sourceId);
     }
-    assert.deepEqual(s.leerErroresLectura(), [{ archivo: 'chat/c08.json', motivo: 'autor_desconocido' }]);
+    assert.deepEqual(s.readReadErrors(), [{ file: 'chat/c08.json', reason: 'unknown_author' }]);
     assert.equal(r.length, 20);
-    assert.deepEqual(r.at(-1), { clase: 'error', archivo: 'chat/c08.json', motivo: 'autor_desconocido' });
+    assert.deepEqual(r.at(-1), { kind: 'error', file: 'chat/c08.json', reason: 'unknown_author' });
   });
 });
 
-test('CA-S7: reprocesar la demo da 19 ya_procesado, el mismo resultado y una sola fila de error; [...demo, ...demo] da 19 procesados', () => {
-  conStore(nueva(), (s) => {
-    s.procesarNuevos({ mensajes, errores });
-    const r = s.procesarNuevos({ mensajes, errores });
-    assert.equal(r.filter((x) => x.clase === 'ya_procesado').length, 19);
-    assert.equal(r.filter((x) => x.clase === 'procesado').length, 0);
-    assert.equal(JSON.stringify(s.leerResultado()), esperado);
-    assert.equal(s.leerErroresLectura().length, 1);
+test('CA-S7: reprocessing the demo gives 19 already_processed, the same result and a single error row; [...demo, ...demo] gives 19 processed', () => {
+  withStore(fresh(), (s) => {
+    s.processNew({ messages, errors });
+    const r = s.processNew({ messages, errors });
+    assert.equal(r.filter((x) => x.kind === 'already_processed').length, 19);
+    assert.equal(r.filter((x) => x.kind === 'processed').length, 0);
+    assert.equal(JSON.stringify(s.readResult()), expected);
+    assert.equal(s.readReadErrors().length, 1);
   });
-  conStore(nueva(), (s) => {
-    const r = s.procesarNuevos({ mensajes: [...mensajes, ...mensajes], errores });
-    assert.equal(r.filter((x) => x.clase === 'procesado').length, 19);
-    assert.equal(r.filter((x) => x.clase === 'ya_procesado').length, 19);
-    assert.equal(JSON.stringify(s.leerResultado()), esperado);
+  withStore(fresh(), (s) => {
+    const r = s.processNew({ messages: [...messages, ...messages], errors });
+    assert.equal(r.filter((x) => x.kind === 'processed').length, 19);
+    assert.equal(r.filter((x) => x.kind === 'already_processed').length, 19);
+    assert.equal(JSON.stringify(s.readResult()), expected);
   });
 });
 
-test('CA-S10: la demo ordenada partida en k = 0…19, y en tres tandas con reapertura, da el mismo resultado', () => {
+test('CA-S10: the sorted demo split at k = 0…19, and in three batches with reopening, gives the same result', () => {
   for (let k = 0; k <= 19; k++) {
-    conStore(nueva(), (s) => {
-      s.procesarNuevos({ mensajes: ordenados.slice(0, k), errores });
-      s.procesarNuevos({ mensajes: ordenados.slice(k), errores });
-      assert.equal(JSON.stringify(s.leerResultado()), esperado, `k = ${k}`);
+    withStore(fresh(), (s) => {
+      s.processNew({ messages: sorted.slice(0, k), errors });
+      s.processNew({ messages: sorted.slice(k), errors });
+      assert.equal(JSON.stringify(s.readResult()), expected, `k = ${k}`);
     });
   }
-  const ruta = nueva();
-  for (const [de, hasta] of [[0, 6], [6, 13], [13, 19]] as const) {
-    conStore(ruta, (s) => { s.procesarNuevos({ mensajes: ordenados.slice(de, hasta), errores }); });
+  const path = fresh();
+  for (const [from, until] of [[0, 6], [6, 13], [13, 19]] as const) {
+    withStore(path, (s) => { s.processNew({ messages: sorted.slice(from, until), errors }); });
   }
-  conStore(ruta, (s) => {
-    assert.equal(JSON.stringify(s.leerResultado()), esperado);
-    assert.equal(s.leerErroresLectura().length, 1);
+  withStore(path, (s) => {
+    assert.equal(JSON.stringify(s.readResult()), expected);
+    assert.equal(s.readReadErrors().length, 1);
   });
 });
 
-test('CA-S11: la demo en el orden de leerBandeja cortada en k = 12 da 12 pedidos (m06 llega antes que chat:c04)', () => {
-  const primera = conStore(nueva(), (s) => {
-    s.procesarNuevos({ mensajes: mensajes.slice(0, 12) });
-    return s.leerResultado().pedidos.map((p) => [p.id, p.mensajes[0]]);
+test('CA-S11: the demo in readInbox order cut at k = 12 gives 12 requests (m06 arrives before chat:c04)', () => {
+  const first = withStore(fresh(), (s) => {
+    s.processNew({ messages: messages.slice(0, 12) });
+    return s.readResult().requests.map((p) => [p.id, p.messages[0]]);
   });
-  assert.ok(primera.length > 0);
-  conStore(nueva(), (s) => {
-    s.procesarNuevos({ mensajes: mensajes.slice(0, 12) });
-    s.procesarNuevos({ mensajes: mensajes.slice(12) });
-    const pedidos = s.leerResultado().pedidos;
-    assert.equal(pedidos.length, 12);
-    assert.deepEqual(pedidos.slice(0, primera.length).map((p) => [p.id, p.mensajes[0]]), primera);
+  assert.ok(first.length > 0);
+  withStore(fresh(), (s) => {
+    s.processNew({ messages: messages.slice(0, 12) });
+    s.processNew({ messages: messages.slice(12) });
+    const requests = s.readResult().requests;
+    assert.equal(requests.length, 12);
+    assert.deepEqual(requests.slice(0, first.length).map((p) => [p.id, p.messages[0]]), first);
   });
 });
 
-test('CA-S14: un fallo a mitad de la escritura deja las 10 tablas idénticas, el cursor anterior y el store usable', () => {
-  const ruta = nueva();
-  conStore(ruta, (s) => {
-    s.procesarNuevos({ mensajes: ordenados.slice(0, 5), cursores: { demo: 'a' } });
-    const otra = new DatabaseSync(ruta);
-    otra.exec(`CREATE TRIGGER falla BEFORE INSERT ON eventos WHEN (SELECT count(*) FROM eventos) >= 10 BEGIN SELECT RAISE(ABORT, 'falla'); END;`);
-    otra.close();
-    const antes = volcado(ruta);
-    const resto = { mensajes: ordenados.slice(5), errores, cursores: { demo: 'b' } };
-    assert.throws(() => s.procesarNuevos(resto));
-    assert.equal(volcado(ruta), antes);
-    assert.equal(s.leerCursor('demo'), 'a');
-    const drop = new DatabaseSync(ruta);
-    drop.exec('DROP TRIGGER falla');
+test('CA-S14: a failure halfway through the write leaves the 10 tables identical, the previous cursor and the store usable', () => {
+  const path = fresh();
+  withStore(path, (s) => {
+    s.processNew({ messages: sorted.slice(0, 5), cursors: { demo: 'a' } });
+    const other = new DatabaseSync(path);
+    other.exec(`CREATE TRIGGER failure BEFORE INSERT ON events WHEN (SELECT count(*) FROM events) >= 10 BEGIN SELECT RAISE(ABORT, 'failure'); END;`);
+    other.close();
+    const before = dump(path);
+    const rest = { messages: sorted.slice(5), errors, cursors: { demo: 'b' } };
+    assert.throws(() => s.processNew(rest));
+    assert.equal(dump(path), before);
+    assert.equal(s.readCursor('demo'), 'a');
+    const drop = new DatabaseSync(path);
+    drop.exec('DROP TRIGGER failure');
     drop.close();
-    s.procesarNuevos(resto);
-    assert.equal(JSON.stringify(s.leerResultado()), esperado);
-    assert.equal(s.leerCursor('demo'), 'b');
+    s.processNew(rest);
+    assert.equal(JSON.stringify(s.readResult()), expected);
+    assert.equal(s.readCursor('demo'), 'b');
   });
 });

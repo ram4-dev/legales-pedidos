@@ -1,45 +1,45 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEMO } from './rutas-de-prueba.ts';
-import { parecidoDe } from './ayudas.ts';
-import type { VistaPedido } from './ayudas.ts';
-import { leerBandeja } from '../../src/intake/bandeja.ts';
-import { avanzar } from '../../src/intake/intake.ts';
-import { abrirBaseEnMemoria, RepoSqlite } from '../../src/intake/base.ts';
-import { candidatoDe } from '../../src/intake/similitud.ts';
+import { DEMO } from './test-paths.ts';
+import { similarOf } from './helpers.ts';
+import type { RequestView } from './helpers.ts';
+import { readInbox } from '../../src/intake/inbox.ts';
+import { advance } from '../../src/intake/intake.ts';
+import { openBaseInMemory, RepoSqlite } from '../../src/intake/base.ts';
+import { candidateOf } from '../../src/intake/similarity.ts';
 
 
-test('parecidos por SQL da el mismo Jaccard y adjunto que comparar contra cada pedido, y descarta solo los que no comparten nada', async () => {
-  const { mensajes } = await leerBandeja(DEMO);
-  const db = abrirBaseEnMemoria();
+test('similar via SQL gives the same Jaccard and attachment as comparing against each request, and drops only those that share nothing', async () => {
+  const { messages } = await readInbox(DEMO);
+  const db = openBaseInMemory();
   const repo = new RepoSqlite(db);
-  avanzar(repo, mensajes);
-  const ids = db.prepare('SELECT id FROM pedidos ORDER BY orden').all().map((f) => String(f['id']));
-  const vistas: VistaPedido[] = ids.map((id) => {
-    const p = repo.pedido(id)!;
-    return { id, tipo: p.tipo, solicitantes: p.solicitantes, mensajes: repo.mensajesDe(id), hashes: new Set(p.adjuntos.map((a) => a.sha256)) };
+  advance(repo, messages);
+  const ids = db.prepare('SELECT id FROM requests ORDER BY position').all().map((f) => String(f['id']));
+  const views: RequestView[] = ids.map((id) => {
+    const p = repo.request(id)!;
+    return { id, type: p.type, requesters: p.requesters, messages: repo.messagesOf(id), hashes: new Set(p.attachments.map((a) => a.sha256)) };
   });
-  for (const m of mensajes) {
-    const c = candidatoDe(m);
-    const esperado = vistas.map((v) => parecidoDe(c, v)).filter((x) => x.jaccard > 0 || x.adjunto);
-    assert.deepEqual(repo.parecidos(c.palabras, c.hashes), esperado, m.idOrigen);
+  for (const m of messages) {
+    const c = candidateOf(m);
+    const expected = views.map((v) => similarOf(c, v)).filter((x) => x.jaccard > 0 || x.attachment);
+    assert.deepEqual(repo.similar(c.words, c.hashes), expected, m.sourceId);
   }
   db.close();
 });
 
-test('procesar un mensaje nuevo no lee la tabla de mensajes entera', () => {
-  const db = abrirBaseEnMemoria();
+test('processing a new message does not read the whole messages table', () => {
+  const db = openBaseInMemory();
   const repo = new RepoSqlite(db);
-  const planes: string[] = [];
+  const plans: string[] = [];
   for (const sql of [
-    'SELECT 1 FROM mensajes WHERE id_origen = ?',
-    "SELECT p.id FROM mensajes m JOIN pedidos p ON p.id = m.pedido_id WHERE m.id_origen IN (SELECT value FROM json_each('[]')) ORDER BY p.orden LIMIT 1",
-    'SELECT json FROM mensajes WHERE pedido_id = ? ORDER BY orden',
-    "SELECT m.pedido_id FROM (SELECT mensaje, count(*) AS comunes FROM mensaje_palabras WHERE palabra IN (SELECT value FROM json_each('[]')) GROUP BY mensaje) c JOIN mensajes m ON m.orden = c.mensaje JOIN pedidos p ON p.id = m.pedido_id",
+    'SELECT 1 FROM messages WHERE source_id = ?',
+    "SELECT p.id FROM messages m JOIN requests p ON p.id = m.request_id WHERE m.source_id IN (SELECT value FROM json_each('[]')) ORDER BY p.position LIMIT 1",
+    'SELECT json FROM messages WHERE request_id = ? ORDER BY position',
+    "SELECT m.request_id FROM (SELECT message, count(*) AS common FROM message_words WHERE word IN (SELECT value FROM json_each('[]')) GROUP BY message) c JOIN messages m ON m.position = c.message JOIN requests p ON p.id = m.request_id",
   ]) {
-    for (const f of db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all()) planes.push(String(f['detail']));
+    for (const f of db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all()) plans.push(String(f['detail']));
   }
-  assert.ok(repo.siguienteId() === 'P-0001');
-  assert.ok(!planes.some((d) => /^SCAN m\b|^SCAN mensajes\b/.test(d)), planes.join('\n'));
+  assert.ok(repo.nextId() === 'P-0001');
+  assert.ok(!plans.some((d) => /^SCAN m\b|^SCAN messages\b/.test(d)), plans.join('\n'));
   db.close();
 });

@@ -1,8 +1,8 @@
 # app
 
-`app/` es la aplicación de pedidos de Legales. Hoy tiene el contrato (`src/contrato/`: los tipos y los datos ficticios que importan todos los módulos, más el contrato con la API de permisos, que vive en el paquete neutro [`contrato/`](../contrato/README.md) de la raíz), el Triage (`src/triage/`, mock sin estado) y el Gestor de pedidos (`src/gestor/`, en memoria y con mocks sin estado para tests), el lector común de hechos (`src/lectura/`), los módulos transversales de #23 (`src/notificaciones/`, `src/auditoria/`, `src/metricas/`) y el servicio app (`src/servidor/`, #33), que los conecta en un servidor HTTP. Cada módulo nuevo va en su carpeta de `src/`.
+`app/` is the Legal request application. Today it has the contract (`src/contract/`: the types and fictitious data imported by every module, plus the contract with the permissions API, which lives in the neutral [`contract/`](../contract/README.md) package at the root), Triage (`src/triage/`, stateless mock) and the request Manager (`src/manager/`, in memory and with stateless mocks for tests), the shared event reader (`src/reader/`), the cross-cutting modules from #23 (`src/notifications/`, `src/audit/`, `src/metrics/`) and the app service (`src/server/`, #33), which wires them into an HTTP server. Each new module goes in its own folder under `src/`.
 
-## Comandos
+## Commands
 
 ```bash
 cd app
@@ -11,142 +11,142 @@ npm run typecheck
 npm test
 ```
 
-## Qué exporta el contrato
+## What the contract exports
 
-`src/contrato/index.ts` re-exporta todo, incluido el paquete neutro `contrato/` de la raíz (lo que app comparte con la API de permisos: estados, faltantes, `Usuario` y roles, `FichaEstado`, `HechoPermisos`, `cursor`/`numeroDeCursor`, las rutas internas, la firma y la forma de cada pregunta y respuesta):
+`src/contract/index.ts` re-exports everything, including the neutral `contract/` package at the root (what app shares with the permissions API: statuses, missing fields, `User` and roles, `RequestSummary`, `PermissionsEvent`, `cursor`/`cursorNumber`, the internal routes, the signature and the shape of each question and answer):
 
-- **Vocabulario**: canales, tipos de pedido, motivos de fusión, acciones del Intake y las rutas de cada estado.
-- **Hechos**: `HechoIntake`, `HechoGestor` y `HechoPermisos`, la interfaz `FuenteHechos<H>` con `leerDesde(cursor)`, y `cursor`/`numeroDeCursor` para el formato del cursor. Los hechos nunca llevan contenido.
-- **Gestor**: `decidir` (función pura de transición e idempotencia por `requestId`), `huellaDe`, `ComandoGestor`, `PedidoGestor` y la interfaz `Gestor`.
-- **Lecturas para la consulta**: `LecturaEstado` y `LecturaContenido` (con `DetallePedido`, `ContenidoPedido` y `AdjuntoVisible`: el contenido que solo ve quien tomó el pedido). Las reglas de permisos (`QUE_VE`, `rolSobre`, `camposVisibles`) no están en app: viven solo en `api-permisos/src/reglas.ts`.
-- **Cliente de permisos** (`cliente-permisos.ts`): `llamarInterno`, `decisorHttp`, `fuenteHechosHttp` y `leerPersonas`, que firman por dentro y niegan si permisos falla.
-- **Documentos**: `RepositorioDocumentos`, `VersionDocumento` y `linkInterno`.
-- **Datos ficticios**: `FICHAS` y `HECHOS_EJEMPLO`, con correos `empresa.test`. Las 11 personas (con el admin `irene`) ya no están acá: son el registro de la API de permisos (`api-permisos/src/personas.ts`), y app recibe una copia por `GET /interno/permisos/personas`.
+- **Vocabulary**: channels, request types, merge reasons, Intake actions and the tracks of each status.
+- **Events**: `IntakeEvent`, `ManagerEvent` and `PermissionsEvent`, the `EventSource<H>` interface with `readSince(cursor)`, and `cursor`/`cursorNumber` for the cursor format. Events never carry content.
+- **Manager**: `decide` (pure transition function, idempotent by `commandId`), `fingerprintOf`, `ManagerCommand`, `ManagerRequest` and the `Manager` interface.
+- **Reads for the query**: `StatusRead` and `ContentRead` (with `RequestDetail`, `RequestContent` and `VisibleAttachment`: the content only the person who took the request sees). The permission rules (`WHAT_SEES`, `roleOn`, `visibleFields`) are not in app: they live only in `permissions-api/src/rules.ts`.
+- **Permissions client** (`permissions-client.ts`): `callInternal`, `httpDecider`, `httpEventSource` and `readPeople`, which sign internally and deny if permissions fails.
+- **Documents**: `DocumentRepository`, `DocumentVersion` and `internalLink`.
+- **Fictitious data**: `SUMMARIES` and `EXAMPLE_EVENTS`, with `empresa.test` emails. The 11 people (including the admin `irene`) are no longer here: they are the permissions API registry (`permissions-api/src/people.ts`), and app receives a copy through `GET /internal/permissions/people`.
 
 ## Triage (`src/triage/`)
 
-Es un mock sin estado: una consulta a una tabla a partir del input, con datos ficticios fijos.
+It is a stateless mock: a lookup in a table based on the input, with fixed fictitious data.
 
-`comandosDeTriage(hecho)` traduce un hecho `derivado_a_triage` del Intake en dos comandos del Gestor: `ingresar` y `asignar_ruta`. Cualquier otro hecho da una lista vacía. Las reglas son un supuesto a validar con Legales y se cambian en `CRITERIOS_POR_TIPO`:
+`triageCommands(event)` turns an Intake `referred_to_triage` event into two Manager commands: `enter` and `assign_track`. Any other event gives an empty list. The rules are an assumption to validate with Legal and are changed in `CRITERIA_BY_TYPE`:
 
-| Tipo | Plantilla aprobada | Cambios de la contraparte | Revisión especializada | Ruta |
+| Type | Approved template | Counterparty changes | Specialized review | Track |
 |---|---|---|---|---|
-| `nda` | sí | no | no | `plantilla` |
-| `proveedor` | no | no | no | `redaccion` |
-| `revision_documento` | no | sí | sí | `revision_especializada` |
+| `nda` | yes | no | no | `template` |
+| `supplier` | no | no | no | `drafting` |
+| `document_review` | no | yes | yes | `specialized_review` |
 
-## Despacho (`src/despacho/`)
+## Dispatch (`src/dispatch/`)
 
-`comandosDeDespacho(pedidos, usuarios)` es puro y sin estado; `usuarios` es la copia del registro de personas de la API de permisos. Por cada pedido del Gestor que está en una ruta sin responsable (recién derivado por el Triage o escalado), devuelve un `tomar` a nombre de la persona de Legales de esa tarea con menos pedidos activos (en ruta o listos para entregar; los completados no cuentan). Si empatan, va la primera del registro. El `requestId` es `despacho:<pedido>:<estado>`, así que repetir el despacho no asigna dos veces. Si nadie tiene esa tarea, el pedido queda sin responsable. Es un punto de partida: el dispatcher real (disponibilidad, especialidad, prioridad) lo reemplaza.
+`dispatchCommands(requests, users)` is pure and stateless; `users` is the copy of the permissions API people registry. For every Manager request that is on a track with no assignee (just referred by Triage or escalated), it returns a `take` for the Legal person of that task with the fewest active requests (on a track or ready for delivery; completed ones do not count). On a tie, the first one in the registry wins. The `commandId` is `dispatch:<request>:<status>`, so running dispatch again does not assign twice. If nobody has that task, the request stays without an assignee. It is a starting point: the real dispatcher (availability, specialty, priority) replaces it.
 
-## Gestor (`src/gestor/`)
+## Manager (`src/manager/`)
 
-Hay dos versiones del Gestor.
+There are two versions of the Manager.
 
-**En memoria** (`memoria.ts`, la que usa el servicio app): `crearGestorEnMemoria` y `crearRepositorioEnMemoria` guardan pedidos, hechos y versiones en el proceso, aplican `decidir` (transiciones, idempotencia por `requestId`) y se pierden al reiniciar.
+**In memory** (`memory.ts`, the one the app service uses): `createManagerInMemory` and `createRepositoryInMemory` keep requests, events and versions in the process, apply `decide` (transitions, idempotency by `commandId`) and are lost on restart.
 
-**Registro de pedidos** (`consulta.ts`, mock): el Gestor es quien responde por un pedido. El Intake le entrega cada pedido que crea o cambia (`procesarNuevos(tanda, entregar)`), incluidos los incompletos, y `crearRegistroMock` guarda una copia y responde `pedido(id)`, `pedidos()`, `detalle(id)` y `adjunto(id, i)`, sumando el estado del Gestor en memoria. Nadie le pregunta al Intake por un pedido.
+**Request log** (`query.ts`, mock): the Manager is the one that answers for a request. The Intake hands it every request it creates or changes (`processNew(batch, deliver)`), including incomplete ones, and `createMockLog` keeps a copy and answers `request(id)`, `requests()`, `detail(id)` and `attachment(id, i)`, adding the status from the in-memory Manager. Nobody asks the Intake about a request.
 
-**Mocks sin estado** (para tests): `crearGestor` y `crearRepositorioMock` siguen como mocks sin estado: responden con el input o con datos ficticios fijos, y nada se guarda entre llamadas. El Triage también es un mock sin estado.
-
-```ts
-const g = crearGestor({ ahora: () => new Date().toISOString() });
-```
-
-- `ejecutar(comando)` siempre devuelve `aplicado`, con el pedido y el hecho armados a partir del comando.
-- `cola(ruta)` devuelve una lista fija de pedidos ficticios por ruta.
-- `ficha(id)` devuelve la ficha de `FICHAS` con ese id, o `undefined`.
-- `leerDesde(cursor)` devuelve los hechos del Gestor de `HECHOS_EJEMPLO` con `null` y una lista vacía con otro cursor.
-- `crearRepositorioMock()` (`documentos.ts`) implementa `RepositorioDocumentos` sin guardar: sube la versión 1 con el input y lee datos ficticios fijos.
-
-## Cómo se comparte el contrato
-
-Ningún paquete hermano importa `app/`. Lo que app comparte con la API de permisos está en el paquete neutro `contrato/` de la raíz, con `"type": "module"`, que los dos importan por ruta relativa y con extensión. `front/` no importa nada: habla con el servicio app por HTTP.
+**Stateless mocks** (for tests): `createManager` and `createMockRepository` remain stateless mocks: they answer with the input or with fixed fictitious data, and nothing is kept between calls. Triage is also a stateless mock.
 
 ```ts
-import { RUTA_CAMPOS, consultaCampos } from '../../contrato/src/index.ts';
+const g = createManager({ now: () => new Date().toISOString() });
 ```
 
-`npm ci` en `contrato/` alcanza para su typecheck y sus tests (`npm run typecheck`, `npm test`). Los tests de app usan la API de permisos en proceso (`test/permisos-falso.ts`: sus reglas y su registro de personas, sin HTTP); `app/src` nunca importa `api-permisos/` (lo verifica `test/modulos/independencia.test.ts`).
+- `run(command)` always returns `applied`, with the request and the event built from the command.
+- `queue(track)` returns a fixed list of fictitious requests per track.
+- `summary(id)` returns the `SUMMARIES` entry with that id, or `undefined`.
+- `readSince(cursor)` returns the Manager events from `EXAMPLE_EVENTS` with `null`, and an empty list with any other cursor.
+- `createMockRepository()` (`documents.ts`) implements `DocumentRepository` without storing anything: it uploads version 1 from the input and reads fixed fictitious data.
 
-## Notificaciones, auditoría y métricas
+## How the contract is shared
 
-Los tres módulos de #23 reciben las fuentes de hechos (`FuenteHechos`) y exponen `sincronizar()`:
+No sibling package imports `app/`. What app shares with the permissions API is in the neutral `contract/` package at the root, with `"type": "module"`, which both import by relative path with the extension. `front/` imports nothing: it talks to the app service over HTTP.
 
 ```ts
-import { crearNotificaciones } from './src/notificaciones/index.ts';
-import { crearAuditoria } from './src/auditoria/index.ts';
-import { crearMetricas } from './src/metricas/index.ts';
-
-const notificaciones = crearNotificaciones({ intake, gestor });   // lee intake y gestor
-const auditoria = crearAuditoria({ intake, gestor, permisos });   // lee los tres orígenes
-const metricas = crearMetricas({ intake, gestor, permisos });     // lee los tres orígenes
-
-await notificaciones.sincronizar();   // { clase: 'ok', nuevos }
-notificaciones.bandeja();             // qué se le avisaría a quién
-await auditoria.sincronizar();
-auditoria.entradas({ pedidoId: 'P-0001' });
-await metricas.sincronizar();
-metricas.calcular();                  // los indicadores
+import { FIELDS_PATH, fieldQuery } from '../../contract/src/index.ts';
 ```
 
-- **`sincronizar()`** lee los hechos nuevos desde el cursor de cada origen, los aplica y recién entonces confirma los cursores. Leer dos veces los mismos hechos no cambia nada (un hecho se cuenta una sola vez), y dos llamadas a la vez comparten la misma lectura.
-- **`cursor_invalido` y `hecho_invalido`** no confirman nada: ni los cursores ni los hechos de los otros orígenes. Una fuente que falla deja el estado como estaba.
-- **`src/lectura/`** es el lector compartido: funciones puras y sin estado (`leerNuevos`, `claveDeHecho`, `compararHechos`, `unaALaVez`) que usan los tres módulos.
-- **Notificaciones**: la bandeja de salida es ficticia. Las notificaciones solo se registran y no envían nada: ni correo ni chat. `redactarAviso(n)` (`src/notificaciones/mensaje.ts`) arma el texto que recibiría el solicitante (`titulo` y `mensaje`): para `faltan_datos`, un renglón por dato con la etiqueta que el Intake lee en la respuesta («Contraparte:», «Propósito:», «Objeto del servicio:», «Plazo:») y, si falta el tipo, las tres opciones. Un `faltan_datos` con `reiterado: true` es la repregunta: el solicitante contestó el pedido de datos y no completó nada, y `redactarAviso` arma «Recibimos tu respuesta, pero todavía nos falta…». La genera el circuito del servicio app, que es quien sabe que el mensaje contestaba ese pedido (el Intake no repregunta: un «gracias» en el hilo no es una respuesta). Una fusión por duplicado (`mensaje_asociado` con motivo `duplicado`) avisa a quien mandó el mensaje con el motivo `duplicado`: «Ya teníamos este pedido como P-0001. Sumamos tu mensaje ahí…», sin contenido. Las fusiones por hilo o por ID no avisan, porque la persona ya respondió en ese pedido. Para `completado`, `redactarAviso(n, adjunto)` nombra el documento que va adjunto a la respuesta («Va adjunto P-0001-v2.»). Usa solo ID, estado y nombres de campo.
-- **Auditoría**: solo agrega. No hay editar, borrar ni reemplazar una entrada.
-- **Métricas**: calculan los indicadores a partir de los hechos; los que todavía no se pueden calcular están en `PENDIENTES` y en [`../metricas/README.md`](../metricas/README.md).
-- **Todo vive en memoria** y se pierde al reiniciar; no hay base de datos.
-- **Privacidad**: ninguna salida lleva contenido del contrato (asunto, cuerpo, valores de campos ni adjuntos). Solo ID, estado, quién, qué acción y cuándo; los correos `empresa.test` solo salen como destinatario (`para`) de la bandeja.
+`npm ci` in `contract/` is enough for its typecheck and tests (`npm run typecheck`, `npm test`). The app tests use the permissions API in-process (`test/fake-permissions.ts`: its rules and its people registry, without HTTP); `app/src` never imports `permissions-api/` (checked by `test/modules/independence.test.ts`).
 
-## Servicio app (`src/servidor/`)
+## Notifications, audit and metrics
 
-Un servidor HTTP con el circuito y su estado (#33). `crearCircuito` (`circuito.ts`) arma el Intake en `:memory:`, el Gestor y el repositorio en memoria, Triage, Despacho, Notificaciones, Auditoría y Métricas, y guarda lo que no es de ningún módulo: el buzón simulado, los bytes de los adjuntos y las repreguntas. Lo que cambia el estado y las lecturas que no pueden ver un estado a medias corren de a una, en una sola cadena de promesas (`enSerie`), también la ficha y el detalle de una consulta. Dentro de `enSerie` solo hay trabajo local: ninguna operación tiene tomada la cola mientras espera una llamada HTTP a la API de permisos, así las demás siguen mientras una espera su decisión (lo prueba `test/servidor/cola.test.ts`). La API de permisos nunca le pide nada a app: no hay forma de que los dos servicios se esperen entre sí.
+The three modules from #23 receive the event sources (`EventSource`) and expose `sync()`:
 
-`http.ts` atiende:
+```ts
+import { createNotifications } from './src/notifications/index.ts';
+import { createAudit } from './src/audit/index.ts';
+import { createMetrics } from './src/metrics/index.ts';
 
-- `/api/*`: las rutas de la interfaz, con `X-User` (ver la tabla de [`front/README.md`](../front/README.md)). El tablero, los adjuntos, la entrega y «mis pedidos» los decide la API de permisos con `DecisorPermisos` (`decisorHttp` del contrato, vía `/interno/permisos/visibles` y `/interno/permisos/acceso`): app saca una foto en `enSerie`, suelta la cola y pregunta. Si la API no responde o responde fuera de contrato, esas pantallas quedan vacías o en 404 y stderr dice `app: permisos no decidió, se niega`. **Límite conocido:** con más de ~4000 pedidos la consulta por lote pasa el tope de 1 MiB (`TOPE_CONSULTA`), permisos responde 404 y app niega: el tablero y «mis pedidos» quedan vacíos.
-- `GET /pedidos/{id}/estado` y `GET /pedidos/{id}`: la consulta de un pedido (ver «Consulta de un pedido»).
-- Cualquier otra ruta, también `/` y `/interno/*`: `404 {"error":"no encontrado"}`. app no sirve la interfaz ni atiende rutas internas: es la que pregunta.
+const notifications = createNotifications({ intake, manager });          // reads intake and manager
+const audit = createAudit({ intake, manager, permissions });             // reads the three sources
+const metrics = createMetrics({ intake, manager, permissions });         // reads the three sources
 
-### Consulta de un pedido
+await notifications.sync();   // { kind: 'ok', fresh }
+notifications.inbox();        // who would be told what
+await audit.sync();
+audit.entries({ requestId: 'P-0001' });
+await metrics.sync();
+metrics.compute();            // the indicators
+```
 
-`GET /pedidos/{id}/estado` y `GET /pedidos/{id}` (`consulta.ts`) son las rutas públicas de la consigna. app lee la ficha del Gestor en `enSerie`, suelta la cola y le pregunta a la API de permisos qué campos ve ese usuario (`POST /interno/permisos/campos`, con la ficha en la pregunta, o `null` si el pedido no existe). Permisos decide y deja el hecho de acceso; app responde solo con esos campos. El detalle (contenido y adjuntos) se lee solo si permisos dejó ver `contenido` o `adjuntos`, y se copia clave por clave.
+- **`sync()`** reads the new events from each source's cursor, applies them and only then commits the cursors. Reading the same events twice changes nothing (an event counts only once), and two concurrent calls share the same read.
+- **`invalid_cursor` and `invalid_event`** commit nothing: neither the cursors nor the events from the other sources. A failing source leaves the state as it was.
+- **`src/reader/`** is the shared reader: pure, stateless functions (`readNew`, `eventKey`, `compareEvents`, `oneAtATime`) used by the three modules.
+- **Notifications**: the outbox is fictitious. Notifications are only recorded and send nothing: no email, no chat. `draftNotice(n)` (`src/notifications/message.ts`) builds the text the requester would receive (`title` and `message`): for `missing_data`, one line per field with the label the Intake reads in the reply («Contraparte:», «Propósito:», «Objeto del servicio:», «Plazo:») and, if the type is missing, the three options. A `missing_data` with `repeated: true` is the follow-up: the requester answered the data request without completing anything, and `draftNotice` builds «We got your reply, but … we still need…». It is produced by the app service flow, which is the one that knows the message was answering that request (the Intake does not ask again: a «gracias» in the thread is not an answer). A duplicate merge (`message_associated` with reason `duplicate`) notifies the person who sent the message with reason `duplicate`: «We already had this request as P-0001. We added your message to it…», without content. Merges by thread or by ID do not notify, because the person already replied on that request. For `completed`, `draftNotice(n, attachment)` names the document attached to the reply. It uses only the ID, the status and field names.
+- **Audit**: append only. There is no way to edit, delete or replace an entry.
+- **Metrics**: compute the indicators from the events; the ones that cannot be computed yet are in `PENDING` and in [`../metrics/README.md`](../metrics/README.md).
+- **Everything lives in memory** and is lost on restart; there is no database.
+- **Privacy**: no output carries contract content (subject, body, field values or attachments). Only ID, status, who, what action and when; `empresa.test` emails only appear as the recipient (`to`) in the outbox.
 
-- La identidad sale de `X-User` (ids del registro de personas de la API de permisos, comparación exacta). Sin `X-User`, desconocido o repetido, se pregunta con `usuario: null` y la respuesta es el 404.
-- Quien no puede ver el pedido recibe `404 {"error":"no encontrado"}`, con el mismo status, cuerpo y headers (salvo `Date`) que un ID inexistente, un ID mal formado o un método distinto de `GET`. También es el 404 si la API de permisos no responde o responde fuera de contrato (`app: permisos no decidió, se niega`) y ante cualquier error (`app: error inesperado`): nunca un 500.
-- `/estado` nunca trae contenido ni adjuntos, ni para el responsable. Nunca se sirven los bytes del documento.
+## App service (`src/server/`)
+
+An HTTP server with the flow and its state (#33). `createCircuit` (`circuit.ts`) builds the Intake in `:memory:`, the in-memory Manager and repository, Triage, Dispatch, Notifications, Audit and Metrics, and keeps what belongs to no module: the simulated mailbox, the attachment bytes and the follow-up requests. Whatever changes state, and the reads that must not see a half-done state, run one at a time in a single promise chain (`inSeries`), including the summary and the detail of a query. Inside `inSeries` there is only local work: no operation holds the queue while waiting for an HTTP call to the permissions API, so the others keep going while one waits for its decision (tested in `test/server/queue.test.ts`). The permissions API never asks app for anything: there is no way for the two services to wait on each other.
+
+`http.ts` serves:
+
+- `/api/*`: the interface routes, with `X-User` (see the table in [`front/README.md`](../front/README.md)). The board, attachments, delivery and «my requests» are decided by the permissions API through `PermissionsDecider` (the contract's `httpDecider`, via `/internal/permissions/visible` and `/internal/permissions/access`): app takes a snapshot in `inSeries`, releases the queue and asks. If the API does not answer or answers outside the contract, those screens stay empty or return 404, and stderr says `app: permissions did not decide, denying`. **Known limit:** with more than ~4000 requests the batch query goes over the 1 MiB cap (`QUERY_CAP`), permissions answers 404 and app denies: the board and «my requests» stay empty.
+- `GET /requests/{id}/status` and `GET /requests/{id}`: the query of one request (see «Querying a request»).
+- Any other route, including `/` and `/internal/*`: `404 {"error":"not found"}`. app does not serve the interface or internal routes: it is the one that asks.
+
+### Querying a request
+
+`GET /requests/{id}/status` and `GET /requests/{id}` (`query.ts`) are the public routes from the assignment. app reads the Manager summary in `inSeries`, releases the queue and asks the permissions API which fields that user sees (`POST /internal/permissions/fields`, with the summary in the question, or `null` if the request does not exist). Permissions decides and records the access event; app answers with those fields only. The detail (content and attachments) is read only if permissions allowed `content` or `attachments`, and it is copied key by key.
+
+- The identity comes from `X-User` (ids from the permissions API people registry, exact match). With no `X-User`, an unknown one or a repeated one, the question goes with `user: null` and the answer is the 404.
+- Whoever cannot see the request gets `404 {"error":"not found"}`, with the same status, body and headers (except `Date`) as a nonexistent ID, a malformed ID or a method other than `GET`. It is also the 404 if the permissions API does not answer or answers outside the contract (`app: permissions did not decide, denying`) and on any error (`app: unexpected error`): never a 500.
+- `/status` never includes content or attachments, not even for the assignee. The document bytes are never served.
 
 ```bash
-curl -i -H 'X-User: laura' http://127.0.0.1:8023/pedidos/P-0001/estado   # o por el front, en 127.0.0.1:8024
-curl -i -H 'X-User: carla' http://127.0.0.1:8023/pedidos/P-0001
+curl -i -H 'X-User: laura' http://127.0.0.1:8023/requests/P-0001/status   # or through the front, on 127.0.0.1:8024
+curl -i -H 'X-User: carla' http://127.0.0.1:8023/requests/P-0001
 ```
 
-| Prueba | Pedido | Respuesta esperada |
+| Test | Request | Expected response |
 |---|---|---|
-| A · autorizada | `GET /pedidos/{id}/estado` como su solicitante | 200 con `{id, estado, responsable, falta}`, sin contenido ni adjuntos |
-| B · no autorizada | `GET /pedidos/{id}/estado` como `beto` (otra área) | 404 `{error: "no encontrado"}`, con el mismo status, cuerpo y headers (salvo `Date`) que `GET /pedidos/P-9999/estado` |
+| A · authorized | `GET /requests/{id}/status` as its requester | 200 with `{id, status, assignee, missing}`, no content or attachments |
+| B · unauthorized | `GET /requests/{id}/status` as `beto` (another area) | 404 `{error: "not found"}`, with the same status, body and headers (except `Date`) as `GET /requests/P-9999/status` |
 
-`GET /pedidos/{id}` devuelve además `contenido` (campos y versiones) y `adjuntos` (nombre, tipo y tamaño) solo para quien tiene el pedido asignado.
+`GET /requests/{id}` also returns `content` (fields and versions) and `attachments` (name, type and size) only for the person the request is assigned to.
 
-Auditoría y Métricas leen los hechos de acceso de la API de permisos con `fuenteHechosHttp` (`FuenteHechos<HechoPermisos>`, de `/interno/permisos/hechos`), a través de un espejo local (`espejo-permisos.ts`): `/api/auditoria` y `/api/metricas` primero miran que sea un admin, después traen lo nuevo al espejo fuera de la cola (una lectura a la vez) y recién entonces, en `enSerie`, sincronizan y responden. Si la API de permisos no responde, `/api/auditoria` y `/api/metricas` dan `500 {"error":"error interno"}` y stderr dice `app: error inesperado`.
+Audit and Metrics read the permissions API access events with `httpEventSource` (`EventSource<PermissionsEvent>`, from `/internal/permissions/events`), through a local mirror (`permissions-mirror.ts`): `/api/audit` and `/api/metrics` first check that the user is an admin, then pull what is new into the mirror outside the queue (one read at a time) and only then, in `inSeries`, sync and answer. If the permissions API does not answer, `/api/audit` and `/api/metrics` return `500 {"error":"internal error"}` and stderr says `app: unexpected error`.
 
-`main.ts` lee el entorno y escucha solo en `127.0.0.1`. Lo levanta `cd front && npm start` junto con los otros dos servicios; solo: `SECRETO_SERVICIOS=<secreto> node src/servidor/main.ts`.
+`main.ts` reads the environment and listens only on `127.0.0.1`. It is started by `cd front && npm start` together with the other two services; on its own: `SERVICES_SECRET=<secret> node src/server/main.ts`.
 
-| Variable | Por defecto | Si falta o es inválida |
+| Variable | Default | If missing or invalid |
 |---|---|---|
-| `PUERTO` | `8023` | `app: PUERTO inválido` |
-| `URL_PERMISOS` | `http://127.0.0.1:8022` | `app: URL_PERMISOS inválida` |
-| `SECRETO_SERVICIOS` | ninguno | `app: falta SECRETO_SERVICIOS` o `app: SECRETO_SERVICIOS inválido` |
+| `PORT` | `8023` | `app: invalid PORT` |
+| `PERMISSIONS_URL` | `http://127.0.0.1:8022` | `app: invalid PERMISSIONS_URL` |
+| `SERVICES_SECRET` | none | `app: missing SERVICES_SECRET` or `app: invalid SERVICES_SECRET` |
 
-Con un error termina con código 1 y esa línea, sin el valor; con el puerto ocupado, `app: no se pudo escuchar en el puerto <n>`. Al arrancar imprime `app escuchando en http://127.0.0.1:<puerto>`.
+On an error it exits with code 1 and that line, without the value; with the port taken, `app: could not listen on port <n>`. On start it prints `app listening on http://127.0.0.1:<port>`.
 
-**`recibir` y la base del Intake.** El Intake de app vive en `:memory:` y app no acepta una ruta de base, así que ningún otro proceso puede abrirla. `npm run recibir` sigue siendo un proceso aparte con su propia base (`--base`), que app nunca abre: no hay dos procesos escribiendo la misma base, y no hace falta un lock entre procesos. Cuando app tenga base persistente, el bucle de `recibir` va a correr dentro del proceso de app (un solo escritor), no al lado.
+**`receive` and the Intake database.** The app Intake lives in `:memory:` and app does not accept a database path, so no other process can open it. `npm run receive` is still a separate process with its own database (`--base`), which app never opens: there are never two processes writing the same database, and no cross-process lock is needed. When app has a persistent database, the `receive` loop will run inside the app process (a single writer), not next to it.
 
-## Reglas
+## Rules
 
-- El contrato no importa nada fuera de su carpeta, salvo el paquete neutro `contrato/` de la raíz: ni `node:*` ni paquetes.
-- Los módulos de #23 importan solo el contrato y `src/lectura/`; ninguno importa a otro.
-- Los hechos nunca llevan contenido (asunto, cuerpo, campos, adjuntos, texto ni `idOrigen`).
-- Si la API de permisos no deja ver ningún campo, es el 404: no se distingue «no existe» de «no tenés permiso».
-- Solo el responsable actual de un pedido ve su contenido y sus adjuntos.
+- The contract imports nothing outside its folder, except the neutral `contract/` package at the root: no `node:*` and no packages.
+- The #23 modules import only the contract and `src/reader/`; none imports another.
+- Events never carry content (subject, body, fields, attachments, text or `sourceId`).
+- If the permissions API allows no field, it is the 404: «does not exist» and «you have no permission» look the same.
+- Only the current assignee of a request sees its content and attachments.

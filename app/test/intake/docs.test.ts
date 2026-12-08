@@ -2,66 +2,66 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { APP, SRC_INTAKE } from './rutas-de-prueba.ts';
+import { APP, SRC_INTAKE } from './test-paths.ts';
 
-const leer = (ruta: string) => readFileSync(ruta, 'utf8');
+const read = (path: string) => readFileSync(path, 'utf8');
 
-test('CA-S5: el .gitignore raíz ignora *.sqlite, *.sqlite-*, *.db y *.db-*', () => {
-  const lineas = leer(join(APP, '..', '.gitignore')).split(/\r?\n/).map((l) => l.trim());
-  for (const patron of ['*.sqlite', '*.sqlite-*', '*.db', '*.db-*']) {
-    assert.ok(lineas.includes(patron), `falta ${patron}`);
+test('CA-S5: the root .gitignore ignores *.sqlite, *.sqlite-*, *.db and *.db-*', () => {
+  const lines = read(join(APP, '..', '.gitignore')).split(/\r?\n/).map((l) => l.trim());
+  for (const pattern of ['*.sqlite', '*.sqlite-*', '*.db', '*.db-*']) {
+    assert.ok(lines.includes(pattern), `missing ${pattern}`);
   }
 });
 
-test('CA-S19: el README documenta INTAKE_BASE, la API, la regla de fuera de orden, que la base tiene contenido y que va en infraestructura aprobada', () => {
-  const readme = leer(join(SRC_INTAKE, 'README.md'));
-  for (const s of ['INTAKE_BASE', 'abrirStore', 'procesarNuevos', 'leerCursor', 'infraestructura aprobada', '0600', 'contenido', 'fuera de orden']) {
+test('CA-S19: the README documents INTAKE_BASE, the API, the out-of-order rule, that the database holds content and that it goes on approved infrastructure', () => {
+  const readme = read(join(SRC_INTAKE, 'README.md'));
+  for (const s of ['INTAKE_BASE', 'openStore', 'processNew', 'readCursor', 'approved infrastructure', '0600', 'content', 'out-of-order']) {
     assert.ok(readme.includes(s), `falta «${s}»`);
   }
-  assert.ok(!readme.includes('todo el estado vive en memoria'));
+  assert.ok(!readme.includes('all the state lives in memory'));
 });
 
-test('CA-G32: el README explica la app interna, qué pedirle a IT, cómo autorizar, las variables y cómo correr recibir', () => {
-  const readme = leer(join(SRC_INTAKE, 'README.md'));
-  const cadenas = [
-    'Recepción desde Gmail', 'npm run autorizar-gmail', 'npm run recibir', '--una-vez', '--intervalo', '--importar',
-    '--credenciales', 'GMAIL_CLIENT_ID', 'GMAIL_CLIENT_SECRET', 'GMAIL_REFRESH_TOKEN', 'GMAIL_CREDENCIALES',
-    'gmail.readonly', 'Internal', 'Desktop app', 'IT', 'chmod 600', 'Recibidos', '500', 'refresh_invalido',
-    'delegación de dominio',
+test('CA-G32: the README explains the internal app, what to ask IT for, how to authorize, the variables and how to run receive', () => {
+  const readme = read(join(SRC_INTAKE, 'README.md'));
+  const strings = [
+    'Receiving from Gmail', 'npm run authorize-gmail', 'npm run receive', '--once', '--interval', '--import',
+    '--credentials', 'GMAIL_CLIENT_ID', 'GMAIL_CLIENT_SECRET', 'GMAIL_REFRESH_TOKEN', 'GMAIL_CREDENTIALS',
+    'gmail.readonly', 'Internal', 'Desktop app', 'IT', 'chmod 600', 'Inbox', '500', 'invalid_refresh',
+    'domain-wide delegation',
   ];
-  for (const s of cadenas) assert.ok(readme.includes(s), `falta «${s}»`);
-  assert.ok(readme.toLowerCase().includes('revocar'), 'falta «revocar»');
-  assert.ok(!readme.includes('la lectura de Gmail (#14)'));
-  const pendiente = readme.slice(readme.indexOf('## Pendiente'));
-  const linea14 = pendiente.split(/\r?\n/).find((l) => l.includes('[#14]'));
-  assert.ok(linea14 !== undefined, 'falta la línea de [#14] en «Pendiente»');
-  assert.ok(linea14.includes('hecho'), 'la línea de [#14] en «Pendiente» no dice «hecho»');
+  for (const s of strings) assert.ok(readme.includes(s), `missing «${s}»`);
+  assert.ok(readme.toLowerCase().includes('revoke'), 'missing «revoke»');
+  assert.ok(!readme.includes('reading Gmail (#14)'));
+  const pending = readme.slice(readme.indexOf('## Pending'));
+  const line14 = pending.split(/\r?\n/).find((l) => l.includes('[#14]'));
+  assert.ok(line14 !== undefined, 'missing the [#14] line in «Pending»');
+  assert.ok(line14.includes('done'), 'the [#14] line in «Pending» does not say «done»');
 });
 
-test('CA-P23: el README marca #15 como hecho solo como ciclo simulado, y no promete variables ni comandos de una conexión que no existe', () => {
-  const readme = leer(join(SRC_INTAKE, 'README.md'));
-  const pendiente = readme.slice(readme.indexOf('## Pendiente'));
-  const linea15 = pendiente.split(/\r?\n/).find((l) => l.includes('[#15]'));
-  assert.ok(linea15 !== undefined, 'falta la línea de [#15] en «Pendiente»');
-  for (const s of ['hecho', 'simulado', 'gmail-avisos.ts', 'sin conexión', 'recibir', 'fuera de alcance']) {
-    assert.ok(linea15.includes(s), `la línea de [#15] en «Pendiente» no dice «${s}»`);
+test('CA-P23: the README marks #15 as done only as a simulated cycle, and does not promise variables or commands for a connection that does not exist', () => {
+  const readme = read(join(SRC_INTAKE, 'README.md'));
+  const pending = readme.slice(readme.indexOf('## Pending'));
+  const line15 = pending.split(/\r?\n/).find((l) => l.includes('[#15]'));
+  assert.ok(line15 !== undefined, 'missing the [#15] line in «Pending»');
+  for (const s of ['done', 'simulated', 'gmail-notices.ts', 'no connection', 'receive', 'out of scope']) {
+    assert.ok(line15.includes(s), `the [#15] line in «Pending» does not say «${s}»`);
   }
-  const prohibidas = [
+  const forbidden = [
     'GMAIL_' + 'PUBSUB', 'gcloud ' + 'pubsub', '--con' + '-avisos', 'scope' + '_faltante', 'sin_refresh' + '_token',
-    'todavía no están ' + 'conectados', 'Avisos por ' + 'Pub/Sub',
+    'todavía no están ' + 'conectados', 'Avisos por ' + 'Pub/Sub', 'not connected ' + 'yet', 'Notices via ' + 'Pub/Sub',
     'GOCSPX' + '-', 'ya29' + '.', 'google' + 'usercontent', 'PRIVATE' + ' KEY',
   ];
-  for (const prohibida of prohibidas) assert.ok(!readme.includes(prohibida), `el README no debe contener «${prohibida}»`);
+  for (const word of forbidden) assert.ok(!readme.includes(word), `the README must not contain «${word}»`);
 });
 
-test('CA-C3: el README del Intake documenta leerDesde, cursor_invalido y que los hechos no llevan contenido', () => {
-  const readme = leer(join(SRC_INTAKE, 'README.md'));
-  const inicio = readme.indexOf('## Estado persistente (para conectores)');
-  assert.ok(inicio >= 0, 'falta la sección «Estado persistente (para conectores)»');
-  const resto = readme.slice(inicio + 1);
-  const fin = resto.search(/\n## /);
-  const seccion = fin < 0 ? resto : resto.slice(0, fin);
-  for (const s of ['leerDesde(cursor)', 'cursor_invalido', 'FuenteHechos<HechoIntake>', 'asunto', 'cuerpo', 'valores de campos', 'adjuntos', 'idOrigen']) {
-    assert.ok(seccion.includes(s), `falta «${s}» en «Estado persistente (para conectores)»`);
+test('CA-C3: the Intake README documents readSince, invalid_cursor and that events carry no content', () => {
+  const readme = read(join(SRC_INTAKE, 'README.md'));
+  const start = readme.indexOf('## Persistent state (for connectors)');
+  assert.ok(start >= 0, 'missing section «Persistent state (for connectors)»');
+  const rest = readme.slice(start + 1);
+  const end = rest.search(/\n## /);
+  const section = end < 0 ? rest : rest.slice(0, end);
+  for (const s of ['readSince(cursor)', 'invalid_cursor', 'EventSource<IntakeEvent>', 'subject', 'body', 'field values', 'attachments', 'sourceId']) {
+    assert.ok(section.includes(s), `missing «${s}» in «Persistent state (for connectors)»`);
   }
 });

@@ -1,169 +1,169 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { request } from 'node:http';
+import { request as httpRequest } from 'node:http';
 import { connect } from 'node:net';
 import type { ServerResponse } from 'node:http';
-import { levantar, pedir, puertoLibre, servicioFalso } from './ayudas.ts';
-import type { Falso, Recibido } from './ayudas.ts';
+import { launch, request, freePort, fakeService } from './helpers.ts';
+import type { Fake, Received } from './helpers.ts';
 
-const CUERPO_502 = '{"error":"servicio no disponible"}';
-const BINARIO = randomBytes(4096);
+const BODY_502 = '{"error":"service unavailable"}';
+const BINARY = randomBytes(4096);
 
-// Un app falso que contesta con su nombre; /bin devuelve bytes con cabeceras de descarga. Detrás del front no hay otro servicio.
-async function conFalsos<T>(f: (puerto: number, app: Falso, avisos: string[]) => Promise<T>): Promise<T> {
-  const responder = (nombre: string) => (r: Recibido, res: ServerResponse): void => {
-    if (r.ruta.includes('/bin')) {
+// A fake app that answers with its name; /bin returns bytes with download headers. There is no other service behind the front.
+async function withFake<T>(f: (port: number, app: Fake, notices: string[]) => Promise<T>): Promise<T> {
+  const reply = (name: string) => (r: Received, res: ServerResponse): void => {
+    if (r.path.includes('/bin')) {
       res.writeHead(200, {
-        'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="contrato-ñ.bin"',
-        'content-length': String(BINARIO.length), 'x-content-type-options': 'nosniff', 'cache-control': 'no-store',
+        'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="contract-ñ.bin"',
+        'content-length': String(BINARY.length), 'x-content-type-options': 'nosniff', 'cache-control': 'no-store',
       });
-      res.end(BINARIO);
+      res.end(BINARY);
       return;
     }
-    res.setHeader('x-servicio', nombre);
+    res.setHeader('x-service', name);
     res.setHeader('set-cookie', ['a=1', 'b=2']);
-    res.writeHead(r.ruta.includes('falta') ? 404 : 207, { 'content-type': 'application/json; charset=utf-8', connection: 'keep-alive' });
-    res.end(JSON.stringify({ servicio: nombre, metodo: r.metodo }));
+    res.writeHead(r.path.includes('missing') ? 404 : 207, { 'content-type': 'application/json; charset=utf-8', connection: 'keep-alive' });
+    res.end(JSON.stringify({ service: name, method: r.method }));
   };
-  const app = await servicioFalso(responder('app'));
-  const s = await levantar(app.url);
+  const app = await fakeService(reply('app'));
+  const s = await launch(app.url);
   try {
-    return await f(s.puerto, app, s.avisos);
-  } finally { await s.cerrar(); await app.cerrar(); }
+    return await f(s.port, app, s.notices);
+  } finally { await s.close(); await app.close(); }
 }
 
-const xUsers = (crudas: readonly string[]): string[] => crudas.flatMap((v, i) => (i % 2 === 0 && v.toLowerCase() === 'x-user' ? [crudas[i + 1] ?? ''] : []));
+const xUsers = (raw: readonly string[]): string[] => raw.flatMap((v, i) => (i % 2 === 0 && v.toLowerCase() === 'x-user' ? [raw[i + 1] ?? ''] : []));
 
-test('#33: /api/* y /pedidos/* van a app con método, ruta cruda, query y cada copia de X-User; vuelven status, cabeceras y cuerpo', async () => {
-  await conFalsos(async (puerto, app, avisos) => {
-    const r = await pedir(puerto, { ruta: '/api/auditoria?pedidoId=P-0001&x=%2e%2e', xUser: ['irene', 'laura'] });
+test('#33: /api/* and /requests/* go to app with method, raw path, query and every copy of X-User; status, headers and body come back', async () => {
+  await withFake(async (port, app, notices) => {
+    const r = await request(port, { path: '/api/audit?requestId=P-0001&x=%2e%2e', xUser: ['irene', 'laura'] });
     assert.equal(r.status, 207);
-    assert.equal(r.texto, '{"servicio":"app","metodo":"GET"}');
-    assert.equal(r.cabeceras['x-servicio'], 'app');
-    assert.deepEqual(r.cabeceras['set-cookie'], ['a=1', 'b=2']);
-    assert.equal(r.cabeceras['content-type'], 'application/json; charset=utf-8');
-    assert.deepEqual(app.recibidos.map((x) => [x.metodo, x.ruta, xUsers(x.crudas)]), [['GET', '/api/auditoria?pedidoId=P-0001&x=%2e%2e', ['irene', 'laura']]]);
+    assert.equal(r.text, '{"service":"app","method":"GET"}');
+    assert.equal(r.headers['x-service'], 'app');
+    assert.deepEqual(r.headers['set-cookie'], ['a=1', 'b=2']);
+    assert.equal(r.headers['content-type'], 'application/json; charset=utf-8');
+    assert.deepEqual(app.received.map((x) => [x.method, x.path, xUsers(x.raw)]), [['GET', '/api/audit?requestId=P-0001&x=%2e%2e', ['irene', 'laura']]]);
 
-    const e = await pedir(puerto, { ruta: '/pedidos/P-0001/estado', xUser: 'laura' });
-    assert.equal(JSON.parse(e.texto).servicio, 'app');
-    const f = await pedir(puerto, { ruta: '/pedidos/falta', xUser: 'beto' });
-    assert.equal(f.status, 404, 'un 404 del servicio vuelve tal cual');
-    assert.deepEqual(app.recibidos.slice(1).map((x) => [x.ruta, xUsers(x.crudas)]), [['/pedidos/P-0001/estado', ['laura']], ['/pedidos/falta', ['beto']]]);
-    assert.deepEqual(avisos, []);
+    const e = await request(port, { path: '/requests/P-0001/status', xUser: 'laura' });
+    assert.equal(JSON.parse(e.text).service, 'app');
+    const f = await request(port, { path: '/requests/missing', xUser: 'beto' });
+    assert.equal(f.status, 404, 'a 404 from the service comes back as is');
+    assert.deepEqual(app.received.slice(1).map((x) => [x.path, xUsers(x.raw)]), [['/requests/P-0001/status', ['laura']], ['/requests/missing', ['beto']]]);
+    assert.deepEqual(notices, []);
   });
 });
 
-test('#33: la ruta viaja sin normalizar: .., %2e y barras dobles llegan iguales a app', async () => {
-  await conFalsos(async (puerto, app) => {
-    for (const ruta of ['/api/../pedidos/P-0001', '/api/%2e%2e/x', '/api//doble']) await pedir(puerto, { ruta, xUser: 'laura' });
-    await pedir(puerto, { ruta: '/pedidos/../api/usuarios', xUser: 'laura' });
-    assert.deepEqual(app.recibidos.map((x) => x.ruta), ['/api/../pedidos/P-0001', '/api/%2e%2e/x', '/api//doble', '/pedidos/../api/usuarios']);
+test('#33: the path travels unnormalized: .., %2e and double slashes reach app unchanged', async () => {
+  await withFake(async (port, app) => {
+    for (const path of ['/api/../requests/P-0001', '/api/%2e%2e/x', '/api//double']) await request(port, { path, xUser: 'laura' });
+    await request(port, { path: '/requests/../api/users', xUser: 'laura' });
+    assert.deepEqual(app.received.map((x) => x.path), ['/api/../requests/P-0001', '/api/%2e%2e/x', '/api//double', '/requests/../api/users']);
   });
 });
 
-test('#33: el cuerpo y su content-type llegan iguales; sin X-User no se inventa ninguno; otras cabeceras del navegador no pasan', async () => {
-  await conFalsos(async (puerto, app) => {
-    const cuerpo = { canal: 'chat', cuerpo: 'Necesito un NDA ñ', adjuntos: [{ nombre: 'a.txt', base64: BINARIO.toString('base64') }] };
-    const r = await pedir(puerto, { metodo: 'POST', ruta: '/api/simulador/mensajes', cuerpo });
-    assert.equal(JSON.parse(r.texto).metodo, 'POST');
-    const recibido = app.recibidos[0];
-    assert.ok(recibido !== undefined);
-    assert.equal(recibido.cuerpo.toString('utf8'), JSON.stringify(cuerpo));
-    const nombres = recibido.crudas.filter((_, i) => i % 2 === 0).map((n) => n.toLowerCase());
-    assert.ok(nombres.includes('content-type') && nombres.includes('content-length'));
-    assert.deepEqual(xUsers(recibido.crudas), []);
-    await new Promise<void>((resolver, rechazar) => {
-      const req = request({ host: '127.0.0.1', port: puerto, path: '/api/x', headers: { cookie: 'sesion=1', authorization: 'Bearer y', 'x-otra': 'z' } }, (res) => { res.resume(); res.on('end', resolver); });
-      req.on('error', rechazar);
+test('#33: the body and its content-type arrive unchanged; without X-User none is made up; other browser headers do not pass', async () => {
+  await withFake(async (port, app) => {
+    const body = { channel: 'chat', body: 'Necesito un NDA ñ', attachments: [{ name: 'a.txt', base64: BINARY.toString('base64') }] };
+    const r = await request(port, { method: 'POST', path: '/api/simulator/messages', body });
+    assert.equal(JSON.parse(r.text).method, 'POST');
+    const received = app.received[0];
+    assert.ok(received !== undefined);
+    assert.equal(received.body.toString('utf8'), JSON.stringify(body));
+    const names = received.raw.filter((_, i) => i % 2 === 0).map((n) => n.toLowerCase());
+    assert.ok(names.includes('content-type') && names.includes('content-length'));
+    assert.deepEqual(xUsers(received.raw), []);
+    await new Promise<void>((resolve, reject) => {
+      const req = httpRequest({ host: '127.0.0.1', port: port, path: '/api/x', headers: { cookie: 'session=1', authorization: 'Bearer y', 'x-other': 'z' } }, (res) => { res.resume(); res.on('end', resolve); });
+      req.on('error', reject);
       req.end();
     });
-    const otras = app.recibidos[1]?.crudas.filter((_, i) => i % 2 === 0).map((n) => n.toLowerCase()) ?? [];
-    for (const n of ['cookie', 'authorization', 'x-otra']) assert.ok(!otras.includes(n), n);
+    const others = app.received[1]?.raw.filter((_, i) => i % 2 === 0).map((n) => n.toLowerCase()) ?? [];
+    for (const n of ['cookie', 'authorization', 'x-other']) assert.ok(!others.includes(n), n);
   });
 });
 
-test('#33: una descarga binaria vuelve byte a byte con sus cabeceras', async () => {
-  await conFalsos(async (puerto) => {
-    const r = await pedir(puerto, { ruta: '/api/adjuntos/P-0001/0/bin', xUser: 'carla' });
+test('#33: a binary download comes back byte for byte with its headers', async () => {
+  await withFake(async (port) => {
+    const r = await request(port, { path: '/api/attachments/P-0001/0/bin', xUser: 'carla' });
     assert.equal(r.status, 200);
-    assert.ok(r.cuerpo.equals(BINARIO));
-    assert.equal(r.cabeceras['content-type'], 'application/octet-stream');
-    assert.equal(r.cabeceras['content-disposition'], 'attachment; filename="contrato-ñ.bin"');
-    assert.equal(r.cabeceras['content-length'], String(BINARIO.length));
-    assert.equal(r.cabeceras['x-content-type-options'], 'nosniff');
+    assert.ok(r.body.equals(BINARY));
+    assert.equal(r.headers['content-type'], 'application/octet-stream');
+    assert.equal(r.headers['content-disposition'], 'attachment; filename="contract-ñ.bin"');
+    assert.equal(r.headers['content-length'], String(BINARY.length));
+    assert.equal(r.headers['x-content-type-options'], 'nosniff');
   });
 });
 
-test('#33: si app no acepta la conexión, 502 fijo sin detalles y una línea fija', async () => {
-  const cerrado = `http://127.0.0.1:${await puertoLibre()}`;
-  const s = await levantar(cerrado);
+test('#33: if app refuses the connection, a fixed 502 with no details and a fixed line', async () => {
+  const closed = `http://127.0.0.1:${await freePort()}`;
+  const s = await launch(closed);
   try {
-    for (const ruta of ['/api/usuarios', '/pedidos/P-0001/estado']) {
-      const r = await pedir(s.puerto, { ruta, xUser: 'laura' });
-      assert.equal(r.status, 502, ruta);
-      assert.equal(r.texto, CUERPO_502);
-      assert.equal(r.cabeceras['content-type'], 'application/json; charset=utf-8');
-      assert.equal(r.cabeceras['cache-control'], 'no-store');
+    for (const path of ['/api/users', '/requests/P-0001/status']) {
+      const r = await request(s.port, { path, xUser: 'laura' });
+      assert.equal(r.status, 502, path);
+      assert.equal(r.text, BODY_502);
+      assert.equal(r.headers['content-type'], 'application/json; charset=utf-8');
+      assert.equal(r.headers['cache-control'], 'no-store');
     }
-    assert.deepEqual(s.avisos, ['front: app no responde', 'front: app no responde']);
-  } finally { await s.cerrar(); }
+    assert.deepEqual(s.notices, ['front: app is not responding', 'front: app is not responding']);
+  } finally { await s.close(); }
 });
 
-test('#33: si el servicio no manda cabeceras a tiempo, el mismo 502; si corta a mitad del cuerpo, se corta la respuesta', async () => {
-  const colgado = await servicioFalso((r, res) => {
-    if (r.ruta === '/api/cortado') {
+test('#33: if the service sends no headers in time, the same 502; if it cuts off mid-body, the response is cut', async () => {
+  const hung = await fakeService((r, res) => {
+    if (r.path === '/api/cut') {
       res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': '1000' });
       res.write(Buffer.alloc(10));
       setTimeout(() => { res.destroy(); }, 20);
     }
   });
-  const s = await levantar(colgado.url, 200);
+  const s = await launch(hung.url, 200);
   try {
-    const r = await pedir(s.puerto, { ruta: '/api/lento', xUser: 'laura' });
+    const r = await request(s.port, { path: '/api/slow', xUser: 'laura' });
     assert.equal(r.status, 502);
-    assert.equal(r.texto, CUERPO_502);
-    assert.deepEqual(s.avisos, ['front: app no responde']);
-    await assert.rejects(pedir(s.puerto, { ruta: '/api/cortado', xUser: 'laura' }));
-  } finally { await s.cerrar(); await colgado.cerrar(); }
+    assert.equal(r.text, BODY_502);
+    assert.deepEqual(s.notices, ['front: app is not responding']);
+    await assert.rejects(request(s.port, { path: '/api/cut', xUser: 'laura' }));
+  } finally { await s.close(); await hung.close(); }
 });
 
-test('#33: si el cliente corta a mitad del cuerpo, el front no escribe ninguna línea ni culpa al servicio', async () => {
-  const llego = Promise.withResolvers<void>();
-  const app = await servicioFalso((_r, res) => { res.end('{}'); });
-  const s = await levantar(app.url, 200);
+test('#33: if the client cuts off mid-body, the front writes no line and does not blame the service', async () => {
+  const arrived = Promise.withResolvers<void>();
+  const app = await fakeService((_r, res) => { res.end('{}'); });
+  const s = await launch(app.url, 200);
   try {
-    const sock = connect(s.puerto, '127.0.0.1');
+    const sock = connect(s.port, '127.0.0.1');
     sock.on('error', () => {});
-    sock.write('POST /api/simulador/mensajes HTTP/1.1\r\nhost: x\r\ncontent-type: application/json\r\ncontent-length: 100\r\n\r\nabc', () => { llego.resolve(); });
-    await llego.promise;
+    sock.write('POST /api/simulator/messages HTTP/1.1\r\nhost: x\r\ncontent-type: application/json\r\ncontent-length: 100\r\n\r\nabc', () => { arrived.resolve(); });
+    await arrived.promise;
     await new Promise((r) => setTimeout(r, 50));
     sock.destroy();
-    await new Promise((r) => setTimeout(r, 400));   // más que el tiempo del proxy
-    assert.deepEqual(s.avisos, []);
-    assert.equal((await pedir(s.puerto, { ruta: '/api/x', xUser: 'laura' })).status, 200, 'el front sigue atendiendo');
-  } finally { await s.cerrar(); await app.cerrar(); }
+    await new Promise((r) => setTimeout(r, 400));   // longer than the proxy timeout
+    assert.deepEqual(s.notices, []);
+    assert.equal((await request(s.port, { path: '/api/x', xUser: 'laura' })).status, 200, 'the front keeps serving');
+  } finally { await s.close(); await app.close(); }
 });
 
-test('#33: un cuerpo chunked llega enmarcado al servicio aunque el método sea GET: ningún pedido de más se cuela', async () => {
-  const contrabando = 'GET /api/x-smuggled HTTP/1.1\r\nhost: x\r\nx-user: carla\r\n\r\n';
-  const app = await servicioFalso((_r, res) => { res.end('{}'); });
-  const s = await levantar(app.url);
+test('#33: a chunked body reaches the service framed even with GET: no extra request slips through', async () => {
+  const smuggled = 'GET /api/x-smuggled HTTP/1.1\r\nhost: x\r\nx-user: carla\r\n\r\n';
+  const app = await fakeService((_r, res) => { res.end('{}'); });
+  const s = await launch(app.url);
   try {
-    for (const metodo of ['GET', 'POST']) {
-      const sock = connect(s.puerto, '127.0.0.1');
-      const respuesta = Promise.withResolvers<string>();
-      let texto = '';
-      sock.on('data', (t: Buffer) => { texto += t.toString('latin1'); if (texto.includes('\r\n\r\n')) respuesta.resolve(texto); });
-      sock.on('error', respuesta.reject);
-      sock.write(`${metodo} /api/usuarios HTTP/1.1\r\nhost: x\r\nx-user: laura\r\ntransfer-encoding: chunked\r\n\r\n${contrabando.length.toString(16)}\r\n${contrabando}\r\n0\r\n\r\n`);
-      assert.match(await respuesta.promise, /^HTTP\/1\.1 200 /);
+    for (const method of ['GET', 'POST']) {
+      const sock = connect(s.port, '127.0.0.1');
+      const response = Promise.withResolvers<string>();
+      let text = '';
+      sock.on('data', (t: Buffer) => { text += t.toString('latin1'); if (text.includes('\r\n\r\n')) response.resolve(text); });
+      sock.on('error', response.reject);
+      sock.write(`${method} /api/users HTTP/1.1\r\nhost: x\r\nx-user: laura\r\ntransfer-encoding: chunked\r\n\r\n${smuggled.length.toString(16)}\r\n${smuggled}\r\n0\r\n\r\n`);
+      assert.match(await response.promise, /^HTTP\/1\.1 200 /);
       sock.destroy();
     }
-    await new Promise((r) => setTimeout(r, 100));   // si algo se coló, ya llegó
-    assert.deepEqual(app.recibidos.map((x) => [x.metodo, x.ruta, xUsers(x.crudas), x.cuerpo.toString('latin1')]), [
-      ['GET', '/api/usuarios', ['laura'], contrabando],
-      ['POST', '/api/usuarios', ['laura'], contrabando],
+    await new Promise((r) => setTimeout(r, 100));   // if something slipped through, it has arrived by now
+    assert.deepEqual(app.received.map((x) => [x.method, x.path, xUsers(x.raw), x.body.toString('latin1')]), [
+      ['GET', '/api/users', ['laura'], smuggled],
+      ['POST', '/api/users', ['laura'], smuggled],
     ]);
-  } finally { await s.cerrar(); await app.cerrar(); }
+  } finally { await s.close(); await app.close(); }
 });

@@ -3,62 +3,62 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEMO } from './rutas-de-prueba.ts';
-import { BuzonFalso, demo } from './buzon-falso.ts';
-import { leerBandeja } from '../../src/intake/bandeja.ts';
-import { procesarBandeja } from '../../src/intake/intake.ts';
-import { abrirStore } from '../../src/intake/store.ts';
-import type { Tanda } from '../../src/intake/store.ts';
-import { FUENTE, sincronizar } from '../../src/intake/fuentes/gmail.ts';
+import { DEMO } from './test-paths.ts';
+import { FakeMailbox, demo } from './fake-mailbox.ts';
+import { readInbox } from '../../src/intake/inbox.ts';
+import { processInbox } from '../../src/intake/intake.ts';
+import { openStore } from '../../src/intake/store.ts';
+import type { Batch } from '../../src/intake/store.ts';
+import { SOURCE, sync } from '../../src/intake/sources/gmail.ts';
 
-// E2E: los 12 correos de la demo servidos por un Gmail falso dan lo mismo que leídos de disco (CA-G27, D13).
+// E2E: the 12 demo emails served by a fake Gmail give the same as read from disk (CA-G27, D13).
 
-const correosDeDisco = async () => (await leerBandeja(DEMO)).mensajes.filter((m) => m.canal === 'correo');
+const diskEmails = async () => (await readInbox(DEMO)).messages.filter((m) => m.channel === 'email');
 
-test('CA-G27: cada correo de la demo servido como raw da el mismo MensajeEntrante que leerBandeja, con y sin padding', async () => {
-  const esperados = await correosDeDisco();
-  assert.equal(esperados.length, 12);
+test('CA-G27: each demo email served as raw gives the same IncomingMessage as readInbox, with and without padding', async () => {
+  const expected = await diskEmails();
+  assert.equal(expected.length, 12);
   for (const padding of [false, true]) {
-    const buzon = new BuzonFalso();
-    for (const c of demo()) buzon.agregar(c.id, c.contenido, ['INBOX'], { padding });
-    let capturada: Tanda | undefined;
-    await sincronizar(buzon, { leerCursor: () => '1000', procesarNuevos: (t) => { capturada = t; return []; } });
-    assert.ok(capturada, `padding ${padding}`);
-    assert.deepEqual(capturada.mensajes, esperados, `padding ${padding}`);
-    assert.deepEqual(capturada.errores, [], `padding ${padding}`);
-    assert.deepEqual(capturada.cursores, { [FUENTE]: '1012' }, `padding ${padding}`);
+    const mailbox = new FakeMailbox();
+    for (const c of demo()) mailbox.add(c.id, c.content, ['INBOX'], { padding });
+    let captured: Batch | undefined;
+    await sync(mailbox, { readCursor: () => '1000', processNew: (t) => { captured = t; return []; } });
+    assert.ok(captured, `padding ${padding}`);
+    assert.deepEqual(captured.messages, expected, `padding ${padding}`);
+    assert.deepEqual(captured.errors, [], `padding ${padding}`);
+    assert.deepEqual(captured.cursors, { [SOURCE]: '1012' }, `padding ${padding}`);
   }
 });
 
-test('CA-G27: los 12 correos en orden alfabético o inverso y en páginas de 1, 5 o 100 dan el mismo resultado que procesarBandeja y releer da 0 entradas', async () => {
-  const referencia = procesarBandeja(await correosDeDisco());
-  assert.equal(referencia.pedidos.length, 9);
-  for (const orden of ['alfabetico', 'inverso'] as const) {
-    for (const porPagina of [1, 5, 100]) {
-      const caso = `${orden}, páginas de ${porPagina}`;
+test('CA-G27: the 12 emails in alphabetical or reverse order and in pages of 1, 5 or 100 give the same result as processInbox, and reading again gives 0 entries', async () => {
+  const reference = processInbox(await diskEmails());
+  assert.equal(reference.requests.length, 9);
+  for (const position of ['alphabetical', 'inverse'] as const) {
+    for (const byPage of [1, 5, 100]) {
+      const testCase = `${position}, pages of ${byPage}`;
       const tmp = mkdtempSync(join(tmpdir(), 'gmail-'));
-      const store = abrirStore(join(tmp, 'b.sqlite'));
+      const store = openStore(join(tmp, 'b.sqlite'));
       try {
-        const buzon = new BuzonFalso();
-        assert.equal((await sincronizar(buzon, store)).modo, 'inicial', caso);
-        const correos = demo();
-        for (const c of orden === 'inverso' ? correos.reverse() : correos) buzon.agregar(c.id, c.contenido);
-        buzon.porPagina = porPagina;
+        const mailbox = new FakeMailbox();
+        assert.equal((await sync(mailbox, store)).mode, 'initial', testCase);
+        const emails = demo();
+        for (const c of position === 'inverse' ? emails.reverse() : emails) mailbox.add(c.id, c.content);
+        mailbox.byPage = byPage;
 
-        const inf = await sincronizar(buzon, store);
-        assert.equal(inf.entradas.length, 12, caso);
-        assert.ok(inf.entradas.every((e) => e.clase === 'procesado'), caso);
-        const resultado = store.leerResultado();
-        assert.equal(resultado.pedidos.length, 9, caso);
-        assert.equal(JSON.stringify(resultado), JSON.stringify(referencia), caso);
-        const cursor = store.leerCursor(FUENTE);
-        assert.equal(cursor, '1012', caso);
+        const inf = await sync(mailbox, store);
+        assert.equal(inf.entries.length, 12, testCase);
+        assert.ok(inf.entries.every((e) => e.kind === 'processed'), testCase);
+        const result = store.readResult();
+        assert.equal(result.requests.length, 9, testCase);
+        assert.equal(JSON.stringify(result), JSON.stringify(reference), testCase);
+        const cursor = store.readCursor(SOURCE);
+        assert.equal(cursor, '1012', testCase);
 
-        const otra = await sincronizar(buzon, store);
-        assert.deepEqual(otra.entradas, [], caso);
-        assert.equal(store.leerCursor(FUENTE), cursor, caso);
+        const other = await sync(mailbox, store);
+        assert.deepEqual(other.entries, [], testCase);
+        assert.equal(store.readCursor(SOURCE), cursor, testCase);
       } finally {
-        store.cerrar();
+        store.close();
         rmSync(tmp, { recursive: true, force: true });
       }
     }
