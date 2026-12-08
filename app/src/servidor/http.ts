@@ -2,9 +2,10 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { CANALES, USUARIOS, esDeLegales, usuarioPorId } from '../contrato/index.ts';
+import { CANALES, esDeLegales } from '../contrato/index.ts';
 import type { DecisorPermisos, FuenteHechos, HechoPermisos, Usuario } from '../contrato/index.ts';
 import { crearCircuito } from './circuito.ts';
+import type { Directorio } from './directorio.ts';
 import type { AccionLegales, ArchivoSimulado, Circuito, MensajeSimulado, ResultadoAccion } from './circuito.ts';
 import { TOPE_VERSION } from './circuito.ts';
 import { crearReloj } from './reloj.ts';
@@ -13,6 +14,7 @@ export interface OpcionesServidor {
   readonly puerto: number;
   readonly permisos: FuenteHechos<HechoPermisos>;        // los hechos de acceso, que lee Auditoría y Métricas
   readonly decisor: DecisorPermisos;                     // decide qué ve cada uno de cada pedido; main.ts usa decisorHttp
+  readonly personas: Directorio;                         // copia del registro de personas de la API de permisos
   readonly reloj?: () => string;
   readonly bandejaDemo?: string;
   readonly avisar?: (linea: string) => void;
@@ -58,9 +60,9 @@ export async function leerJson(req: IncomingMessage, limite: number = LIMITE_JSO
 }
 
 // `X-User` es el id exacto; repetido, en mayúsculas o desconocido no resuelve.
-export function identidad(req: IncomingMessage): Usuario | undefined {
+export function identidad(req: IncomingMessage, personas: Directorio): Usuario | undefined {
   const x = req.headers['x-user'];
-  return typeof x === 'string' ? usuarioPorId(x) : undefined;
+  return typeof x === 'string' ? personas.persona(x) : undefined;
 }
 
 const publico = (u: Usuario): Record<string, string> =>
@@ -185,11 +187,11 @@ async function enviarMensaje(req: IncomingMessage, res: ServerResponse, u: Usuar
 const RUTA_ESTADO = /^\/pedidos\/(P-\d{4,})\/estado$/;
 const RUTA_PEDIDO = /^\/pedidos\/(P-\d{4,})$/;
 
-async function consultaPublica(req: IncomingMessage, res: ServerResponse, ruta: string, circuito: Circuito, avisar: (linea: string) => void): Promise<void> {
+async function consultaPublica(req: IncomingMessage, res: ServerResponse, ruta: string, circuito: Circuito, avisar: (linea: string) => void, personas: Directorio): Promise<void> {
   const idEstado = RUTA_ESTADO.exec(ruta)?.[1];
   const idPedido = RUTA_PEDIDO.exec(ruta)?.[1];
   if (req.method !== 'GET' || (idEstado === undefined && idPedido === undefined)) { noEncontrado(res); return; }
-  const usuario = identidad(req)?.id ?? null;
+  const usuario = identidad(req, personas)?.id ?? null;
   try {
     const r = idEstado !== undefined ? await circuito.estado(usuario, idEstado) : await circuito.pedido(usuario, idPedido ?? '');
     if (r === undefined) noEncontrado(res); else responderJson(res, 200, r);
@@ -199,17 +201,18 @@ async function consultaPublica(req: IncomingMessage, res: ServerResponse, ruta: 
   }
 }
 
-async function responder(req: IncomingMessage, res: ServerResponse, circuito: Circuito, avisar: (linea: string) => void): Promise<void> {
+async function responder(req: IncomingMessage, res: ServerResponse, circuito: Circuito, avisar: (linea: string) => void, personas: Directorio): Promise<void> {
   try {
     const ruta = (req.url ?? '').split('?', 1)[0] ?? '';
+    await personas.actualizar();   // HTTP a permisos, antes de tomar la cola
     const consulta = new URLSearchParams((req.url ?? '').split('?').slice(1).join('?'));
-    if (ruta.startsWith('/pedidos/')) { await consultaPublica(req, res, ruta, circuito, avisar); return; }
+    if (ruta.startsWith('/pedidos/')) { await consultaPublica(req, res, ruta, circuito, avisar, personas); return; }
     if (req.method === 'GET' && ruta === '/api/usuarios') {
-      responderJson(res, 200, USUARIOS.map(publico));
+      responderJson(res, 200, personas.lista().map(publico));
       return;
     }
     if (ruta.startsWith('/api/')) {
-      const u = identidad(req);
+      const u = identidad(req, personas);
       if (u === undefined) { noEncontrado(res); return; }
       if (req.method === 'POST' && ruta === '/api/simulador/mensajes') { await enviarMensaje(req, res, u, circuito); return; }
       if (req.method === 'GET' && ruta === '/api/simulador/enviados') { responderJson(res, 200, await circuito.enviados(u)); return; }
@@ -278,8 +281,9 @@ export function iniciar(o: OpcionesServidor): Promise<Servidor> {
     bandejaDemo: o.bandejaDemo ?? fileURLToPath(new URL('../../src/intake/fixtures/bandeja-demo', import.meta.url)),
     permisos: o.permisos,
     decisor: o.decisor,
+    personas: o.personas,
   });
-  const server = createServer((req, res) => { void responder(req, res, circuito, avisar); });
+  const server = createServer((req, res) => { void responder(req, res, circuito, avisar, o.personas); });
   return new Promise((resolver, rechazar) => {
     server.once('error', rechazar);
     server.listen(o.puerto, '127.0.0.1', () => {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FICHAS, camposVisibles, usuarioPorId } from '../../src/contrato/index.ts';
+import { FICHAS } from '../../src/contrato/index.ts';
+import { camposVisibles, usuarioPorId } from '../permisos-falso.ts';
 import type { DetallePedido, FichaEstado, LecturaContenido, LecturaEstado } from '../../src/contrato/index.ts';
 import { consultarEstado, consultarPedido } from '../../src/servidor/consulta.ts';
 import type { DepsConsulta, PedidoVisible } from '../../src/servidor/consulta.ts';

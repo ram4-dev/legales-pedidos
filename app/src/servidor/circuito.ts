@@ -21,6 +21,7 @@ import { bytesDeAdjuntos, leerArchivoDemo, leerTodaLaDemo, listarDemo } from './
 import { nombresDeAdjuntos } from './ficha.ts';
 import { crearReloj } from './reloj.ts';
 import { crearEspejo } from './espejo-permisos.ts';
+import type { Directorio } from './directorio.ts';
 import { consultarEstado, consultarPedido } from './consulta.ts';
 import type { DepsConsulta, EstadoVisible, PedidoVisible } from './consulta.ts';
 
@@ -85,7 +86,10 @@ export interface Circuito {
   auditoria(u: Usuario, pedidoId?: string): Promise<readonly EntradaAuditoria[] | undefined>;
   metricas(u: Usuario): Promise<Indicadores | undefined>;
 }
-export interface OpcionesCircuito { readonly reloj?: () => string; readonly bandejaDemo: string; readonly permisos: FuenteHechos<HechoPermisos>; readonly decisor: DecisorPermisos }
+export interface OpcionesCircuito {
+  readonly reloj?: () => string; readonly bandejaDemo: string; readonly permisos: FuenteHechos<HechoPermisos>; readonly decisor: DecisorPermisos;
+  readonly personas: Directorio;   // copia del registro de la API de permisos: quién es de Legales y con qué tarea
+}
 
 // El texto queda en el buzón simulado del remitente: solo `textoEnviado` lo devuelve, y solo a esa persona.
 interface Registrado {
@@ -104,7 +108,7 @@ const fila = (c: Candidato, campos: readonly CampoVisible[]): FilaPedido => ({
 export function crearCircuito(o: OpcionesCircuito): Circuito {
   const reloj = o.reloj ?? crearReloj();
   const store = abrirStore(':memory:');
-  const gestor = crearGestorEnMemoria({ ahora: reloj });
+  const gestor = crearGestorEnMemoria({ ahora: reloj, usuario: (id) => o.personas.persona(id) });
   const repo = crearRepositorioEnMemoria({ ahora: reloj });
   // Los pedidos se consultan al Gestor. El Intake le entrega cada pedido que crea o cambia y solo da sus hechos.
   const consulta = crearRegistroMock(gestor, repo);
@@ -150,7 +154,7 @@ export function crearCircuito(o: OpcionesCircuito): Circuito {
 
   // Asigna responsable a lo que quedó en una ruta sin nadie: lo que derivó el Triage y lo escalado.
   async function despachar(): Promise<void> {
-    for (const c of comandosDeDespacho(await gestor.pedidos())) await gestor.ejecutar(c);
+    for (const c of comandosDeDespacho(await gestor.pedidos(), o.personas.lista())) await gestor.ejecutar(c);
   }
 
   async function fichaPorId(id: string): Promise<FichaEstado | undefined> {

@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FICHAS } from '../../app/src/contrato/index.ts';
+import { FICHAS, depsFicticias } from './ayudas.ts';
 import { AVISO_REGISTRO } from '../src/consulta.ts';
 import { decidirAcceso, decidirLote } from '../src/decision.ts';
-import { depsFicticias } from './ayudas.ts';
 
 test('CA-U16: si el registro falla, decidirLote y decidirAcceso dan undefined y avisan una línea fija aunque la decisión fuera permitir', async () => {
   const avisos: string[] = [];

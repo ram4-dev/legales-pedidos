@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { crearRegistroMock } from '../../src/gestor/consulta.ts';
 import { crearGestorEnMemoria, crearRepositorioEnMemoria } from '../../src/gestor/memoria.ts';
 import type { DatosPedido } from '../../src/gestor/consulta.ts';
+import { usuarioPorId } from '../permisos-falso.ts';
 
 const AHORA = '2026-12-02T10:00:00.000Z';
 const INCOMPLETO: DatosPedido = {
@@ -16,7 +17,7 @@ const DERIVADO: DatosPedido = {
 };
 
 const armar = async () => {
-  const gestor = crearGestorEnMemoria({ ahora: () => AHORA });
+  const gestor = crearGestorEnMemoria({ ahora: () => AHORA, usuario: usuarioPorId });
   await gestor.ejecutar({ tipo: 'ingresar', requestId: 'i2', pedidoId: 'P-0002', tipoPedido: 'nda' });
   await gestor.ejecutar({ tipo: 'asignar_ruta', requestId: 'a2', pedidoId: 'P-0002', ruta: 'plantilla' });
   await gestor.ejecutar({ tipo: 'tomar', requestId: 't2', pedidoId: 'P-0002', por: 'carla' });

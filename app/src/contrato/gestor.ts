@@ -1,8 +1,8 @@
 import { ESTADO_DE, RUTA_DE, esEstadoEnRuta, normalizarFaltantes } from './vocabulario.ts';
-import type { EstadoEnRuta, EstadoGestor, Faltante, Ruta, TipoConocido } from './vocabulario.ts';
-import { esDeLegales } from './usuarios.ts';
-import type { PersonaLegales, Usuario, UsuarioId } from './usuarios.ts';
-import type { Actor, CambioGestor, DatosHechoGestor, FuenteHechos, HechoGestor } from './hechos.ts';
+import type { EstadoEnRuta, TipoConocido } from './vocabulario.ts';
+import { esDeLegales } from '../../../contrato/src/index.ts';
+import type { EstadoGestor, Faltante, FuenteHechos, PersonaLegales, Ruta, Usuario, UsuarioId } from '../../../contrato/src/index.ts';
+import type { Actor, CambioGestor, DatosHechoGestor, HechoGestor } from './hechos.ts';
 
 export interface Aplicado { readonly requestId: string; readonly huella: string }
 interface BasePedidoGestor { readonly id: string; readonly tipo: TipoConocido; readonly falta: readonly Faltante[]; readonly aplicados: readonly Aplicado[] }

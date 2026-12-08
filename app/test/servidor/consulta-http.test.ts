@@ -4,6 +4,7 @@ import { iniciar, AVISO_INESPERADO } from '../../src/servidor/http.ts';
 import type { DecisorPermisos, FuenteHechos, HechoPermisos } from '../../src/contrato/index.ts';
 import { DECISOR_CAIDO, DECISOR_MEMORIA, T_INC, T_RESP, levantar, mandar, pedir, relojFijo } from './ayudas.ts';
 import type { Respuesta } from './ayudas.ts';
+import { DIRECTORIO } from '../permisos-falso.ts';
 
 // GET /pedidos/{id}/estado y GET /pedidos/{id} los atiende app: el 404 es uno solo, sea que el pedido no exista,
 // que el usuario no lo pueda ver o que permisos no conteste.
@@ -83,7 +84,7 @@ test('con permisos caído el 404 único; si el decisor rechaza, el mismo 404 (nu
   let romper = true;
   const decisor: DecisorPermisos = { ...DECISOR_MEMORIA, campos: async (u, id, f) => { if (romper) throw new Error('trampa-9c1d'); return DECISOR_MEMORIA.campos(u, id, f); } };
   const sinPermisos: FuenteHechos<HechoPermisos> = { leerDesde: () => Promise.reject(new Error('sin permisos')) };
-  const s = await iniciar({ puerto: 0, reloj: relojFijo(), avisar: (l) => { avisos.push(l); }, permisos: sinPermisos, decisor });
+  const s = await iniciar({ personas: DIRECTORIO, puerto: 0, reloj: relojFijo(), avisar: (l) => { avisos.push(l); }, permisos: sinPermisos, decisor });
   try {
     const id = await conPedido(s.puerto);
     const r = await pedir(s.puerto, { ruta: `/pedidos/${id}/estado`, xUser: 'laura' });

@@ -10,11 +10,13 @@ const conSecreto = (env: Record<string, string | undefined>): Record<string, str
 
 test('#33: app arranca con PUERTO y SECRETO_SERVICIOS, imprime una sola línea exacta y escucha solo en 127.0.0.1', async () => {
   const puerto = await puertoLibre();
-  const p = lanzar(conSecreto({ PUERTO: String(puerto) }));
+  const permisos = await lanzarPermisos(SECRETO);
+  const p = lanzar(conSecreto({ PUERTO: String(puerto), URL_PERMISOS: `http://127.0.0.1:${permisos.puerto}` }));
   try {
     assert.equal(await p.linea, `app escuchando en http://127.0.0.1:${puerto}\n`);
     assert.equal((await pedir(puerto, { ruta: '/api/mis-pedidos', xUser: 'laura' })).texto, '[]');
   } finally {
+    await permisos.terminar();
     const salida = await p.terminar();
     assert.equal(salida.stdout, `app escuchando en http://127.0.0.1:${puerto}\n`);
   }
@@ -73,11 +75,12 @@ test('CA-F2: al reiniciar app no queda ningún pedido y no hay *.sqlite ni *.db 
   await a.terminar();
   await permisos.terminar();
   const p2 = await puertoLibre();
-  const b = lanzar(conSecreto({ PUERTO: String(p2) }));
+  const permisos2 = await lanzarPermisos(SECRETO);
+  const b = lanzar(conSecreto({ PUERTO: String(p2), URL_PERMISOS: `http://127.0.0.1:${permisos2.puerto}` }));
   try {
     await b.linea;
     assert.equal((await pedir(p2, { ruta: '/api/mis-pedidos', xUser: 'laura' })).texto, '[]');
     assert.equal((await pedir(p2, { ruta: '/api/simulador/enviados', xUser: 'laura' })).texto, '[]');
-  } finally { await b.terminar(); }
+  } finally { await b.terminar(); await permisos2.terminar(); }
   assert.deepEqual(bases(), antes);
 });

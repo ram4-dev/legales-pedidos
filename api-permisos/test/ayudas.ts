@@ -1,6 +1,8 @@
 import { request } from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { CABECERA_FIRMA, firmarConCuerpo, firmarPedido } from '../../contrato/src/index.ts';
+import type { EstadoPedido, FichaEstado } from '../../contrato/src/index.ts';
 import type { Dependencias } from '../src/consulta.ts';
 import { escuchar } from '../src/http.ts';
 import { RegistroAccesos } from '../src/registro.ts';
@@ -63,3 +65,30 @@ export function pedir(puerto: number, { metodo = 'GET', ruta, headers, cuerpo }:
 }
 
 export const sinDate = (crudos: [string, string][]): [string, string][] => crudos.filter(([n]) => n.toLowerCase() !== 'date');
+
+// Una ficha por estado, como las manda app. Datos propios de estos tests: permisos no importa nada de app.
+export const FICHAS: Readonly<Record<EstadoPedido, FichaEstado>> = {
+  recibido: { id: 'P-0001', estado: 'recibido', solicitantes: ['laura.gomez@empresa.test'], responsable: null, falta: [] },
+  incompleto: { id: 'P-0002', estado: 'incompleto', solicitantes: ['martin.ruiz@empresa.test'], responsable: null, falta: ['contraparte'] },
+  en_triage: { id: 'P-0003', estado: 'en_triage', solicitantes: ['ana.torres@empresa.test'], responsable: null, falta: [] },
+  en_plantilla: {
+    id: 'P-0004', estado: 'en_plantilla', solicitantes: ['laura.gomez@empresa.test', 'sofia.paz@empresa.test'], responsable: 'carla', falta: [],
+  },
+  en_redaccion: { id: 'P-0005', estado: 'en_redaccion', solicitantes: ['diego.alvarez@empresa.test'], responsable: 'julia', falta: [] },
+  en_revision_especializada: {
+    id: 'P-0006', estado: 'en_revision_especializada', solicitantes: ['sofia.paz@empresa.test'], responsable: null, falta: [],   // escalado por carla, en cola
+  },
+  listo_para_entrega: { id: 'P-0007', estado: 'listo_para_entrega', solicitantes: ['martin.ruiz@empresa.test'], responsable: 'tomas', falta: [] },
+  completado: { id: 'P-0008', estado: 'completado', solicitantes: ['ana.torres@empresa.test'], responsable: 'pablo', falta: [] },
+};
+
+// Una pregunta firmada, como la hace app.
+export async function preguntar(puerto: number, ruta: string, cuerpo: unknown): Promise<Recibido> {
+  const bytes = new TextEncoder().encode(JSON.stringify(cuerpo));
+  const firma = await firmarConCuerpo(SECRETO_TEST, 'POST', ruta, bytes);
+  return pedir(puerto, { metodo: 'POST', ruta, headers: { [CABECERA_FIRMA]: firma, 'content-type': 'application/json' }, cuerpo: bytes });
+}
+
+export async function leerFirmado(puerto: number, ruta: string): Promise<Recibido> {
+  return pedir(puerto, { ruta, headers: { [CABECERA_FIRMA]: await firmarPedido(SECRETO_TEST, 'GET', ruta) } });
+}

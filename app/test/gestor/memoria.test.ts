@@ -4,11 +4,12 @@ import { createHash } from 'node:crypto';
 import { CLAVES_CONTENIDO } from '../../src/contrato/index.ts';
 import type { ComandoGestor } from '../../src/contrato/index.ts';
 import { crearGestorEnMemoria, crearRepositorioEnMemoria } from '../../src/gestor/memoria.ts';
+import { usuarioPorId } from '../permisos-falso.ts';
 
 const ID = 'P-0042';
 const AHORA = '2026-12-02T10:00:00.000Z';
 const nuevo = async () => {
-  const g = crearGestorEnMemoria({ ahora: () => AHORA });
+  const g = crearGestorEnMemoria({ ahora: () => AHORA, usuario: usuarioPorId });
   await g.ejecutar({ tipo: 'ingresar', requestId: 'i1', pedidoId: ID, tipoPedido: 'nda' });
   await g.ejecutar({ tipo: 'asignar_ruta', requestId: 'a1', pedidoId: ID, ruta: 'plantilla' });
   return g;

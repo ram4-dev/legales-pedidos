@@ -1,7 +1,7 @@
-import type { HechoIntake } from '../contrato/hechos.ts';
-import { cursor } from '../contrato/hechos.ts';
-import { CANALES, MOTIVOS_FUSION, NOMBRES_CAMPO, TIPOS_PEDIDO } from '../contrato/vocabulario.ts';
-import type { Canal, MotivoFusion, NombreCampo, TipoConocido, TipoPedido } from '../contrato/vocabulario.ts';
+import type { HechoIntake } from '../contrato/index.ts';
+import { cursor } from '../contrato/index.ts';
+import { CANALES, MOTIVOS_FUSION, NOMBRES_CAMPO, TIPOS_PEDIDO } from '../contrato/index.ts';
+import type { Canal, MotivoFusion, NombreCampo, TipoConocido, TipoPedido } from '../contrato/index.ts';
 import type { EventoAuditoria } from './tipos.ts';
 import { BaseIncompatible } from './base.ts';
 

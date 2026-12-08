@@ -84,7 +84,7 @@ test('estados y motivos son uniones cerradas (verificado por typecheck)', () => 
 
 // --- CA-C8: el vocabulario tiene un solo dueño ---
 import type { AccionAuditoria, Canal, MotivoFusion, NombreCampo, TipoConocido, TipoPedido } from '../../src/intake/tipos.ts';
-import type * as Vocabulario from '../../src/contrato/vocabulario.ts';
+import type * as Vocabulario from '../../src/contrato/index.ts';
 
 test('CA-C8: tipos.ts re-exporta el vocabulario del contrato y no lo redefine (typecheck y fuente)', () => {
   // @ts-expect-error el contrato no acepta este canal
@@ -97,7 +97,7 @@ test('CA-C8: tipos.ts re-exporta el vocabulario del contrato y no lo redefine (t
   assert.ok(canal && accion && delContrato);
 
   const src = readFileSync(join(SRC_INTAKE, 'tipos.ts'), 'utf8');
-  assert.match(src, /export type \{[^}]*\} from '\.\.\/contrato\/vocabulario\.ts'/);
+  assert.match(src, /export type \{[^}]*\} from '\.\.\/contrato\/index\.ts'/);
   for (const nombre of ['Canal', 'TipoPedido', 'TipoConocido', 'EstadoIntake', 'MotivoFusion', 'NombreCampo']) {
     assert.doesNotMatch(src, new RegExp(`export type ${nombre}\\s*=`));
   }

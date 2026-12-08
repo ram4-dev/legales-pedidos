@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 const aqui = (ruta: string): URL => new URL(`../${ruta}`, import.meta.url);
-const app = (ruta: string): URL => new URL(`../../app/${ruta}`, import.meta.url);
+const contrato = (ruta: string): URL => new URL(`../../contrato/${ruta}`, import.meta.url);
 const leerJson = (url: URL): Record<string, unknown> => JSON.parse(readFileSync(url, 'utf8')) as Record<string, unknown>;
 
-test('CA-P1: package.json es ESM, pide node >=26, no tiene dependencies, sus devDependencies son las de app y tiene start, test y typecheck', () => {
+test('CA-P1: package.json es ESM, pide node >=26, no tiene dependencies, sus devDependencies son las del contrato y tiene start, test y typecheck', () => {
   const p = leerJson(aqui('package.json'));
-  const a = leerJson(app('package.json'));
+  const a = leerJson(contrato('package.json'));
   assert.equal(p['type'], 'module');
   assert.deepEqual(p['engines'], { node: '>=26' });
   assert.equal('dependencies' in p, false);
@@ -17,10 +17,10 @@ test('CA-P1: package.json es ESM, pide node >=26, no tiene dependencies, sus dev
   for (const s of ['start', 'test', 'typecheck']) assert.equal(typeof scripts[s], 'string', s);
 });
 
-test('CA-P1: existen package-lock.json y .gitignore con node_modules/, y tsconfig.json es igual al de app', () => {
+test('CA-P1: existen package-lock.json y .gitignore con node_modules/, y tsconfig.json es igual al del contrato', () => {
   assert.ok(existsSync(aqui('package-lock.json')));
   assert.ok(readFileSync(aqui('.gitignore'), 'utf8').split('\n').includes('node_modules/'));
-  assert.equal(readFileSync(aqui('tsconfig.json'), 'utf8'), readFileSync(app('tsconfig.json'), 'utf8'));
+  assert.equal(readFileSync(aqui('tsconfig.json'), 'utf8'), readFileSync(contrato('tsconfig.json'), 'utf8'));
 });
 
 const SRC = new URL('../src/', import.meta.url);
@@ -43,7 +43,17 @@ test('CA-P21: src solo importa node:*, ./*.ts y el index del contrato', () => {
   for (const { nombre, texto } of fuentesSrc) {
     const especificadores = [...texto.matchAll(/from\s+'([^']+)'/g), ...texto.matchAll(/import\(\s*'([^']+)'/g)].map((m) => m[1] ?? '');
     for (const e of especificadores) {
-      assert.ok(/^node:[a-z/]+$/.test(e) || /^\.\/[a-z-]+\.ts$/.test(e) || e === '../../app/src/contrato/index.ts', `${nombre}: ${e}`);
+      assert.ok(/^node:[a-z/]+$/.test(e) || /^\.\/[a-z-]+\.ts$/.test(e) || e === '../../contrato/src/index.ts', `${nombre}: ${e}`);
+    }
+  }
+});
+
+test('independencia: ni src ni test importan nada de app; solo el contrato neutro de la raíz', () => {
+  const carpetas = [new URL('../src/', import.meta.url), new URL('../test/', import.meta.url)];
+  for (const c of carpetas) {
+    for (const nombre of readdirSync(c).filter((n) => n.endsWith('.ts'))) {
+      const texto = readFileSync(new URL(nombre, c), 'utf8');
+      assert.ok(!/from\s+'[^']*\/app\//.test(texto) && !/import\(\s*'[^']*\/app\//.test(texto), nombre);
     }
   }
 });

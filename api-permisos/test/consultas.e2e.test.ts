@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import type { IncomingMessage } from 'node:http';
 import {
-  CABECERA_FIRMA, FICHAS, RUTA_ACCESO, RUTA_CAMPOS, RUTA_HECHOS, RUTA_VISIBLES, TOPE_CONSULTA, decidirVisibles, firmarConCuerpo, firmarPedido, usuarioPorId,
-} from '../../app/src/contrato/index.ts';
-import type { FichaEstado } from '../../app/src/contrato/index.ts';
+  CABECERA_FIRMA, RUTA_ACCESO, RUTA_CAMPOS, RUTA_HECHOS, RUTA_VISIBLES, TOPE_CONSULTA, firmarConCuerpo, firmarPedido,
+} from '../../contrato/src/index.ts';
+import type { FichaEstado } from '../../contrato/src/index.ts';
 import { leerCuerpo } from '../src/cuerpo.ts';
-import { SECRETO_TEST, depsFicticias, levantar, pedir, sinDate } from './ayudas.ts';
+import { FICHAS, SECRETO_TEST, depsFicticias, levantar, pedir, sinDate } from './ayudas.ts';
+import { decidirVisibles } from '../src/reglas.ts';
+import { personaPorId } from '../src/personas.ts';
 
 const CUERPO_404 = '{"error":"no encontrado"}';
 const AVISO_FUERA = 'api-permisos: consulta interna fuera de contrato';
@@ -62,7 +64,7 @@ test('CA-U11: con firma v2 válida, visibles responde las decisiones en orden y 
   assert.equal(cabecera(r, 'content-type'), 'application/json; charset=utf-8');
   assert.equal(cabecera(r, 'content-length'), String(Buffer.byteLength(r.cuerpo)));
   assert.equal(cabecera(r, 'cache-control'), 'no-store');
-  const u = usuarioPorId('carla');
+  const u = personaPorId('carla');
   assert.deepEqual(JSON.parse(r.cuerpo), { clase: 'ok', visibles: decidirVisibles(u, LOTE.fichas) });
   const invertido = await post(s.puerto, RUTA_VISIBLES, enBytes({ ...LOTE, fichas: [...LOTE.fichas].reverse() }));
   assert.deepEqual((JSON.parse(invertido.cuerpo) as { visibles: { id: string }[] }).visibles.map((v) => v.id), ['P-0005', 'P-0004']);

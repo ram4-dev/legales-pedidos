@@ -1,5 +1,6 @@
-import { camposVisibles, decidirVisibles, puedeAcceder, usuarioPorId } from '../../app/src/contrato/index.ts';
-import type { ConsultaAcceso, ConsultaCampos, ConsultaVisibles, RespuestaAcceso, RespuestaCampos, RespuestaVisibles, Usuario } from '../../app/src/contrato/index.ts';
+import { camposVisibles, decidirVisibles, puedeAcceder } from './reglas.ts';
+import { personaPorId } from './personas.ts';
+import type { ConsultaAcceso, ConsultaCampos, ConsultaVisibles, RespuestaAcceso, RespuestaCampos, RespuestaVisibles, Usuario } from '../../contrato/src/index.ts';
 import { AVISO_REGISTRO, avisarPorDefecto } from './consulta.ts';
 import type { Dependencias } from './consulta.ts';
 
@@ -7,7 +8,7 @@ export const AVISO_CONSULTA = 'api-permisos: consulta interna fuera de contrato'
 type DepsDecision = Pick<Dependencias, 'registro' | 'avisar'>;
 
 // usuario null o desconocido -> undefined (decide como nadie y registra usuario null).
-const resolver = (usuario: string | null): Usuario | undefined => (usuario === null ? undefined : usuarioPorId(usuario));
+const resolver = (usuario: string | null): Usuario | undefined => (usuario === null ? undefined : personaPorId(usuario));
 
 // Decide, registra UN listado y responde solo decisiones copiadas clave por clave. undefined = el 404 (falló el registro).
 export async function decidirLote(c: ConsultaVisibles, deps: DepsDecision): Promise<RespuestaVisibles | undefined> {

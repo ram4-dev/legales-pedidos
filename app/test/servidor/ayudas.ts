@@ -5,7 +5,8 @@ import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
-import { camposVisibles, decidirVisibles, decisorHttp, fuenteHechosHttp, puedeAcceder, usuarioPorId } from '../../src/contrato/index.ts';
+import { decisorHttp, fuenteHechosHttp } from '../../src/contrato/index.ts';
+import { DIRECTORIO, USUARIOS, camposVisibles, decidirVisibles, puedeAcceder, usuarioPorId } from '../permisos-falso.ts';
 import type { DecisorPermisos, FuenteHechos, HechoPermisos } from '../../src/contrato/index.ts';
 import { crearReloj } from '../../src/servidor/reloj.ts';
 import { iniciar } from '../../src/servidor/http.ts';
@@ -46,7 +47,7 @@ export function decisorCambiable(inicial: DecisorPermisos): { readonly decisor: 
 
 // app en este proceso, sin API de permisos: /api/auditoria y /api/metricas dan 500. Decide con las reglas en memoria.
 export async function levantar(o: { readonly decisor?: DecisorPermisos } = {}): Promise<Servidor> {
-  return iniciar({ puerto: 0, reloj: relojFijo(), avisar: () => {}, permisos: SIN_PERMISOS, decisor: o.decisor ?? DECISOR_MEMORIA });
+  return iniciar({ personas: DIRECTORIO, puerto: 0, reloj: relojFijo(), avisar: () => {}, permisos: SIN_PERMISOS, decisor: o.decisor ?? DECISOR_MEMORIA });
 }
 
 const MAIN_PERMISOS = fileURLToPath(new URL('../../../api-permisos/src/main.ts', import.meta.url));
@@ -83,7 +84,7 @@ export async function levantarConPermisos(): Promise<ConPermisos> {
   let fuente = SIN_PERMISOS;
   const avisosDecisor: string[] = [];
   const decisor = decisorCambiable(DECISOR_CAIDO);
-  const app = await iniciar({ puerto: 0, reloj: relojFijo(), avisar: () => {}, permisos: { leerDesde: (d) => fuente.leerDesde(d) }, decisor: decisor.decisor });
+  const app = await iniciar({ personas: DIRECTORIO, puerto: 0, reloj: relojFijo(), avisar: () => {}, permisos: { leerDesde: (d) => fuente.leerDesde(d) }, decisor: decisor.decisor });
   try {
     const p = await lanzarPermisos(secreto);
     const destino = { url: `http://127.0.0.1:${p.puerto}`, secreto };

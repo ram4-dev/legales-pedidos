@@ -1,5 +1,7 @@
 import type { Ruta } from './vocabulario.ts';
 
+// Las personas y sus roles. El registro lo maneja la API de permisos; app recibe una copia por RUTA_PERSONAS.
+
 export type UsuarioId = string;   // 'ana', 'carla'…: el valor de X-User
 export const AREAS = ['compras', 'comercial', 'otra'] as const;
 export type Area = (typeof AREAS)[number];

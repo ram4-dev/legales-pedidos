@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CLAVES_CONTENIDO, USUARIOS } from '../../src/contrato/index.ts';
+import { CLAVES_CONTENIDO } from '../../src/contrato/index.ts';
+import { USUARIOS } from '../permisos-falso.ts';
 import { TRAMPAS, accion, json, levantar, levantarConPermisos, mandar, pedir, subir } from './ayudas.ts';
 import type { ConPermisos, Respuesta } from './ayudas.ts';
 

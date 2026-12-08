@@ -1,5 +1,5 @@
-import { cursor, numeroDeCursor } from '../../app/src/contrato/index.ts';
-import type { Cursor, DatosHechoPermisos, FuenteHechos, HechoPermisos, LecturaHechos } from '../../app/src/contrato/index.ts';
+import { cursor, numeroDeCursor } from '../../contrato/src/index.ts';
+import type { Cursor, DatosHechoPermisos, FuenteHechos, HechoPermisos, LecturaHechos } from '../../contrato/src/index.ts';
 
 // Lo único que elige quien registra. id, origen y en los pone el registro.
 export type DatosAcceso = DatosHechoPermisos;

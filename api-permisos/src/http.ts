@@ -1,13 +1,14 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, RequestListener, Server, ServerResponse } from 'node:http';
 import {
-  CABECERA_FIRMA, RUTA_ACCESO, RUTA_CAMPOS, RUTA_HECHOS, RUTA_VISIBLES, TOPE_CONSULTA,
+  CABECERA_FIRMA, RUTA_ACCESO, RUTA_CAMPOS, RUTA_HECHOS, RUTA_PERSONAS, RUTA_VISIBLES, TOPE_CONSULTA,
   consultaAcceso, consultaCampos, consultaVisibles, verificarFirma, verificarFirmaConCuerpo,
-} from '../../app/src/contrato/index.ts';
+} from '../../contrato/src/index.ts';
 import { avisarPorDefecto } from './consulta.ts';
 import type { Dependencias } from './consulta.ts';
 import { leerCuerpo } from './cuerpo.ts';
 import { AVISO_CONSULTA, decidirAcceso, decidirCampos, decidirLote } from './decision.ts';
+import { PERSONAS } from './personas.ts';
 
 // Solo rutas internas: el navegador nunca llega acá. Las consultas de un pedido las atiende app y le pregunta a esta API.
 export const AVISO_INESPERADO = 'api-permisos: error inesperado';
@@ -59,6 +60,18 @@ async function responder(req: IncomingMessage, res: ServerResponse, deps: Depend
       const cuerpoDecision = Buffer.from(JSON.stringify(r));
       res.writeHead(200, cabeceras(cuerpoDecision.length));
       res.end(cuerpoDecision);
+      return;
+    }
+    if (ruta === RUTA_PERSONAS) {
+      const interno = deps.interno;
+      // El registro de personas y roles, para que app sepa quién es cada X-User y quién tiene cada tarea. GET firmado, sin query.
+      if (req.method !== 'GET' || url !== ruta || interno === undefined || (await verificarFirma(req.headers[CABECERA_FIRMA], interno.secreto, 'GET', url)) !== 'valida') {
+        noEncontrado(res);
+        return;
+      }
+      const cuerpoPersonas = Buffer.from(JSON.stringify({ clase: 'ok', personas: PERSONAS }));
+      res.writeHead(200, cabeceras(cuerpoPersonas.length));
+      res.end(cuerpoPersonas);
       return;
     }
     if (ruta === RUTA_HECHOS) {
