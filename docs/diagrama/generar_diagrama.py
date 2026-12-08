@@ -120,8 +120,7 @@ def group(x, y, w, h, title, color):
     text(x + 12, y + 8, title, 15, color=color)
 
 # grupos (dibujados primero, quedan detrás)
-group(775, -40, 1105, 800, "SERVICIO APP  ·  un proceso con módulos  ·  127.0.0.1:8023  ·  estado en memoria", "#1971c2")
-group(2040, 150, 480, 390, "LEGALES  ·  4 personas", "#7048e8")
+group(775, -40, 1105, 770, "SERVICIO APP  ·  un proceso con módulos  ·  127.0.0.1:8023  ·  estado en memoria", "#1971c2")
 
 box("sol", OX - 20, 60, "SOLICITANTES\nCompras · Comercial\n\nNDA, contratos con\nproveedores, revisiones", w=230, bg=PERSON)
 
@@ -132,6 +131,7 @@ box(None, OX + 260, -250,
 box("mail", OX + 270, -10, "Buzón dedicado\nlegales@empresa\n[canal existente]", w=270, bg=SIM, style="dashed")
 box("chat", OX + 270, 130, "Canal de chat de Legales\n(el bot lee solo ese canal)\n[canal existente]", w=270, bg=SIM, style="dashed")
 
+# fila de arriba: el camino del pedido
 box("intake", 795, 20,
     "INTAKE  ·  módulo  ·  pieza elegida (2)\n\n• normaliza correo y chat a un pedido\n• identifica el tipo: NDA / proveedor /\n  revisión de documento\n"
     "• valida campos mínimos de ese tipo\n• detecta duplicados (mismo pedido por\n  los 2 canales) y los fusiona\n• asigna ID único de pedido",
@@ -143,37 +143,43 @@ box("gestor", 1530, 10,
     "GESTOR DE PEDIDOS  ·  módulo\nfuente única de verdad\n\n• estado del pedido\n• responsable (lo asigna Despacho)\n• guarda qué falta (lo detecta el Intake)\n"
     "• link al documento vigente\n• quiénes pueden ver el contenido",
     w=330, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
+# fila del medio: lo que reacciona a los hechos
+box("notif", 795, 300, "NOTIFICACIONES  ·  módulo\nescucha los hechos del Intake y del Gestor\ny le escribe al solicitante: pide lo que\nfalta, avisa duplicado, tomado y completado\n(ID + estado, sin contenido ni adjuntos)", w=380, bg=BUILT, fs=14, stroke="#2b8a3e")
 box("desp", 1530, 300,
-    "DESPACHO  ·  módulo  ·  mínimo, sin estado\n\npedido en una ruta sin responsable →\nla persona de esa tarea con menos\npedidos activos\nLegales no elige ni toma pedidos",
+    "DESPACHO  ·  módulo  ·  mínimo, sin estado\n\npedido en una ruta sin responsable →\nla persona de esa tarea con menos\npedidos activos (lo ve en «Asignados a mí»)\nLegales no elige ni toma pedidos",
     w=330, bg=SYS, align="left", fs=14)
-box("notif", 1190, 330, "NOTIFICACIONES  ·  módulo\nescucha los hechos del Intake y del Gestor\ny le escribe al solicitante: pide lo que falta,\navisa duplicado, tomado y completado\n(ID + estado, sin contenido ni adjuntos)", w=290, bg=BUILT, fs=14, stroke="#2b8a3e")
+# fila de abajo: la entrada HTTP y lo que se lee
 box("http", 800, 560,
     "HTTP DE APP\n/api/*  → pantallas (llegan por el front)\nGET /pedidos/{id}/estado · GET /pedidos/{id}\n  1. lee la ficha del Gestor\n  2. le pregunta a permisos qué campos ve\n  3. responde solo esos · si no ve nada, 404",
     w=400, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
 box("metrics", 1240, 560, "MÉTRICAS\nvolumen, tiempos, retrabajo,\ncalidad (ver zona 5)\n+ hechos de acceso", w=280, bg=BUILT, fs=14, stroke="#2b8a3e")
 box("audit", 1560, 560, "AUDITORÍA (solo agregar)\nquién · qué · cuándo · pedido\n+ accesos y denegaciones\n(sin contenido)", w=290, bg=BUILT, fs=14, stroke="#2b8a3e")
 
-box("tpl", 2060, -100, "Biblioteca de plantillas aprobadas\n[sistema existente]", w=330, bg=SYS, fs=15)
-box("op", 2060, 190, "Operador/a de plantillas\n(pedidos habituales)", w=330, bg=PERSON, fs=15)
-box("red", 2060, 310, "Redactor/a\n(contratos desde cero)", w=330, bg=PERSON, fs=15)
-box("rev", 2060, 430, "Revisor/a especializado/a\n(casos complejos)", w=330, bg=PERSON, fs=15)
-box("repo", 2060, 650,
+# sistemas existentes: los usa el servicio app, nunca las personas directo
+box("tpl", 2010, -20, "BIBLIOTECA DE PLANTILLAS APROBADAS\n[sistema existente]\nfalta integrarla: hoy el Triage\nusa una tabla fija por tipo", w=330, bg=SYS, fs=14, style="dashed")
+box("repo", 2010, 130,
     "REPOSITORIO DE DOCUMENTOS\n[sistema existente aprobado]\n\n• una sola versión vigente por pedido\n• historial de versiones\n"
-    "• acceso por pedido, sin links públicos",
-    w=330, bg=SYS, align="left", fs=15)
+    "• acceso por pedido, sin links públicos\n(hoy: un repositorio en memoria)",
+    w=330, bg=SYS, align="left", fs=14)
+text(2010, 310, "Nadie entra a estos sistemas directo:\nLegales sube versiones y baja el vigente\ndesde el front, y app los usa por detrás.", 14, color="#495057")
 
-box("front", 410, 1230,
+# API de permisos: proceso aparte, justo debajo de la entrada HTTP de app
+box("api", 800, 900,
+    "API DE PERMISOS  ·  servicio aparte (021)\n127.0.0.1:8022  ·  interna  ·  obligatoria (3)\n\n"
+    "• decide qué ve cada uno de cada pedido\n  (contenido: solo el responsable)\n• app le manda la ficha; devuelve la decisión\n"
+    "• registra cada acceso y denegación\n• sin rutas públicas · nunca llama a app",
+    w=420, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
+
+# abajo: donde trabaja Legales (solo por pantallas)
+box("legales_front", 40, 1110,
+    "EQUIPO DE LEGALES · 4 personas\n• Operador/a de plantillas\n• Redactor/a\n• Revisor/a especializado/a\n+ el admin",
+    w=270, bg=PERSON, fs=14, align="left")
+box("front", 410, 1110,
     "FRONT  ·  proceso propio  ·  127.0.0.1:8024  ·  donde trabaja Legales\n"
-    "pantallas: «Asignados a mí», incompletos, subir versión, marcar listo / completar;\nauditoría y métricas para el admin\n"
+    "pantallas: «Asignados a mí», incompletos, subir versión, escalar,\nmarcar listo / completar; auditoría y métricas para el admin\n"
     "proxy del mismo origen: /api/* y /pedidos/* → servicio app · sin estado ni reglas\n"
     "(la pantalla del solicitante y el simulador de correo y chat son solo para la demo)",
-    w=640, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
-box("legales_front", 40, 1250, "EQUIPO DE LEGALES\n(las 4 personas)\ny el admin", w=230, bg=PERSON, fs=14)
-box("api", 410, 900,
-    "API DE PERMISOS  ·  servicio aparte (021)  ·  interna\n127.0.0.1:8022  ·  obligatoria (3)\n\n"
-    "• decide qué ve cada uno de cada pedido\n  (contenido: solo el responsable)\n• app le manda la ficha; responde solo la decisión\n"
-    "• registra cada acceso y denegación\n• sin rutas públicas · nunca llama a app\n• expone GET /interno/permisos/hechos",
-    w=450, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
+    w=680, bg=BUILT, align="left", fs=14, stroke="#2b8a3e")
 
 # flechas zona 1 (todas sin cruces)
 arrow("sol", "mail", "pedido", sa="r", sb="l", fa=0.25, fs=14)
@@ -188,53 +194,47 @@ arrow("gestor", "desp", "", sa="b", sb="t", fa=0.3, fb=0.3)
 text(G["x"] + G["width"] * 0.3 + 8, 215, "en ruta sin\nresponsable", 14, color="#495057")
 arrow("desp", "gestor", "", sa="t", sb="b", fa=0.7, fb=0.7)
 text(G["x"] + G["width"] * 0.7 + 10, 215, "asigna\nresponsable", 14, color="#495057")
-for k, f, lab in (("op", 0.2, "asigna\n(plantilla)"), ("red", 0.5, "asigna\n(redacción)"), ("rev", 0.8, "asigna\n(revisión)")):
-    arrow("desp", k, lab, sa="r", sb="l", fa=f, fs=13)
-T, O, R, RP = BOXES["tpl"], BOXES["op"], BOXES["rev"], BOXES["repo"]
-arrow("tpl", "op", "", sa="b", sb="t", fa=0.75, fb=0.75)
-text(T["x"] + 258, 40, "plantilla aprobada", 14, color="#495057")
-xr = O["x"] + O["width"] + 40
-arrow("op", "rev", "ESCALA\ncondiciones\nfuera de lo\ncomún", sa="r", sb="r",
-      via=[(xr, O["y"] + O["height"] / 2), (xr, R["y"] + R["height"] / 2)], color="#e03131",
-      lpos=(xr + 50, (O["y"] + R["y"]) / 2 + 36), fs=14)
-arrow("rev", "repo", "", sa="b", sb="t", fa=0.6, fb=0.6)
-text(R["x"] + R["width"] * 0.6 + 10, 570, "Legales trabaja sobre\nla versión vigente", 14, color="#495057")
+# el Gestor usa los sistemas existentes
+T, RP = BOXES["tpl"], BOXES["repo"]
+arrow("gestor", "tpl", "", sa="r", sb="l", fa=(T["y"] + T["height"] / 2 - G["y"]) / G["height"], dashed=True)
+arrow("gestor", "repo", "", sa="r", sb="l", fa=0.9, fb=(G["y"] + G["height"] * 0.9 - RP["y"]) / RP["height"])
+text(1868, G["y"] + G["height"] * 0.9 + 6, "versiones\ny vigente", 13, color="#495057")
 
 F, A, N, HT, LF = BOXES["front"], BOXES["api"], BOXES["notif"], BOXES["http"], BOXES["legales_front"]
-# El solicitante consulta directo al servicio app: el canal real está por definir (el front del solicitante es solo demo).
-cy = HT["y"] + HT["height"] * 0.3
-arrow("sol", "http", "", sa="b", sb="l", fa=0.3, fb=0.3, via=[(S["x"] + S["width"] * 0.3, cy)])
-text(S["x"] + S["width"] * 0.3 + 10, cy - 64, "consulta «¿en qué quedó?»\nGET /pedidos/{id}/estado\n(canal real: a definir)", 14, color="#495057")
-# Legales usa el front, que reenvía todo al servicio app.
-arrow("legales_front", "front", "", sa="r", sb="l", fb=0.7)
-ly = HT["y"] + HT["height"] * 0.8
-arrow("front", "http", "", sa="l", sb="l", fa=0.2, fb=0.8, via=[(370, F["y"] + F["height"] * 0.2), (370, ly)])
-text(380, ly + 8, "pantallas de Legales: /api/* + X-User", 14, color="#495057")
 # Notificaciones escucha hechos del Intake y del Gestor y le escribe al solicitante por el mismo hilo.
-arrow("intake", "notif", "", sa="b", sb="l", fa=0.85, fb=0.3, via=[(I["x"] + I["width"] * 0.85, N["y"] + N["height"] * 0.3)])
-text(I["x"] + I["width"] * 0.85 - 150, N["y"] - 34, "incompleto (qué falta),\nduplicado", 13, color="#495057")
-G0 = BOXES["gestor"]
-gy, gx = G0["y"] + G0["height"] * 0.5, G0["x"] - 18   # por el hueco entre Triage y Gestor
-nyr = N["y"] + N["height"] * 0.3
-arrow("gestor", "notif", "", sa="l", sb="r", fa=0.5, fb=0.3, via=[(gx, gy), (gx, nyr)])
-text(N["x"] + N["width"] - 85, N["y"] - 40, "tomado,\ncompletado", 13, color="#495057")
-ay2 = N["y"] + N["height"] + 50
-arrow("notif", "sol", "", sa="b", sb="b", fa=0.3, fb=0.78, via=[(N["x"] + N["width"] * 0.3, ay2), (S["x"] + S["width"] * 0.78, ay2)], dashed=True, color="#e03131")
-text(S["x"] + S["width"] * 0.78 + 10, ay2 - 22, "pide los datos que faltan y avisa, por el mismo hilo (sin contenido)", 14, color="#e03131")
+ix = I["x"] + I["width"] * 0.3
+arrow("intake", "notif", "", sa="b", sb="t", fa=0.3, fb=(ix - N["x"]) / N["width"])
+text(ix + 10, I["y"] + I["height"] + 20, "incompleto (qué falta), duplicado", 13, color="#495057")
+gy, gx = G["y"] + G["height"] * 0.85, G["x"] - 18   # por el hueco entre Triage y Gestor
+ny = N["y"] + N["height"] * 0.5
+arrow("gestor", "notif", "", sa="l", sb="r", fa=0.85, fb=0.5, via=[(gx, gy), (gx, ny)])
+text(1240, ny - 40, "tomado, completado", 13, color="#495057")
+ry2 = N["y"] + N["height"] * 0.8
+sx = S["x"] + S["width"] * 0.75
+arrow("notif", "sol", "", sa="l", sb="b", fa=0.8, fb=0.75, via=[(sx, ry2)], dashed=True, color="#e03131")
+text(sx + 12, ry2 + 8, "pide los datos que faltan y avisa,\npor el mismo hilo (sin contenido)", 14, color="#e03131")
+# El solicitante consulta directo al servicio app: el canal real está por definir (el front del solicitante es solo demo).
+cx, cy = S["x"] + S["width"] * 0.3, HT["y"] + HT["height"] * 0.35
+arrow("sol", "http", "", sa="b", sb="l", fa=0.3, fb=0.35, via=[(cx, cy)])
+text(cx + 12, cy - 66, "consulta «¿en qué quedó?»\nGET /pedidos/{id}/estado\n(canal real: a definir)", 14, color="#495057")
+# Legales usa el front, que reenvía todo al servicio app.
+arrow("legales_front", "front", "", sa="r", sb="l")
+fx, ly = 760, HT["y"] + HT["height"] * 0.85
+arrow("front", "http", "", sa="t", sb="l", fa=(fx - F["x"]) / F["width"], fb=0.85, via=[(fx, ly)])
+text(fx - 130, 900, "pantallas de\nLegales:\n/api/* + X-User", 14, color="#495057")
 
-H, M, AU = BOXES["http"], BOXES["metrics"], BOXES["audit"]
 # app pregunta y permisos contesta: la única dirección entre los dos servicios es app → permisos.
-qx, rx = H["x"] + H["width"] * 0.3, H["x"] + H["width"] * 0.6
-qy, ry = A["y"] + 40, A["y"] + 110
-arrow("http", "api", "", sa="b", sb="r", fa=0.3, fb=(qy - A["y"]) / A["height"], via=[(qx, qy)])
-text(qx - 215, 778, "POST /interno/permisos/campos\nfirmado (HMAC)\nusuario + la ficha del pedido", 14, color="#495057")
-arrow("api", "http", "", sa="r", sb="b", fa=(ry - A["y"]) / A["height"], fb=0.6, via=[(rx, ry)], color="#2b8a3e")
-text(rx + 10, ry - 20, "campos que ve\n(vacío → app responde 404)", 14, color="#2b8a3e")
-mx, aux = M["x"] + M["width"] * 0.5, AU["x"] + AU["width"] * 0.5
-ab = A["y"] + A["height"]
-arrow("api", "metrics", "", sa="b", sb="b", fa=0.4, via=[(A["x"] + A["width"] * 0.4, ab + 30), (mx, ab + 30)])
-arrow("api", "audit", "", sa="b", sb="b", fa=0.8, via=[(A["x"] + A["width"] * 0.8, ab + 60), (aux, ab + 60)])
-text(880, ab + 68, "hechos de acceso  ·  app los lee con GET /interno/permisos/hechos (firmado)", 14, color="#495057")
+H, M, AU = BOXES["http"], BOXES["metrics"], BOXES["audit"]
+qx, rx = 860, 1100
+arrow("http", "api", "", sa="b", sb="t", fa=(qx - H["x"]) / H["width"], fb=(qx - A["x"]) / A["width"])
+text(qx + 10, H["y"] + H["height"] + 50, "POST /interno/\npermisos/campos\nfirmado (HMAC)\nusuario + ficha", 13, color="#495057")
+arrow("api", "http", "", sa="t", sb="b", fa=(rx - A["x"]) / A["width"], fb=(rx - H["x"]) / H["width"], color="#2b8a3e")
+text(rx + 10, H["y"] + H["height"] + 70, "campos que ve\n(vacío → 404)", 13, color="#2b8a3e")
+ar = A["x"] + A["width"]
+y1, y2 = A["y"] + 40, A["y"] + 90
+arrow("api", "metrics", "", sa="r", sb="b", fa=(y1 - A["y"]) / A["height"], via=[(M["x"] + M["width"] * 0.5, y1)])
+arrow("api", "audit", "", sa="r", sb="b", fa=(y2 - A["y"]) / A["height"], via=[(AU["x"] + AU["width"] * 0.5, y2)])
+text(ar + 20, y2 + 12, "hechos de acceso  ·  app los lee con\nGET /interno/permisos/hechos (firmado)", 14, color="#495057")
 
 # ---------------- Zona 2: máquina de estados ----------------
 Y2 = 1480
