@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 
 const fromHere = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 
-// La interfaz se compila a publico/ y la sirve el servidor local: sin CDN ni recursos de afuera (la CSP solo permite 'self').
+// The interface builds into public/ and the local server serves it: no CDN or outside resources (the CSP only allows 'self').
 export default defineConfig({
   root: fromHere('./web'),
   plugins: [react(), tailwindcss()],

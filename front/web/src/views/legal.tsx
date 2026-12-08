@@ -23,7 +23,7 @@ interface Detail {
 type Open = { readonly id: string; readonly detail?: Detail; readonly error?: string };
 
 const IN_TRACK = ['in_template', 'in_drafting', 'in_specialized_review'];
-const FIELDS: Readonly<Record<string, string>> = { counterparty: 'Contraparte', purpose: 'Propósito', service_scope: 'Objeto del servicio', term: 'Plazo' };
+const FIELDS: Readonly<Record<string, string>> = { counterparty: 'Counterparty', purpose: 'Purpose', service_scope: 'Service scope', term: 'Term' };
 const missingText = (missing: readonly string[] | undefined): string => (missing ?? []).map((x) => MISSING[x] ?? x).join(', ');
 
 function base64Of(bytes: Uint8Array): string {
@@ -32,11 +32,11 @@ function base64Of(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function Empty({ testid, text = 'No hay pedidos' }: { testid: string; text?: string }): React.ReactElement {
+function Empty({ testid, text = 'No requests' }: { testid: string; text?: string }): React.ReactElement {
   return <p data-testid={testid} className="text-muted-foreground rounded-xl border border-dashed px-3 py-6 text-center text-sm">{text}</p>;
 }
 
-// Encabezado de sección con su conteo: el número acompaña al título en lugar de una tarjeta de métricas aparte.
+// Section header with its count: the number sits next to the title instead of in a separate metrics card.
 function SectionTitle({ title, count, description, children }: { title: string; count: number; description?: string; children?: React.ReactNode }): React.ReactElement {
   return (
     <header className="flex flex-wrap items-end justify-between gap-2">
@@ -72,17 +72,17 @@ function RequestRow({ f, ops, children, highlighted }: { f: Row; ops: Ops; child
         {f.assignee === undefined ? null : (
           <span className="flex items-center gap-1"><UserRound className="size-3.5" aria-hidden="true" /><span data-field="assignee">{ops.nameOf(f.assignee)}</span></span>
         )}
-        {missing === '' ? null : <span className="text-amber font-medium">Falta: <span data-field="missing">{missing}</span></span>}
+        {missing === '' ? null : <span className="text-amber font-medium">Missing: <span data-field="missing">{missing}</span></span>}
       </div>
       <div className="flex flex-wrap gap-2">
-        <ActionButton size="sm" variant="outline" data-action="see" onAction={() => ops.see(f.id)}><Eye aria-hidden="true" />Ver</ActionButton>
+        <ActionButton size="sm" variant="outline" data-action="see" onAction={() => ops.see(f.id)}><Eye aria-hidden="true" />View</ActionButton>
         {children}
       </div>
     </li>
   );
 }
 
-// Tarjeta del kanban: solo ID, tipo y las acciones que valen en su columna. El responsable es quien mira.
+// Kanban card: only ID, type and the actions valid in its column. The assignee is whoever is looking.
 function MyCard({ f, ops }: { f: Row; ops: Ops }): React.ReactElement {
   const file = React.useRef<HTMLInputElement>(null);
   const inTrack = f.status !== undefined && IN_TRACK.includes(f.status);
@@ -93,28 +93,28 @@ function MyCard({ f, ops }: { f: Row; ops: Ops }): React.ReactElement {
         <Badge variant="secondary" className="px-2 py-0.5">{TYPES[f.type] ?? f.type}</Badge>
       </div>
       <div className="flex flex-wrap gap-2">
-        <ActionButton size="sm" variant="outline" data-action="see" onAction={() => ops.see(f.id)}><Eye aria-hidden="true" />Ver</ActionButton>
+        <ActionButton size="sm" variant="outline" data-action="see" onAction={() => ops.see(f.id)}><Eye aria-hidden="true" />View</ActionButton>
         {inTrack ? (
           <>
             <input
-              ref={file} type="file" hidden data-testid={`file-${f.id}`} aria-label={`Versión de ${f.id}`}
+              ref={file} type="file" hidden data-testid={`file-${f.id}`} aria-label={`Version of ${f.id}`}
               onChange={() => { void ops.upload(f.id, file.current); }}
             />
-            <ActionButton size="sm" variant="outline" data-action="upload" onAction={async () => { file.current?.click(); }}><FileUp aria-hidden="true" />Versión</ActionButton>
+            <ActionButton size="sm" variant="outline" data-action="upload" onAction={async () => { file.current?.click(); }}><FileUp aria-hidden="true" />Version</ActionButton>
           </>
         ) : null}
-        {f.status === 'in_template' ? <ActionButton size="sm" variant="secondary" data-action="escalate" onAction={() => ops.action('escalate', f.id)}><ArrowUpRight aria-hidden="true" />Escalar</ActionButton> : null}
-        {inTrack ? <ActionButton size="sm" variant="secondary" data-action="mark_ready" onAction={() => ops.action('mark_ready', f.id)}><PackageCheck aria-hidden="true" />Listo</ActionButton> : null}
-        {f.status === 'ready_for_delivery' ? <ActionButton size="sm" data-action="complete" onAction={() => ops.action('complete', f.id)}><CheckCheck aria-hidden="true" />Entregar</ActionButton> : null}
+        {f.status === 'in_template' ? <ActionButton size="sm" variant="secondary" data-action="escalate" onAction={() => ops.action('escalate', f.id)}><ArrowUpRight aria-hidden="true" />Escalate</ActionButton> : null}
+        {inTrack ? <ActionButton size="sm" variant="secondary" data-action="mark_ready" onAction={() => ops.action('mark_ready', f.id)}><PackageCheck aria-hidden="true" />Ready</ActionButton> : null}
+        {f.status === 'ready_for_delivery' ? <ActionButton size="sm" data-action="complete" onAction={() => ops.action('complete', f.id)}><CheckCheck aria-hidden="true" />Deliver</ActionButton> : null}
       </div>
     </li>
   );
 }
 
 const COLUMNS: readonly (readonly [string, string, (status: string | undefined) => boolean])[] = [
-  ['in_progress', 'En curso', (e) => e !== undefined && IN_TRACK.includes(e)],
-  ['ready_for_delivery', 'Listo para entrega', (e) => e === 'ready_for_delivery'],
-  ['completed', 'Completado', (e) => e === 'completed'],
+  ['in_progress', 'In progress', (e) => e !== undefined && IN_TRACK.includes(e)],
+  ['ready_for_delivery', 'Ready for delivery', (e) => e === 'ready_for_delivery'],
+  ['completed', 'Completed', (e) => e === 'completed'],
 ];
 
 export function LegalView({ users, me }: { users: readonly PublicUser[]; me: PublicUser }): React.ReactElement {
@@ -122,7 +122,7 @@ export function LegalView({ users, me }: { users: readonly PublicUser[]; me: Pub
   const [open, setOpen] = React.useState<Open | null>(null);
   const [openId, setOpenId] = React.useState('');
   const nameOf = (id: string | null | undefined): string =>
-    id === null || id === undefined ? 'Sin responsable' : (users.find((u) => u.id === id)?.name ?? id);
+    id === null || id === undefined ? 'No assignee' : (users.find((u) => u.id === id)?.name ?? id);
 
   const errorMessage = (body: unknown, status: number): string => {
     if (isObject(body) && typeof body['error'] === 'string') {
@@ -148,16 +148,16 @@ export function LegalView({ users, me }: { users: readonly PublicUser[]; me: Pub
 
   async function upload(id: string, entry: HTMLInputElement | null): Promise<void> {
     const file = entry?.files?.[0];
-    if (entry === null || file === undefined) { showMessage('Elegí un archivo', true); return; }
+    if (entry === null || file === undefined) { showMessage('Choose a file', true); return; }
     const contentBase64 = base64Of(new Uint8Array(await file.arrayBuffer()));
     const r = await request('POST', '/api/legal/versions', { commandId: crypto.randomUUID(), requestId: id, contentBase64 });
-    if (r.status === 200 && isObject(r.body)) showMessage(typeof r.body['version'] === 'number' ? `Versión ${r.body['version']}` : 'Sin cambio');
+    if (r.status === 200 && isObject(r.body)) showMessage(typeof r.body['version'] === 'number' ? `Version ${r.body['version']}` : 'No change');
     else showMessage(errorMessage(r.body, r.status), true);
     entry.value = '';
     await load();
   }
 
-  // El detalle es lo que devuelve GET /pedidos/{id}: solo las secciones que traen contenido o adjuntos.
+  // The detail is what GET /requests/{id} returns: only the sections that come with content or attachments.
   async function openDetail(id: string): Promise<void> {
     showMessage('');
     const r = await request('GET', `/requests/${encodeURIComponent(id)}`);
@@ -171,21 +171,21 @@ export function LegalView({ users, me }: { users: readonly PublicUser[]; me: Pub
 
   return (
     <section data-testid="view-legal" className="grid gap-6">
-      <Heading title="Legales">
+      <Heading title="Legal">
         <form className="flex w-full items-end gap-2 sm:w-auto" onSubmit={(ev) => { ev.preventDefault(); }}>
           <div className="grid min-w-0 flex-1 gap-1.5">
-            <label htmlFor="legal-open-id" className="text-muted-foreground text-xs font-medium">Abrir por ID</label>
+            <label htmlFor="legal-open-id" className="text-muted-foreground text-xs font-medium">Open by ID</label>
             <Input id="legal-open-id" data-testid="legal-open-id" placeholder="P-0007…" autoComplete="off" spellCheck={false} value={openId} onChange={(ev) => { setOpenId(ev.target.value); }} className="sm:w-36" />
           </div>
-          <ActionButton type="submit" variant="secondary" data-testid="legal-open" onAction={() => openDetail(openId.trim())}><FolderOpen aria-hidden="true" />Abrir</ActionButton>
+          <ActionButton type="submit" variant="secondary" data-testid="legal-open" onAction={() => openDetail(openId.trim())}><FolderOpen aria-hidden="true" />Open</ActionButton>
         </form>
       </Heading>
 
       {board === null ? null : (
         <>
           <section data-testid="legal-mine" className="grid gap-3">
-            <SectionTitle title="Asignados a mí" count={board.mine.length} />
-            {board.mine.length === 0 ? <Empty testid="empty-mine" text="Sin pedidos asignados" /> : (
+            <SectionTitle title="Assigned to me" count={board.mine.length} />
+            {board.mine.length === 0 ? <Empty testid="empty-mine" text="No assigned requests" /> : (
               <div className="grid gap-3 md:grid-cols-3">
                 {COLUMNS.map(([key, title, goes]) => {
                   const rows = board.mine.filter((f) => goes(f.status));
@@ -206,7 +206,7 @@ export function LegalView({ users, me }: { users: readonly PublicUser[]; me: Pub
           </section>
 
           <section data-testid="legal-incomplete" className="grid gap-3">
-            <SectionTitle title="Esperan datos" count={board.incomplete.length} />
+            <SectionTitle title="Awaiting data" count={board.incomplete.length} />
             {board.incomplete.length === 0 ? <Empty testid="empty-incomplete" /> : (
               <ul className="grid gap-3 md:grid-cols-2">{board.incomplete.map((f) => <RequestRow key={f.id} f={f} ops={ops} />)}</ul>
             )}
@@ -221,32 +221,32 @@ export function LegalView({ users, me }: { users: readonly PublicUser[]; me: Pub
               {d?.id ?? open?.id ?? ''}
               {d === undefined ? null : <StatusBadge status={d.status} className="font-sans" />}
             </DialogTitle>
-            <DialogDescription className="sr-only">Detalle del pedido</DialogDescription>
+            <DialogDescription className="sr-only">Request detail</DialogDescription>
           </DialogHeader>
           {d === undefined ? <p className="text-sm">{open?.error ?? ''}</p> : (
             <div className="grid gap-5">
               <dl className="grid grid-cols-2 gap-4">
-                <Data label="Responsable" field="assignee">{nameOf(d.assignee)}</Data>
-                <Data label="Falta" field="missing">{d.missing === undefined || d.missing.length === 0 ? 'Nada' : missingText(d.missing)}</Data>
+                <Data label="Assignee" field="assignee">{nameOf(d.assignee)}</Data>
+                <Data label="Missing" field="missing">{d.missing === undefined || d.missing.length === 0 ? 'Nothing' : missingText(d.missing)}</Data>
               </dl>
               {d.content === undefined ? null : (
                 <>
                   <Separator />
                   <div data-field="content" className="grid gap-2">
-                    <h4 className="text-sm font-semibold">Campos</h4>
-                    {Object.keys(d.content.fields).length === 0 ? <p data-testid="empty-content" className="text-muted-foreground text-sm">Sin campos</p> : (
+                    <h4 className="text-sm font-semibold">Fields</h4>
+                    {Object.keys(d.content.fields).length === 0 ? <p data-testid="empty-content" className="text-muted-foreground text-sm">No fields</p> : (
                       <dl className="grid gap-3 sm:grid-cols-2">
                         {Object.entries(d.content.fields).map(([k, v]) => <Data key={k} label={FIELDS[k] ?? k}>{v}</Data>)}
                       </dl>
                     )}
                   </div>
                   <div data-field="versions" className="grid gap-2">
-                    <h4 className="text-sm font-semibold">Versiones</h4>
-                    {d.content.versions.length === 0 ? <p data-testid="empty-versions" className="text-muted-foreground text-sm">Sin versiones</p> : (
+                    <h4 className="text-sm font-semibold">Versions</h4>
+                    {d.content.versions.length === 0 ? <p data-testid="empty-versions" className="text-muted-foreground text-sm">No versions</p> : (
                       <ol className="grid gap-2">
                         {d.content.versions.map((v) => (
                           <li key={v.version} className="bg-muted/50 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm">
-                            <span className="font-medium">{`Versión ${v.version}`}</span>
+                            <span className="font-medium">{`Version ${v.version}`}</span>
                             <span className="text-muted-foreground text-xs">{`${withUnit(v.bytes, 'bytes')} · ${nameOf(v.uploadedBy)} · `}<DateTime iso={v.at} /></span>
                           </li>
                         ))}
@@ -257,8 +257,8 @@ export function LegalView({ users, me }: { users: readonly PublicUser[]; me: Pub
               )}
               {d.attachments === undefined ? null : (
                 <div data-field="attachments" className="grid gap-2">
-                  <h4 className="text-sm font-semibold">Adjuntos</h4>
-                  {d.attachments.length === 0 ? <p data-testid="empty-attachments" className="text-muted-foreground text-sm">Sin adjuntos</p> : (
+                  <h4 className="text-sm font-semibold">Attachments</h4>
+                  {d.attachments.length === 0 ? <p data-testid="empty-attachments" className="text-muted-foreground text-sm">No attachments</p> : (
                     <ul className="grid gap-2">
                       {d.attachments.map((a, i) => (
                         <li key={`${a.name}-${i}`} data-testid="attachment" className="bg-muted/50 flex flex-wrap items-center justify-between gap-2 rounded-lg py-1 pr-1 pl-3 text-sm">
@@ -266,7 +266,7 @@ export function LegalView({ users, me }: { users: readonly PublicUser[]; me: Pub
                           <ActionButton size="sm" variant="outline" data-testid={`attachment-download-${i}`} onAction={async () => {
                             const s = await downloadAttachment(open?.id ?? '', i, a.name);
                             if (s !== 200) showMessage(statusText(s), true);
-                          }}><Download aria-hidden="true" />Descargar</ActionButton>
+                          }}><Download aria-hidden="true" />Download</ActionButton>
                         </li>
                       ))}
                     </ul>

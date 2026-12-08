@@ -22,7 +22,7 @@ import { fakeClock, FakeSubscriber, TEST_TOPIC } from './fake-subscriber.ts';
 import { createRound } from './test-round.ts';
 import { APP, DEMO, SRC_INTAKE, TEST_INTAKE } from './test-paths.ts';
 
-// CA-22: ninguna cadena sensible de la bandeja de demo (leída del disco) aparece en las salidas transversales.
+// CA-22: no sensitive string from the demo inbox (read from disk) shows up in the cross-cutting outputs.
 
 async function files(folder: string, extension: string): Promise<string[]> {
   return (await readdir(join(DEMO, folder))).filter((n) => n.endsWith(extension)).sort();
@@ -40,7 +40,7 @@ async function sensitiveStrings(messages: readonly IncomingMessage[], result: In
     for (const line of m.body.split(/\r?\n/)) if (line.trim().length > 12) lines.add(line.trim());
     for (const a of m.attachments) attachments.add(a.name);
   }
-  // Texto del chat rechazado (c08): no pasa por leerBandeja, se toma del archivo crudo.
+  // Text of the rejected chat (c08): it does not go through readInbox, so it is taken from the raw file.
   const c08 = JSON.parse(await readFile(join(DEMO, 'chat', 'c08.json'), 'utf8')) as { text: string };
   lines.add(c08.text.trim());
   for (const name of await files('chat', '.json')) {
@@ -57,11 +57,11 @@ async function sensitiveStrings(messages: readonly IncomingMessage[], result: In
   for (const p of result.requests) for (const v of Object.values(p.fields)) values.add(v);
 
   const lists = { subjects, lines, attachments, base64, values };
-  for (const [name, list] of Object.entries(lists)) assert.ok(list.size > 0, `la lista ${name} no puede quedar vacía`);
+  for (const [name, list] of Object.entries(lists)) assert.ok(list.size > 0, `list ${name} must not be empty`);
   return lists;
 }
 
-test('CA-22: ninguna cadena sensible del disco aparece en eventos, errores, evaluación ni resumen', async () => {
+test('CA-22: no sensitive string from disk shows up in events, errors, evaluation or overview', async () => {
   const { messages, errors, expected } = await readInbox(DEMO);
   assert.ok(expected);
   const result = processInbox(messages);
@@ -81,14 +81,14 @@ test('CA-22: ninguna cadena sensible del disco aparece en eventos, errores, eval
     overview: overview(report),
   };
   for (const [output, text] of Object.entries(outputs)) {
-    assert.ok(text.length > 2, `${output} no puede estar vacía`);
+    assert.ok(text.length > 2, `${output} must not be empty`);
     for (const [name, list] of Object.entries(lists)) {
-      for (const s of list) assert.ok(!text.includes(s), `${output} filtra ${name}: ${s}`);
+      for (const s of list) assert.ok(!text.includes(s), `${output} leaks ${name}: ${s}`);
     }
   }
 });
 
-test('CA-S18: las filas de eventos y errores_lectura de la base no contienen cadenas sensibles', async () => {
+test('CA-S18: the events and read_errors rows of the database contain no sensitive strings', async () => {
   const { messages, errors } = await readInbox(DEMO);
   const result = processInbox(messages);
   const lists = await sensitiveStrings(messages, result);
@@ -105,9 +105,9 @@ test('CA-S18: las filas de eventos y errores_lectura de la base no contienen cad
         readReadErrors: JSON.stringify(store.readReadErrors()),
       };
       for (const [output, text] of Object.entries(outputs)) {
-        assert.ok(text.length > 2, `${output} no puede estar vacía`);
+        assert.ok(text.length > 2, `${output} must not be empty`);
         for (const [name, list] of Object.entries(lists)) {
-          for (const s of list) assert.ok(!text.includes(s), `${output} filtra ${name}: ${s}`);
+          for (const s of list) assert.ok(!text.includes(s), `${output} leaks ${name}: ${s}`);
         }
       }
     } finally {
@@ -119,7 +119,7 @@ test('CA-S18: las filas de eventos y errores_lectura de la base no contienen cad
   }
 });
 
-test('CA-G28: la salida y los errores de recibir no contienen cadenas sensibles, credenciales ni el access token', async () => {
+test('CA-G28: the output and errors of receive contain no sensitive strings, credentials or the access token', async () => {
   const emails = (await readInbox(DEMO)).messages.filter((m) => m.channel === 'email');
   const m01 = emails.find((m) => m.sourceId === 'm01@empresa.test');
   assert.ok(m01?.subject);
@@ -128,7 +128,7 @@ test('CA-G28: la salida y los errores de recibir no contienen cadenas sensibles,
   assert.ok(lineM01);
   const unreadableSubject = 'Revision reservada del contrato marco de prueba';
   const unreadableBody = 'Linea reservada del cuerpo del mail ilegible de prueba';
-  const unreadable = eml(   // sin From => sin_remitente
+  const unreadable = eml(   // no From => no_sender
     ['To: legales@empresa.test', 'Date: Mon, 16 Nov 2026 11:00:00 +0000', 'Message-ID: <ilegible@empresa.test>', `Subject: ${unreadableSubject}`],
     unreadableBody);
   const credentials = ['test-client-id', 'not-real-test-secret', 'not-real-test-refresh', 'not-real-test-access'];
@@ -162,7 +162,7 @@ test('CA-G28: la salida y los errores de recibir no contienen cadenas sensibles,
     assert.deepEqual(await run(failures), { code: 1, error: ['Gmail: quota_or_server (HTTP 500)'] });
 
     const text = texts.join('\n');
-    assert.ok(text.includes('gmail incremental: historyId 1000 -> 1013; 13 leídos (12 procesados'), 'la segunda corrida imprime su informe');
+    assert.ok(text.includes('gmail incremental: historyId 1000 -> 1013; 13 read (12 processed'), 'the second run prints its report');
     assert.ok(text.includes('gmail:unreadable: no_sender'));
     const store = openStore(base);
     let lists: Record<string, Set<string>>;
@@ -173,23 +173,23 @@ test('CA-G28: la salida y los errores de recibir no contienen cadenas sensibles,
     }
     lists = { ...lists, unreadable: new Set([unreadableSubject, unreadableBody]), snippet: new Set([snippet]), credentials: new Set(credentials) };
     for (const [name, list] of Object.entries(lists)) {
-      for (const s of list) assert.ok(!text.includes(s), `recibir filtra ${name}: ${s}`);
+      for (const s of list) assert.ok(!text.includes(s), `receive leaks ${name}: ${s}`);
     }
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
 });
 
-test('CA-G30: src/ y test/ no tienen prefijos de secretos reales de Google, fuentes/ y rutas.ts no usan console y gmail.ts no carga node:sqlite', () => {
+test('CA-G30: src/ and test/ have no real Google secret prefixes, sources/ and paths.ts do not use console, and gmail.ts does not load node:sqlite', () => {
   const read = (rel: string) => readFileSync(join(SRC_INTAKE, rel), 'utf8');
-  const prefixes = ['already' + '29.', '1/' + '/0', 'GOC' + 'SPX-', '.apps.google' + 'usercontent.com'];
+  const prefixes = ['ya' + '29.', '1/' + '/0', 'GOC' + 'SPX-', '.apps.google' + 'usercontent.com'];
   let reviewed = 0;
   for (const [folder, root] of [['src', SRC_INTAKE], ['test', TEST_INTAKE]] as const) {
     for (const rel of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
       if (!rel.endsWith('.ts')) continue;
       reviewed += 1;
       const source = readFileSync(join(root, rel), 'utf8');
-      for (const p of prefixes) assert.ok(!source.includes(p), `${folder}/${rel} contiene ${p}`);
+      for (const p of prefixes) assert.ok(!source.includes(p), `${folder}/${rel} contains ${p}`);
     }
   }
   assert.ok(reviewed > 20);
@@ -205,7 +205,7 @@ test('CA-G30: src/ y test/ no tienen prefijos de secretos reales de Google, fuen
   for (const l of withStore) assert.ok(l.startsWith('import type'), l);
 });
 
-test('CA-G29: la salida de autorizar-gmail no contiene el refresh token, el código, el client secret ni el access token', async () => {
+test('CA-G29: the output of authorize-gmail does not contain the refresh token, the code, the client secret or the access token', async () => {
   const secrets = ['not-real-test-refresh', 'test-code', 'not-real-test-secret', 'not-real-test-access'];
   const folder = await mkdtemp(join(tmpdir(), 'gmail-'));
   try {
@@ -223,21 +223,21 @@ test('CA-G29: la salida de autorizar-gmail no contiene el refresh token, el cód
     assert.equal(await run(200), 0);
     assert.equal(await run(400), 1);
     const text = texts.join('\n');
-    assert.ok(text.includes('Autorización guardada en'));
-    assert.ok(text.includes('Autorización fallida: rejected_exchange'));
-    for (const s of secrets) assert.ok(!text.includes(s), `autorizar-gmail filtra ${s}`);
+    assert.ok(text.includes('Authorization saved to'));
+    assert.ok(text.includes('Authorization failed: rejected_exchange'));
+    for (const s of secrets) assert.ok(!text.includes(s), `authorize-gmail leaks ${s}`);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
 });
 
-test('CA-G31: los tests de Gmail usan solo direcciones @empresa.test y los spawn no heredan variables GMAIL_', () => {
+test('CA-G31: the Gmail tests use only @empresa.test addresses and spawns do not inherit GMAIL_ variables', () => {
   const test = fileURLToPath(new URL('.', import.meta.url));
   const files = ['fake-mailbox.ts', ...['paths', 'credentials', 'gmail', 'gmail-http', 'gmail.e2e', 'receive', 'oauth', 'authorize-gmail']
     .map((n) => `${n}.test.ts`)];
   for (const a of files) {
     const addresses = readFileSync(join(test, a), 'utf8').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
-    // El dominio no distingue mayúsculas: CA-G2 usa Legales@Empresa.test a propósito.
+    // The domain is case-insensitive: CA-G2 uses Legales@Empresa.test on purpose.
     for (const d of addresses) assert.ok(d.toLowerCase().endsWith('@empresa.test'), `${a}: ${d}`);
   }
 
@@ -264,7 +264,7 @@ test('CA-G31: los tests de Gmail usan solo direcciones @empresa.test y los spawn
   }
 });
 
-test('CA-P16: gmail-avisos.ts no abre listeners, no importa módulos de servidor ni oauth.ts', () => {
+test('CA-P16: gmail-notices.ts opens no listeners and imports no server modules or oauth.ts', () => {
   const rel = join('src', 'intake', 'sources', 'gmail-notices.ts');
   const source = readFileSync(join(APP, rel), 'utf8');
   assert.doesNotMatch(source, /from 'node:(http|https|http2|net|tls|dgram)'/, rel);
@@ -272,7 +272,7 @@ test('CA-P16: gmail-avisos.ts no abre listeners, no importa módulos de servidor
   assert.doesNotMatch(source, /from '[^']*oauth\.ts'/, rel);
 });
 
-test('CA-P20: la salida y los errores del ciclo no contienen contenido, direcciones, ackId, nombres de recursos ni credenciales', async () => {
+test('CA-P20: the output and errors of the loop contain no content, addresses, ackIds, resource names or credentials', async () => {
   const emails = (await readInbox(DEMO)).messages.filter((m) => m.channel === 'email');
   const m01 = emails.find((m) => m.sourceId === 'm01@empresa.test');
   assert.ok(m01?.subject);
@@ -281,7 +281,7 @@ test('CA-P20: la salida y los errores del ciclo no contienen contenido, direccio
   assert.ok(lineM01);
   const unreadableSubject = 'Revision reservada del contrato marco de prueba';
   const unreadableBody = 'Linea reservada del cuerpo del mail ilegible de prueba';
-  const unreadable = eml(   // sin From => sin_remitente
+  const unreadable = eml(   // no From => no_sender
     ['To: legales@empresa.test', 'Date: Mon, 16 Nov 2026 11:00:00 +0000', 'Message-ID: <ilegible@empresa.test>', `Subject: ${unreadableSubject}`],
     unreadableBody);
   const [clientId, clientSecret, refreshToken] = ['test-client-id', 'not-real-test-secret', 'not-real-test-refresh'] as const;
@@ -328,15 +328,15 @@ test('CA-P20: la salida y los errores del ciclo no contienen contenido, direccio
     } finally {
       live.close();
     }
-    assert.deepEqual(error, ['Pub/Sub: quota_or_server (HTTP 500); se reintenta en 10 s']);
+    assert.deepEqual(error, ['Pub/Sub: quota_or_server (HTTP 500); retrying in 10 s']);
     for (const line of [
-      'watch: vigente hasta 2026-12-13T10:00:00.000Z',
-      'avisos: 1 recibidos (historyId máx 1013)',
-      'avisos: 1 ignorados (other_account)',
-      'avisos: 1 ignorados (unreadable)',
+      'watch: valid until 2026-12-13T10:00:00.000Z',
+      'notices: 1 received (max historyId 1013)',
+      'notices: 1 ignored (other_account)',
+      'notices: 1 ignored (unreadable)',
     ]) assert.ok(output.includes(line), line);
-    // La vuelta de prueba no imprime el resumen (con la clave del mail ilegible): el informe solo cuenta el error.
-    assert.ok(output.includes('gmail incremental: historyId 1000 -> 1013; 13 leídos (12 procesados, 0 ya procesados, 1 errores), 0 omitidos'));
+    // The test round does not print the overview (which has the unreadable email's key): the report only counts the error.
+    assert.ok(output.includes('gmail incremental: historyId 1000 -> 1013; 13 read (12 processed, 0 already processed, 1 errors), 0 skipped'));
     assert.deepEqual(their.acks, [['test-ack-1', 'test-ack-2', 'test-ack-3']]);
 
     const text = [...output, ...error].join('\n');
@@ -354,21 +354,21 @@ test('CA-P20: la salida y los errores del ciclo no contienen contenido, direccio
       resources: new Set(resources), credentials: new Set(gmail),
     };
     for (const [name, list] of Object.entries(lists)) {
-      for (const s of list) assert.ok(!text.includes(s), `el modo continuo filtra ${name}: ${s}`);
+      for (const s of list) assert.ok(!text.includes(s), `continuous mode leaks ${name}: ${s}`);
     }
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
 });
 
-test('CA-P21: los tests de avisos usan solo direcciones @empresa.test, no escriben claves privadas y no usan red', () => {
+test('CA-P21: the notices tests use only @empresa.test addresses, write no private keys and use no network', () => {
   const test = TEST_INTAKE;
   const fresh = ['gmail-notices.test.ts', 'gmail-notices.e2e.test.ts', 'fake-subscriber.ts', 'test-round.ts'];
   for (const a of fresh) {
     const source = readFileSync(join(test, a), 'utf8');
     for (const d of source.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? []) assert.ok(d.toLowerCase().endsWith('@empresa.test'), `${a}: ${d}`);
     assert.doesNotMatch(source, /from 'node:(http|https|net)'/, a);
-    assert.doesNotMatch(source, /(^|[^\w.])fetch\(/m, `${a} llama a fetch global`);
+    assert.doesNotMatch(source, /(^|[^\w.])fetch\(/m, `${a} calls global fetch`);
   }
   const e2e = readFileSync(join(test, 'gmail-notices.e2e.test.ts'), 'utf8');
   assert.ok(e2e.includes('demo('));
@@ -380,13 +380,13 @@ test('CA-P21: los tests de avisos usan solo direcciones @empresa.test, no escrib
     for (const rel of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
       if (!rel.endsWith('.ts')) continue;
       reviewed += 1;
-      assert.ok(!readFileSync(join(root, rel), 'utf8').includes(key), `${folder}/${rel} escribe una clave privada`);
+      assert.ok(!readFileSync(join(root, rel), 'utf8').includes(key), `${folder}/${rel} writes a private key`);
     }
   }
   assert.ok(reviewed > 20);
 });
 
-test('CA-P22: package.json no suma dependencias y src/ no importa SDK de Google ni @google-cloud', () => {
+test('CA-P22: package.json adds no dependencies and src/ imports no Google SDK or @google-cloud', () => {
   const pkg = JSON.parse(readFileSync(join(APP, 'package.json'), 'utf8')) as Record<string, unknown>;
   assert.deepEqual(pkg['dependencies'], { 'postal-mime': '4.2.1' });
   assert.deepEqual(pkg['devDependencies'], { typescript: '7.0.2', '@types/node': '26.6.11' });

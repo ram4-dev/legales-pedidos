@@ -6,8 +6,8 @@ import { DOWN_DECIDER, MEMORY_DECIDER, T_INC, T_RESP, launch, send, request, fix
 import type { Response } from './helpers.ts';
 import { DIRECTORY } from '../fake-permissions.ts';
 
-// GET /pedidos/{id}/estado y GET /pedidos/{id} los atiende app: el 404 es uno solo, sea que el pedido no exista,
-// que el usuario no lo pueda ver o que permisos no conteste.
+// GET /requests/{id}/status and GET /requests/{id} are served by app: there is a single 404, whether the request does not exist,
+// the user cannot see it, or permissions does not answer.
 const NOT_FOUND = '{"error":"not found"}';
 const noDate = (r: Response): Record<string, unknown> => { const { date: _, ...rest } = r.headers; return rest; };
 function equalTo404(r: Response, ref: Response, msg: string): void {
@@ -21,7 +21,7 @@ async function withRequest(port: number): Promise<string> {
   return a.json['requestId'] ?? '';
 }
 
-test('la solicitante ve el estado de su pedido; otro empleado, sin X-User, desconocido, dos X-User o un pedido que no existe reciben el mismo 404', async () => {
+test('the requester sees the status of her request; another employee, no X-User, unknown, two X-User or a nonexistent request get the same 404', async () => {
   const s = await launch();
   try {
     const id = await withRequest(s.port);
@@ -32,15 +32,15 @@ test('la solicitante ve el estado de su pedido; otro empleado, sin X-User, desco
     assert.equal(laura.headers['cache-control'], 'no-store');
     const ref = await request(s.port, { path: '/requests/P-9999/status', xUser: 'beto' });
     for (const [name, p] of [
-      ['beto', { xUser: 'beto' }], ['sin X-User', {}], ['zoe', { xUser: 'zoe' }], ['Laura', { xUser: 'Laura' }], ['dos X-User', { xUser: ['laura', 'beto'] }],
+      ['beto', { xUser: 'beto' }], ['no X-User', {}], ['zoe', { xUser: 'zoe' }], ['Laura', { xUser: 'Laura' }], ['two X-User', { xUser: ['laura', 'beto'] }],
     ] as const) {
-      equalTo404(await request(s.port, { path: `/requests/${id}/status`, ...p }), ref, `estado ${name}`);
-      equalTo404(await request(s.port, { path: `/requests/${id}`, ...p }), ref, `pedido ${name}`);
+      equalTo404(await request(s.port, { path: `/requests/${id}/status`, ...p }), ref, `status ${name}`);
+      equalTo404(await request(s.port, { path: `/requests/${id}`, ...p }), ref, `request ${name}`);
     }
   } finally { await s.close(); }
 });
 
-test('IDs mal formados, otras rutas bajo /pedidos y otros métodos dan el 404 sin preguntarle a permisos', async () => {
+test('malformed IDs, other routes under /requests and other methods give the 404 without asking permissions', async () => {
   const questions: string[] = [];
   const decider: PermissionsDecider = { ...MEMORY_DECIDER, fields: async (u, id, f) => { questions.push(id); return MEMORY_DECIDER.fields(u, id, f); } };
   const s = await launch({ decider });
@@ -49,9 +49,9 @@ test('IDs mal formados, otras rutas bajo /pedidos y otros métodos dan el 404 si
     const ref = await request(s.port, { path: '/requests/P-9999/status', xUser: 'laura' });
     questions.length = 0;
     const cases: [string, Parameters<typeof request>[1]][] = [
-      ['id corto', { path: '/requests/P-1/status', xUser: 'laura' }], ['lowercase', { path: `/requests/${id.toLowerCase()}`, xUser: 'laura' }],
-      ['barra final', { path: `/requests/${id}/`, xUser: 'laura' }], ['otra subruta', { path: `/requests/${id}/content`, xUser: 'laura' }],
-      ['sin id', { path: '/requests/', xUser: 'laura' }], ['POST', { method: 'POST', path: `/requests/${id}/status`, xUser: 'laura', body: {} }],
+      ['short id', { path: '/requests/P-1/status', xUser: 'laura' }], ['lowercase', { path: `/requests/${id.toLowerCase()}`, xUser: 'laura' }],
+      ['trailing slash', { path: `/requests/${id}/`, xUser: 'laura' }], ['other subroute', { path: `/requests/${id}/content`, xUser: 'laura' }],
+      ['no id', { path: '/requests/', xUser: 'laura' }], ['POST', { method: 'POST', path: `/requests/${id}/status`, xUser: 'laura', body: {} }],
       ['DELETE', { method: 'DELETE', path: `/requests/${id}`, xUser: 'laura' }], ['encoded', { path: `/requests/${encodeURIComponent(id)}%2Festado`, xUser: 'laura' }],
     ];
     for (const [name, p] of cases) equalTo404(await request(s.port, p), ref, name);
@@ -61,7 +61,7 @@ test('IDs mal formados, otras rutas bajo /pedidos y otros métodos dan el 404 si
   } finally { await s.close(); }
 });
 
-test('X-Rol, ?rol= y ?campos= no cambian la respuesta, y la respuesta no trae rol, campos ni solicitantes', async () => {
+test('X-Role, ?role= and ?fields= do not change the response, and the response has no role, fields or requesters', async () => {
   const s = await launch();
   try {
     const id = await withRequest(s.port);
@@ -69,11 +69,11 @@ test('X-Rol, ?rol= y ?campos= no cambian la respuesta, y la respuesta no trae ro
     const hints = await request(s.port, { path: `/requests/${id}?role=legal_assignee&fields=content`, xUser: 'laura', headers: { 'x-role': 'legal_assignee' } });
     assert.equal(hints.text, base.text);
     for (const key of ['role', 'fields', 'content', 'attachments', 'requesters']) assert.ok(!(key in (JSON.parse(base.text) as object)), key);
-    equalTo404(await request(s.port, { path: `/requests/${id}`, xUser: 'beto', headers: { 'x-role': 'legal_assignee' } }), await request(s.port, { path: '/requests/P-9999', xUser: 'beto' }), 'beto con X-Rol');
+    equalTo404(await request(s.port, { path: `/requests/${id}`, xUser: 'beto', headers: { 'x-role': 'legal_assignee' } }), await request(s.port, { path: '/requests/P-9999', xUser: 'beto' }), 'beto with X-Role');
   } finally { await s.close(); }
 });
 
-test('con permisos caído el 404 único; si el decisor rechaza, el mismo 404 (nunca un 500) con una línea fija, y la consulta siguiente responde', async () => {
+test('with permissions down, the single 404; if the decider rejects, the same 404 (never a 500) with a fixed line, and the next query responds', async () => {
   const down = await launch({ decider: DOWN_DECIDER });
   try {
     const id = await withRequest(down.port);
@@ -83,7 +83,7 @@ test('con permisos caído el 404 único; si el decisor rechaza, el mismo 404 (nu
   const notices: string[] = [];
   let breakIt = true;
   const decider: PermissionsDecider = { ...MEMORY_DECIDER, fields: async (u, id, f) => { if (breakIt) throw new Error('trap-9c1d'); return MEMORY_DECIDER.fields(u, id, f); } };
-  const noPermissions: EventSource<PermissionsEvent> = { readSince: () => Promise.reject(new Error('sin permisos')) };
+  const noPermissions: EventSource<PermissionsEvent> = { readSince: () => Promise.reject(new Error('no permissions')) };
   const s = await start({ people: DIRECTORY, port: 0, clock: fixedClock(), notify: (l) => { notices.push(l); }, permissions: noPermissions, decider });
   try {
     const id = await withRequest(s.port);

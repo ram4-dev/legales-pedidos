@@ -16,17 +16,17 @@ export interface Indicators {
 }
 export interface Metrics { sync(): Promise<SyncResult>; compute(): Indicators }
 
-// Lo que los hechos de hoy no permiten calcular. Los nombres son los que lista metricas/README.md.
+// What today's events cannot compute. The names are the ones listed in metrics/README.md.
 export const PENDING: readonly { readonly indicator: string; readonly reason: string }[] = Object.freeze([
-  { indicator: 'status_inquiries', reason: 'No hay un hecho de consulta: acceso_permitido no distingue por qué se leyó el estado' },
-  { indicator: 'requests_outside_legal', reason: 'Solo se ven pedidos que entraron por correo o chat; lo que llega por otro lado no genera hechos' },
-  { indicator: 'real_duplicate_work', reason: 'Nadie registra que dos personas trabajaron lo mismo; los duplicados detectados sí se calculan' },
-  { indicator: 'rework', reason: 'version_subida no tiene número y no existe un hecho de versión devuelta' },
-  { indicator: 'review_by_sampling', reason: 'No existe como hecho ni como proceso' },
-  { indicator: 'template_deviations', reason: 'No existe como hecho ni como proceso' },
-  { indicator: 'improper_access_incidents', reason: 'acceso_denegado es el control funcionando, no un incidente; ningún hecho califica incidentes' },
-  { indicator: 'correctly_denied_accesses', reason: 'Es un resultado de los tests de la API de permisos (#22), no un hecho de ejecución' },
-  { indicator: 'baseline', reason: 'Es un dato externo del circuito actual, no un cálculo sobre los hechos' },
+  { indicator: 'status_inquiries', reason: 'There is no query event: access_allowed does not say why the status was read' },
+  { indicator: 'requests_outside_legal', reason: 'Only requests that came in by email or chat are visible; anything arriving another way produces no events' },
+  { indicator: 'real_duplicate_work', reason: 'Nobody records that two people worked on the same thing; detected duplicates are computed' },
+  { indicator: 'rework', reason: 'version_uploaded has no number and there is no returned-version event' },
+  { indicator: 'review_by_sampling', reason: 'It exists neither as an event nor as a practice' },
+  { indicator: 'template_deviations', reason: 'It exists neither as an event nor as a practice' },
+  { indicator: 'improper_access_incidents', reason: 'access_denied is the control working, not an incident; no event classifies incidents' },
+  { indicator: 'correctly_denied_accesses', reason: 'It is a result of the permissions API tests (#22), not a runtime event' },
+  { indicator: 'baseline', reason: 'It is external data about the current workflow, not a calculation over the events' },
 ].map((p) => Object.freeze(p)));
 
 export function summarize(values: readonly number[]): Overview {
@@ -38,9 +38,9 @@ export function summarize(values: readonly number[]): Overview {
   return { n, medianMs: median, p90Ms: sorted[Math.ceil(0.9 * n) - 1] ?? null };
 }
 
-// Lunes UTC de la fecha, como YYYY-MM-DD.
+// The UTC Monday of the date, as YYYY-MM-DD.
 function weekOf(ms: number): string {
-  const d = new Date(ms);   // con argumento: no lee el reloj
+  const d = new Date(ms);   // with an argument: does not read the clock
   const back = (d.getUTCDay() + 6) % 7;
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - back)).toISOString().slice(0, 10);
 }
@@ -70,7 +70,7 @@ export function createMetrics(sources: Sources<Source>): Metrics {
   const incomplete = new Set<string>();
   let duplicates = 0;
   const queues: Record<Track, number[]> = { template: [], drafting: [], specialized_review: [] };
-  const completedBy = new Map<string, Map<string, number>>();   // usuario → semana → cantidad
+  const completedBy = new Map<string, Map<string, number>>();   // user → week → count
   let allowed = 0;
   let denied = 0;
 

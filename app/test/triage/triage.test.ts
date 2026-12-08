@@ -8,7 +8,7 @@ import type { YesNo } from '../../src/triage/triage.ts';
 
 const YES_NO: readonly YesNo[] = ['yes', 'no'];
 
-test('CA-T1: rutaPara da la ruta esperada en las 8 combinaciones de criterios', () => {
+test('CA-T1: trackFor gives the expected track for all 8 criteria combinations', () => {
   let views = 0;
   for (const approvedTemplate of YES_NO) for (const counterpartyChanges of YES_NO) for (const specializedReview of YES_NO) {
     const expected: Track = specializedReview === 'yes'
@@ -21,24 +21,24 @@ test('CA-T1: rutaPara da la ruta esperada en las 8 combinaciones de criterios', 
   assert.equal(views, 8);
 });
 
-test('CA-T2: CRITERIOS_POR_TIPO manda nda a plantilla, proveedor a redaccion y revision_documento a revision_especializada', () => {
+test('CA-T2: CRITERIA_BY_TYPE sends nda to template, supplier to drafting and document_review to specialized_review', () => {
   assert.equal(trackFor(CRITERIA_BY_TYPE.nda), 'template');
   assert.equal(trackFor(CRITERIA_BY_TYPE.supplier), 'drafting');
   assert.equal(trackFor(CRITERIA_BY_TYPE.document_review), 'specialized_review');
 });
 
-test('CA-T2: la tabla cubre todos los tipos conocidos y dice que es un supuesto a validar con Legales', () => {
+test('CA-T2: the table covers every known type and says it is an assumption to validate with Legal', () => {
   const known = REQUEST_TYPES.filter((t) => t !== 'unknown').sort();
   assert.deepEqual(Object.keys(CRITERIA_BY_TYPE).sort(), known);
   const source = readFileSync(new URL('../../src/triage/triage.ts', import.meta.url), 'utf8');
-  assert.match(source, /validar con Legales/);
+  assert.match(source, /to validate with Legal/);
 });
 
 const referredOf = (type: KnownType): IntakeEvent => ({
   id: cursor('intake', 7), source: 'intake', at: '2026-12-01T09:00:00.000Z', requestId: 'P-0001', action: 'referred_to_triage', type,
 });
 
-test('CA-T3: derivado_a_triage da ingresar y asignar_ruta con requestIds deterministas', () => {
+test('CA-T3: referred_to_triage gives enter and assign_track with deterministic commandIds', () => {
   const h = referredOf('nda');
   assert.deepEqual(triageCommands(h), [
     { type: 'enter', commandId: 'intake:7', requestId: 'P-0001', requestType: 'nda' },
@@ -49,7 +49,7 @@ test('CA-T3: derivado_a_triage da ingresar y asignar_ruta con requestIds determi
   assert.deepEqual(triageCommands(referredOf('supplier')).map((c) => c.type === 'assign_track' ? c.track : null), [null, 'drafting']);
 });
 
-test('CA-T3: las demás acciones del Intake no dan comandos y el hecho no se modifica', () => {
+test('CA-T3: the other Intake actions give no commands and the event is not modified', () => {
   const base = { id: cursor('intake', 1), source: 'intake', at: '2026-12-01T09:00:00.000Z', requestId: 'P-0001' } as const;
   const events: readonly IntakeEvent[] = [
     { ...base, action: 'request_created', channel: 'email', type: 'nda', requester: 'laura.gomez@empresa.test' },

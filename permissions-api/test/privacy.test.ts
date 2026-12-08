@@ -4,12 +4,12 @@ import { SIGNATURE_HEADER, ACCESS_PATH, FIELDS_PATH, VISIBLE_PATH, signWithBody 
 import type { RequestSummary } from '../../contract/src/index.ts';
 import { SUMMARIES, TEST_SECRET, fictitiousDeps, launch, request } from './helpers.ts';
 
-test('CA-U14: las consultas internas devuelven solo id, rol y campos, clase o la lista de campos, sin correos, trampas, estados ni faltantes de las fichas recibidas', async () => {
+test('CA-U14: internal queries return only id, role and fields, kind or the field list, with no emails, traps, statuses or missing fields from the received summaries', async () => {
   const d = fictitiousDeps();
   const s = await launch({ ...d.deps, internal: { secret: TEST_SECRET, events: d.log } });
   try {
     const trap = (f: RequestSummary): RequestSummary => ({
-      ...f, requesters: ['trampa-7c2e@empresa.test'], assignee: f.assignee === null ? null : 'assignee-trap-7c2e', content: 'content-trap-7c2e',
+      ...f, requesters: ['trap-7c2e@empresa.test'], assignee: f.assignee === null ? null : 'assignee-trap-7c2e', content: 'content-trap-7c2e',
     } as RequestSummary);
     const summaries = Object.values(SUMMARIES).map(trap);
     const post = async (path: string, body: unknown): Promise<string> => {
@@ -39,7 +39,7 @@ test('CA-U14: las consultas internas devuelven solo id, rol y campos, clase o la
     outputs.push(JSON.stringify(events.events));
     const statuses = [...new Set(summaries.map((f) => f.status)), 'counterparty'];
     for (const t of outputs) {
-      for (const forbidden of ['@', 'trap', ...statuses]) assert.ok(!t.includes(forbidden), `${forbidden} en ${t}`);
+      for (const forbidden of ['@', 'trap', ...statuses]) assert.ok(!t.includes(forbidden), `${forbidden} in ${t}`);
     }
   } finally {
     await s.close();

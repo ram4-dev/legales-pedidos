@@ -11,11 +11,11 @@ import { openStore } from '../../src/intake/store.ts';
 import type { Batch } from '../../src/intake/store.ts';
 import { SOURCE, sync } from '../../src/intake/sources/gmail.ts';
 
-// E2E: los 12 correos de la demo servidos por un Gmail falso dan lo mismo que leídos de disco (CA-G27, D13).
+// E2E: the 12 demo emails served by a fake Gmail give the same as read from disk (CA-G27, D13).
 
 const diskEmails = async () => (await readInbox(DEMO)).messages.filter((m) => m.channel === 'email');
 
-test('CA-G27: cada correo de la demo servido como raw da el mismo MensajeEntrante que leerBandeja, con y sin padding', async () => {
+test('CA-G27: each demo email served as raw gives the same IncomingMessage as readInbox, with and without padding', async () => {
   const expected = await diskEmails();
   assert.equal(expected.length, 12);
   for (const padding of [false, true]) {
@@ -30,12 +30,12 @@ test('CA-G27: cada correo de la demo servido como raw da el mismo MensajeEntrant
   }
 });
 
-test('CA-G27: los 12 correos en orden alfabético o inverso y en páginas de 1, 5 o 100 dan el mismo resultado que procesarBandeja y releer da 0 entradas', async () => {
+test('CA-G27: the 12 emails in alphabetical or reverse order and in pages of 1, 5 or 100 give the same result as processInbox, and reading again gives 0 entries', async () => {
   const reference = processInbox(await diskEmails());
   assert.equal(reference.requests.length, 9);
   for (const position of ['alphabetical', 'inverse'] as const) {
     for (const byPage of [1, 5, 100]) {
-      const testCase = `${position}, páginas de ${byPage}`;
+      const testCase = `${position}, pages of ${byPage}`;
       const tmp = mkdtempSync(join(tmpdir(), 'gmail-'));
       const store = openStore(join(tmp, 'b.sqlite'));
       try {

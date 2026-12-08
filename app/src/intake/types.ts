@@ -8,9 +8,9 @@ export interface Attachment { name: string; mimeType: string; sha256: string; by
 
 export interface IncomingMessage {
   channel: Channel;
-  sourceId: string;          // correo: Message-ID sin <>; chat: 'chat:<id>'
-  sourceThread: string[];      // correo: In-Reply-To + References sin <>; chat: ['chat:<hilo>'] o []
-  sender: string;         // email en minúsculas
+  sourceId: string;          // email: Message-ID without <>; chat: 'chat:<id>'
+  sourceThread: string[];      // email: In-Reply-To + References without <>; chat: ['chat:<thread>'] or []
+  sender: string;         // lowercase email
   receivedAt: string;        // ISO 8601 UTC (toISOString)
   subject?: string;
   body: string;
@@ -24,19 +24,19 @@ export interface Request {
   status: IntakeStatus;
   fields: Fields;
   missing: FieldName[];
-  messages: string[];        // idOrigen, en orden de llegada; [0] es el origen
-  attachments: Attachment[];       // sin repetir sha256
+  messages: string[];        // sourceId, in arrival order; [0] is the source
+  attachments: Attachment[];       // no repeated sha256
 }
 
 export interface Merge { requestId: string; sourceId: string; reason: MergeReason; confidence: number }
 export interface PossibleDuplicate { requestId: string; candidate: string; sourceId: string; confidence: number }
 export interface Referral { requestId: string; type: KnownType; at: string }
 
-// Lista cerrada de claves (CA-21): no hay forma de meter cuerpo, asunto ni adjuntos por tipos.
+// Closed list of keys (CA-21): the types leave no way to put in body, subject or attachments.
 export interface EventDetail {
   sourceId?: string; channel?: Channel; reason?: MergeReason; confidence?: number;
   fields?: FieldName[]; requester?: string; candidate?: string; type?: RequestType;
-  // Claves de contenido prohibidas con never: cierra el hueco de asignar una variable o spread de MensajeEntrante.
+  // Content keys forbidden with never: closes the gap of assigning a variable or spread of IncomingMessage.
   body?: never; subject?: never; attachments?: never;
 }
 export interface AuditEvent { at: string; actor: 'intake'; requestId: string; action: AuditAction; detail: EventDetail }
@@ -44,7 +44,7 @@ export interface AuditEvent { at: string; actor: 'intake'; requestId: string; ac
 export type ReadErrorReason =
   | 'invalid_eml' | 'no_sender' | 'no_date'
   | 'invalid_json' | 'missing_field' | 'unknown_author';
-export interface ReadError { file: string; reason: ReadErrorReason }   // archivo: 'correo/m01.eml'
+export interface ReadError { file: string; reason: ReadErrorReason }   // file: 'email/m01.eml'
 
 export type Directory = Readonly<Record<string, string>>;
 
@@ -56,24 +56,24 @@ export interface IntakeResult {
   events: AuditEvent[];
 }
 
-// Asociación (asociar.ts): lo que asociar le pregunta a la base, sin cargar todos los pedidos.
+// Association (associate.ts): what associate asks the database, without loading every request.
 export interface Similar {
   requestId: string;
-  jaccard: number;     // el mayor Jaccard de palabras contra los mensajes del pedido
-  attachment: boolean;    // el pedido tiene algún adjunto con el mismo sha256
+  jaccard: number;     // the highest word Jaccard against the request's messages
+  attachment: boolean;    // the request has some attachment with the same sha256
 }
 export interface AssociationQueries {
-  // El pedido creado antes entre los que tienen alguno de esos mensajes.
+  // The earliest created request among those holding one of these messages.
   threadRequest(ids: readonly string[]): string | undefined;
   request(id: string): Request | undefined;
-  // Pedidos con alguna palabra o algún adjunto en común, en orden de creación.
+  // Requests that share some word or attachment, in creation order.
   similar(words: ReadonlySet<string>, hashes: ReadonlySet<string>): Similar[];
 }
 export type Association =
   | { kind: 'existing'; requestId: string; reason: MergeReason; confidence: number }
   | { kind: 'fresh'; possibleDuplicate?: { candidate: string; confidence: number } };
 
-// Esperado y evaluación (evaluar.ts)
+// Expected and evaluation (evaluate.ts)
 export interface Expected {
   requests: {
     messages: { sourceId: string; reason: 'source' | MergeReason }[];
@@ -84,7 +84,7 @@ export interface Expected {
   readErrors: ReadError[];
 }
 export interface Metric { vp: number; fp: number; fn: number; precision: number; recall: number }
-export interface Difference { source: string; requestId?: string; problem: string }  // solo IDs, tipos, estados, nombres de campos y emails
+export interface Difference { source: string; requestId?: string; problem: string }  // only IDs, types, statuses, field names and emails
 export interface Evaluation {
   duplicates: Metric;
   possibleDuplicates: { expected: number; marked: number; match: number };

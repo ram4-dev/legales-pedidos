@@ -8,7 +8,7 @@ import {
 } from '../../src/intake/similarity.ts';
 import type { Candidate } from '../../src/intake/similarity.ts';
 
-// La confianza contra un pedido armado a mano, con el mismo Jaccard y adjunto que devuelve la base.
+// The confidence against a hand-built request, with the same Jaccard and attachment the database returns.
 const confidence = (c: Candidate, v: RequestView): number => {
   const x = similarOf(c, v);
   return duplicateConfidence(c, v.counterparty === undefined ? { type: v.type } : { type: v.type, counterparty: v.counterparty }, x.jaccard, x.attachment);
@@ -38,14 +38,14 @@ const viewM02 = view({
   messages: [message({ sourceId: 'm02@empresa.test', receivedAt: at(0), body: T_M02 })],
 });
 
-test('jaccard: iguales, disjuntos, vacíos y parcial', () => {
+test('jaccard: equal, disjoint, empty and partial', () => {
   assert.equal(jaccard(new Set(['a', 'b']), new Set(['a', 'b'])), 1);
   assert.equal(jaccard(new Set(['a']), new Set(['b'])), 0);
   assert.equal(jaccard(new Set(), new Set()), 0);
   assert.equal(jaccard(new Set(['a', 'b']), new Set(['b', 'c'])), 1 / 3);
 });
 
-test('candidatoDe extrae tipo, contraparte, palabras y hashes', () => {
+test('candidateOf extracts type, counterparty, words and hashes', () => {
   const c = candidateOf(m01);
   assert.equal(c.type, 'nda');
   assert.equal(c.counterparty, 'Acme Logística S.A.');
@@ -56,17 +56,17 @@ test('candidatoDe extrae tipo, contraparte, palabras y hashes', () => {
   assert.deepEqual([...without.hashes], ['aaa']);
 });
 
-test('CA-16: chat que repite el correo del mismo NDA supera el umbral de fusión', () => {
+test('CA-16: a chat repeating the email for the same NDA exceeds the merge threshold', () => {
   const c = candidateOf(message({ channel: 'chat', receivedAt: at(60), body: T_C01 }));
   assert.ok(confidence(c, viewM01) >= MERGE_THRESHOLD);
 });
 
-test('CA-17: contrato de servicio repetido por otra persona supera el umbral de fusión', () => {
+test('CA-17: a service contract repeated by another person exceeds the merge threshold', () => {
   const c = candidateOf(message({ sender: 'sofia.paz@empresa.test', receivedAt: at(60), body: T_C02 }));
   assert.ok(confidence(c, viewM02) >= MERGE_THRESHOLD);
 });
 
-test('CA-16: mismo PDF y misma contraparte supera el umbral de fusión', () => {
+test('CA-16: same PDF and same counterparty exceeds the merge threshold', () => {
   const m03 = message({ sourceId: 'm03@empresa.test', receivedAt: at(0), body: T_M03, attachments: [att] });
   const p = view({
     id: 'P-0003', type: 'document_review', counterparty: 'Gamma Software S.A.',
@@ -76,17 +76,17 @@ test('CA-16: mismo PDF y misma contraparte supera el umbral de fusión', () => {
   assert.ok(confidence(c, p) >= MERGE_THRESHOLD);
 });
 
-test('CA-18: misma contraparte con otro propósito cae en la zona gris', () => {
+test('CA-18: same counterparty with another purpose falls in the gray zone', () => {
   const v = confidence(candidateOf(message({ receivedAt: at(60), body: T_M07 })), viewM01);
-  assert.ok(v >= REVIEW_THRESHOLD && v < MERGE_THRESHOLD, `valor ${v}`);
+  assert.ok(v >= REVIEW_THRESHOLD && v < MERGE_THRESHOLD, `value ${v}`);
 });
 
-test('CA-19: otra contraparte u otro tipo dan 0', () => {
+test('CA-19: another counterparty or another type gives 0', () => {
   assert.equal(confidence(candidateOf(message({ receivedAt: at(60), body: T_M08 })), viewM01), 0);
   assert.equal(confidence(candidateOf(message({ receivedAt: at(60), body: T_C07 })), viewM01), 0);
 });
 
-test('la fecha no importa: el mismo pedido diez días o un año antes o después da la misma confianza', () => {
+test('the date does not matter: the same request ten days or a year earlier or later gives the same confidence', () => {
   const base = Date.parse(at(0));
   const a = (ms: number) => candidateOf(message({ receivedAt: new Date(base + ms).toISOString(), body: T_M02 }));
   const near = confidence(a(60_000), viewM02);
@@ -94,19 +94,19 @@ test('la fecha no importa: el mismo pedido diez días o un año antes o después
   for (const ms of [10 * 86_400_000, 365 * 86_400_000, -365 * 86_400_000]) assert.equal(confidence(a(ms), viewM02), near);
 });
 
-test('sin palabras ni adjunto en común no se llega a la revisión: la base puede descartar esos pedidos', () => {
+test('with no shared words or attachment, review is not reached: the database can drop those requests', () => {
   assert.ok(COUNTERPARTY_WEIGHT < REVIEW_THRESHOLD);
   assert.ok(confidenceBound(0, false) < REVIEW_THRESHOLD);
 });
 
-test('cotaConfianza nunca es menor que la confianza real', () => {
+test('confidenceBound is never lower than the real confidence', () => {
   for (const [c, v] of [[candidateOf(message({ body: T_C01 })), viewM01], [candidateOf(message({ body: T_M07 })), viewM01], [candidateOf(message({ body: T_C02 })), viewM02]] as const) {
     const x = similarOf(c, v);
     assert.ok(confidenceBound(x.jaccard, x.attachment) >= confidence(c, v));
   }
 });
 
-test('CA-19: el tipo desconocido no veta', () => {
+test('CA-19: the unknown type does not veto', () => {
   const c = candidateOf(message({ receivedAt: at(60), body: T_C05 }));
   assert.equal(c.type, 'unknown');
   const p = view({
@@ -116,11 +116,11 @@ test('CA-19: el tipo desconocido no veta', () => {
   assert.ok(confidence(c, p) > 0);
 });
 
-test('el resultado tiene 3 decimales como máximo y no modifica la vista', () => {
+test('the result has at most 3 decimals and does not modify the view', () => {
   const m = message({ receivedAt: at(0), body: T_M01 });
   const p = view({ id: 'P-0001', counterparty: 'Acme Logística S.A.', messages: [m], hashes: new Set() });
   Object.freeze(m); Object.freeze(p.messages); Object.freeze(p.requesters); Object.freeze(p);
   const v = confidence(candidateOf(message({ receivedAt: at(60), body: T_C01 })), p);
   assert.equal(Math.round(v * 1000) / 1000, v);
-  assert.ok(Math.abs(v - 0.633) < 0.002, `valor ${v}`);
+  assert.ok(Math.abs(v - 0.633) < 0.002, `value ${v}`);
 });

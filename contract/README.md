@@ -1,25 +1,25 @@
-# Contrato entre app y la API de permisos
+# Contract between app and the permissions API
 
-Paquete neutro: lo importan los dos servicios y no importa a ninguno. Tiene solo lo que viaja entre ellos:
+A neutral package: both services import it and it imports neither. It holds only what travels between them:
 
-- **Rutas internas**: `VISIBLE_PATH`, `ACCESS_PATH`, `FIELDS_PATH`, `EVENTS_PATH` y `PEOPLE_PATH`, más `QUERY_CAP`.
-- **Firma**: `signRequest` y `verifySignature` (v1, para los `GET`), `signWithBody` y `verifySignatureWithBody` (v2, para los `POST`), `SIGNATURE_HEADER`, `SIGNATURE_WINDOW_S` y `SECRET_ENV`.
-- **Forma de cada pregunta y respuesta**, con su validador clave por clave: `visibleQuery`, `accessQuery`, `fieldQuery` (las valida permisos), `visibleResponse`, `accessResponse`, `fieldResponse`, `peopleResponse` y `permissionsEventRead` (las valida app).
-- **Los tipos que esas formas usan**: `RequestSummary`, `VisibleField`, `RoleOnRequest`, `VisibleDecision`, `Acceso`, `Usuario` y sus roles, `PermissionsEvent`, los estados del pedido, los faltantes, las tareas de Legales y el formato del cursor (`cursor`, `cursorNumber`).
+- **Internal routes**: `VISIBLE_PATH`, `ACCESS_PATH`, `FIELDS_PATH`, `EVENTS_PATH` and `PEOPLE_PATH`, plus `QUERY_CAP`.
+- **Signature**: `signRequest` and `verifySignature` (v1, for `GET`s), `signWithBody` and `verifySignatureWithBody` (v2, for `POST`s), `SIGNATURE_HEADER`, `SIGNATURE_WINDOW_S` and `SECRET_ENV`.
+- **Shape of each question and answer**, with its key-by-key validator: `visibleQuery`, `accessQuery`, `fieldQuery` (validated by permissions), `visibleResponse`, `accessResponse`, `fieldResponse`, `peopleResponse` and `permissionsEventRead` (validated by app).
+- **The types those shapes use**: `RequestSummary`, `VisibleField`, `RoleOnRequest`, `VisibleDecision`, `Access`, `User` and its roles, `PermissionsEvent`, the request statuses, the missing fields, the Legal tasks and the cursor format (`cursor`, `cursorNumber`).
 
-Lo que no está acá, a propósito:
+What is not here, on purpose:
 
-- Las reglas de permisos (`WHAT_SEES`, `roleOn`, `visibleFields`) y el registro de personas viven solo en `permissions-api/`.
-- El cliente HTTP (`callInternal`, `httpDecider`, `httpEventSource`, `readPeople`) y lo que hace app cuando permisos falla viven en `app/src/contract/permissions-client.ts`.
+- The permission rules (`WHAT_SEES`, `roleOn`, `visibleFields`) and the people registry live only in `permissions-api/`.
+- The HTTP client (`callInternal`, `httpDecider`, `httpEventSource`, `readPeople`) and what app does when permissions fails live in `app/src/contract/permissions-client.ts`.
 
-## Cómo se importa
+## How to import it
 
-Por ruta relativa y con extensión, desde un paquete con `"type": "module"`:
+By relative path with the extension, from a package with `"type": "module"`:
 
 ```ts
 import { FIELDS_PATH, fieldQuery } from '../../contract/src/index.ts';
 ```
 
-## Comandos
+## Commands
 
-Desde `contract/`: `npm ci`, `npm run typecheck` y `npm test`. Los tests verifican que `src` no importe nada fuera de su carpeta ni tenga reglas de permisos o un cliente HTTP.
+From `contract/`: `npm ci`, `npm run typecheck` and `npm test`. The tests check that `src` imports nothing outside its folder and has no permission rules or HTTP client.

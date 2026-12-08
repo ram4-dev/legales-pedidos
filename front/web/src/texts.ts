@@ -1,83 +1,83 @@
-// Etiquetas de estados y mensajes de error. El texto siempre va escrito, nunca solo el color.
-export const NO_CONNECTION = 'No se pudo conectar con el servidor';
-export const NOT_FOUND = 'No encontrado';
+// Status labels and error messages. The text is always written out, never just the color.
+export const NO_CONNECTION = 'Could not connect to the server';
+export const NOT_FOUND = 'Not found';
 
 const ERRORS: Readonly<Record<string, string>> = {
-  other_task: 'Es de otra tarea',
-  not_assignee: 'Solo puede hacerlo quien lo tomó',
-  invalid_transition: 'No se puede en este estado',
-  missing_data: 'Faltan datos',
-  command_id_reused: 'Pedido repetido con otros datos',
-  nonexistent_request: 'No encontrado',
-  empty_content: 'El archivo está vacío',
-  too_large: 'El archivo supera 1 MB',
-  empty_body: 'El mensaje está vacío',
-  no_version: 'Subí una versión primero',
-  invalid_json: 'No se pudo mandar',
+  other_task: 'Belongs to another task',
+  not_assignee: 'Only the assignee can do this',
+  invalid_transition: 'Not allowed in this status',
+  missing_data: 'Missing data',
+  command_id_reused: 'Repeated request with different data',
+  nonexistent_request: 'Not found',
+  empty_content: 'The file is empty',
+  too_large: 'The file is over 1 MB',
+  empty_body: 'The message is empty',
+  no_version: 'Upload a version first',
+  invalid_json: 'Could not send',
 };
 
 export const STATUSES: Readonly<Record<string, string>> = {
-  received: 'Recibido',
-  incomplete: 'Incompleto',
-  in_triage: 'En Triage',
-  in_template: 'En plantilla',
-  in_drafting: 'En redacción',
-  in_specialized_review: 'En revisión especializada',
-  ready_for_delivery: 'Listo para entrega',
-  completed: 'Completado',
+  received: 'Received',
+  incomplete: 'Incomplete',
+  in_triage: 'In triage',
+  in_template: 'In template',
+  in_drafting: 'In drafting',
+  in_specialized_review: 'In specialized review',
+  ready_for_delivery: 'Ready for delivery',
+  completed: 'Completed',
 };
 
 export const MISSING: Readonly<Record<string, string>> = {
-  counterparty: 'contraparte',
-  purpose: 'propósito',
-  service_scope: 'objeto del servicio',
-  term: 'plazo',
-  attached_document: 'documento adjunto',
-  type: 'tipo de pedido',
+  counterparty: 'counterparty',
+  purpose: 'purpose',
+  service_scope: 'service scope',
+  term: 'term',
+  attached_document: 'attached document',
+  type: 'request type',
 };
 
-export const CHANNELS: Readonly<Record<string, string>> = { email: 'Correo', chat: 'Chat' };
+export const CHANNELS: Readonly<Record<string, string>> = { email: 'Email', chat: 'Chat' };
 
 export const ROLES: Readonly<Record<string, string>> = {
-  requester: 'solicitante',
-  legal: 'Legales',
-  employee: 'empleado',
+  requester: 'requester',
+  legal: 'Legal',
+  employee: 'employee',
   admin: 'admin',
 };
 
-// Las tareas se muestran con el nombre de siempre.
+// Tasks show under their code name.
 export const TASKS: Readonly<Record<string, string>> = {
-  template: 'plantilla',
-  drafting: 'redaccion',
-  specialized_review: 'revision_especializada',
+  template: 'template',
+  drafting: 'drafting',
+  specialized_review: 'specialized_review',
 };
 
 export const VIEWS: Readonly<Record<string, string>> = {
-  simulator: 'Simulador',
-  'my-requests': 'Mis pedidos',
-  legal: 'Legales',
-  notices: 'Avisos',
-  audit: 'Auditoría',
-  metrics: 'Métricas',
+  simulator: 'Simulator',
+  'my-requests': 'My requests',
+  legal: 'Legal',
+  notices: 'Notices',
+  audit: 'Audit',
+  metrics: 'Metrics',
 };
 
-// `ya_tomado` lleva el nombre de quien tomó el pedido.
+// `already_taken` carries the name of whoever took the request.
 export function errorText(key: string, who?: string): string {
-  if (key === 'already_taken') return `Ya lo tomó ${who ?? 'otra persona'}`;
-  return ERRORS[key] ?? 'No se pudo completar la acción';
+  if (key === 'already_taken') return `Already taken by ${who ?? 'someone else'}`;
+  return ERRORS[key] ?? 'Could not complete the action';
 }
 
 export function statusText(status: number): string {
   if (status === 0) return NO_CONNECTION;
   if (status === 404) return NOT_FOUND;
-  return 'No se pudo completar la acción';
+  return 'Could not complete the action';
 }
 
 export const TYPES: Readonly<Record<string, string>> = {
   nda: 'NDA',
-  supplier: 'Contrato con proveedor',
-  document_review: 'Revisión de documento',
-  unknown: 'Sin tipo',
+  supplier: 'Supplier contract',
+  document_review: 'Document review',
+  unknown: 'No type',
 };
 
 export const OPEN_STATUSES = ['incomplete'];

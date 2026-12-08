@@ -31,7 +31,7 @@ function spy(store: Store): { destination: Destination; batches: Batch[] } {
 
 const kinds = (entries: { kind: string }[], kind: string) => entries.filter((e) => e.kind === kind).length;
 
-test('CA-G9: primera corrida sin cursor guarda el historyId actual y no lee mensajes', async () => {
+test('CA-G9: the first run with no cursor saves the current historyId and reads no messages', async () => {
   await withStore(async (store) => {
     const mailbox = new FakeMailbox();
     mailbox.add('a', email('a'));
@@ -44,7 +44,7 @@ test('CA-G9: primera corrida sin cursor guarda el historyId actual y no lee mens
   });
 });
 
-test('CA-G10: con cursor recorre todas las páginas y guarda mensajes y cursor en una sola tanda', async () => {
+test('CA-G10: with a cursor it walks all pages and saves messages and cursor in a single batch', async () => {
   await withStore(async (store) => {
     const mailbox = new FakeMailbox();
     await sync(mailbox, store);
@@ -68,7 +68,7 @@ test('CA-G10: con cursor recorre todas las páginas y guarda mensajes y cursor e
   });
 });
 
-test('CA-G10: sin novedades no escribe; si solo avanzó el historyId guarda el cursor', async () => {
+test('CA-G10: with nothing new it does not write; if only the historyId moved it saves the cursor', async () => {
   await withStore(async (store) => {
     const mailbox = new FakeMailbox();
     await sync(mailbox, store);
@@ -95,7 +95,7 @@ test('CA-G10: sin novedades no escribe; si solo avanzó el historyId guarda el c
   });
 });
 
-test('CA-G11: solo se leen mensajes con INBOX; enviados, spam, papelera y borrados cuentan como omitidos y un id repetido se pide una vez', async () => {
+test('CA-G11: only INBOX messages are read; sent, spam, trash and deleted count as skipped and a repeated id is fetched once', async () => {
   await withStore(async (store) => {
     const mailbox = new FakeMailbox();
     await sync(mailbox, store);
@@ -117,7 +117,7 @@ test('CA-G11: solo se leen mensajes con INBOX; enviados, spam, papelera y borrad
   });
 });
 
-test('CA-G12: con el historyId vencido resincroniza los 500 más recientes con el historyId tomado antes de listar', async () => {
+test('CA-G12: with an expired historyId it resyncs the 500 most recent with the historyId taken before listing', async () => {
   await withStore(async (store) => {
     const mailbox = new FakeMailbox();
     await sync(mailbox, store);
@@ -138,13 +138,13 @@ test('CA-G12: con el historyId vencido resincroniza los 500 más recientes con e
     assert.equal(inf.hasMore, false);
     const profile = mailbox.calls.indexOf('profile');
     const list = mailbox.calls.indexOf('list 500');
-    assert.ok(profile >= 0 && list > profile, `orden de llamadas: ${mailbox.calls.join(', ')}`);
+    assert.ok(profile >= 0 && list > profile, `call order: ${mailbox.calls.join(', ')}`);
     assert.equal(inf.until, '1014');
     assert.equal(store.readCursor(SOURCE), '1014');
   });
 });
 
-test('CA-G13: --import sin cursor lee los n más recientes e informa el tope; con cursor lanza ImportacionConCursor sin llamar a Gmail', async () => {
+test('CA-G13: --import with no cursor reads the n most recent and reports the limit; with a cursor it throws ImportWithCursor without calling Gmail', async () => {
   await withStore(async (store) => {
     const mailbox = new FakeMailbox();
     mailbox.add('a', email('a', '10:00'));
@@ -166,7 +166,7 @@ test('CA-G13: --import sin cursor lee los n más recientes e informa el tope; co
   });
 });
 
-test('CA-G14: un mail ilegible queda como error gmail:<id> y el cursor avanza; sin Message-ID el idOrigen es eml:gmail:<id>', async () => {
+test('CA-G14: an unreadable mail becomes error gmail:<id> and the cursor moves; without Message-ID the sourceId is eml:gmail:<id>', async () => {
   await withStore(async (store) => {
     const mailbox = new FakeMailbox();
     await sync(mailbox, store);
@@ -191,7 +191,7 @@ test('CA-G14: un mail ilegible queda como error gmail:<id> y el cursor avanza; s
   });
 });
 
-test('CA-G15: un mail que vuelve a aparecer da ya_procesado y no cambia el resultado', async () => {
+test('CA-G15: a mail that shows up again gives already_processed and does not change the result', async () => {
   await withStore(async (store) => {
     const mailbox = new FakeMailbox();
     await sync(mailbox, store);
@@ -206,7 +206,7 @@ test('CA-G15: un mail que vuelve a aparecer da ya_procesado y no cambia el resul
   });
 });
 
-test('CA-G16: un fallo a mitad de la tanda no guarda nada ni mueve el cursor y la corrida siguiente guarda todo', async () => {
+test('CA-G16: a failure halfway through the batch saves nothing and does not move the cursor, and the next run saves everything', async () => {
   await withStore(async (store) => {
     const mailbox = new FakeMailbox();
     await sync(mailbox, store);
@@ -214,7 +214,7 @@ test('CA-G16: un fallo a mitad de la tanda no guarda nada ni mueve el cursor y l
     for (const c of emails) mailbox.add(c.id, c.content);
     mailbox.failIn = emails[6]?.id ?? null;
     const errors = JSON.stringify(store.readReadErrors());
-    await assert.rejects(sync(mailbox, store), /fallo de prueba/);
+    await assert.rejects(sync(mailbox, store), /test failure/);
     assert.equal(store.readCursor(SOURCE), '1000');
     assert.equal(store.readResult().requests.length, 0);
     assert.equal(JSON.stringify(store.readReadErrors()), errors);

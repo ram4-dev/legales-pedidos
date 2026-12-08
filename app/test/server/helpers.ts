@@ -13,7 +13,7 @@ import { start } from '../../src/server/http.ts';
 import type { RunningServer } from '../../src/server/http.ts';
 
 export const FIXED_CLOCK = '2026-12-06T12:00:00.000Z';
-// Estrictamente creciente desde una fecha fija: los tests no dependen de la hora real.
+// Strictly increasing from a fixed date: the tests do not depend on the real time.
 export const fixedClock = (): (() => string) => createClock(() => Date.parse(FIXED_CLOCK));
 
 export const TRAPS = {
@@ -27,16 +27,16 @@ export const T_RESP = 'Es con Acme SA para evaluar integracion';
 export interface Response { readonly status: number; readonly headers: Record<string, string | string[] | undefined>; readonly text: string }
 
 export const newSecret = (): string => randomBytes(32).toString('hex');
-const NO_PERMISSIONS: EventSource<PermissionsEvent> = { readSince: () => Promise.reject(new Error('sin permisos')) };
+const NO_PERMISSIONS: EventSource<PermissionsEvent> = { readSince: () => Promise.reject(new Error('no permissions')) };
 
-// Las reglas del contrato en memoria: lo que antes decidía app. Los tests sí pueden importar las reglas.
+// The contract rules in memory: what app used to decide. Tests may import the rules.
 export const MEMORY_DECIDER: PermissionsDecider = {
   visible: async (user, summaries) => decideVisible(user === null ? undefined : userById(user), summaries),
   access: async (a, user, summary) => canAccess(a, user === null ? undefined : userById(user), summary),
   fields: async (user, _id, summary) => visibleFields(user === null ? undefined : userById(user), summary),
 };
 export const DOWN_DECIDER: PermissionsDecider = { visible: async () => [], access: async () => 'denied', fields: async () => [] };
-// Un decisor que delega en otro que se puede cambiar en medio del test.
+// A decider that delegates to another one that can be swapped mid-test.
 export function changeableDecider(initial: PermissionsDecider): { readonly decider: PermissionsDecider; use(d: PermissionsDecider): void } {
   let current = initial;
   return {
@@ -45,7 +45,7 @@ export function changeableDecider(initial: PermissionsDecider): { readonly decid
   };
 }
 
-// app en este proceso, sin API de permisos: /api/auditoria y /api/metricas dan 500. Decide con las reglas en memoria.
+// app in this process, without a permissions API: /api/audit and /api/metrics give 500. It decides with the in-memory rules.
 export async function launch(o: { readonly decider?: PermissionsDecider } = {}): Promise<RunningServer> {
   return start({ people: DIRECTORY, port: 0, clock: fixedClock(), notify: () => {}, permissions: NO_PERMISSIONS, decider: o.decider ?? MEMORY_DECIDER });
 }
@@ -54,11 +54,11 @@ const PERMISSIONS_MAIN = fileURLToPath(new URL('../../../permissions-api/src/mai
 
 export interface WithPermissions extends RunningServer {
   readonly permissions: number;
-  readonly deciderNotices: readonly string[];   // lo que avisó decisorHttp
-  cutPermissions(): Promise<void>;             // termina el proceso hijo; cerrar() sigue funcionando
+  readonly deciderNotices: readonly string[];   // what httpDecider reported
+  cutPermissions(): Promise<void>;             // ends the child process; close() keeps working
 }
 
-// Lanza la API de permisos real (`node api-permisos/src/main.ts`) y espera su línea de arranque.
+// Launches the real permissions API (`node permissions-api/src/main.ts`) and waits for its startup line.
 export async function spawnPermissions(secret: string, requestPort = 0): Promise<{ port: number; finish(): Promise<void> }> {
   const child = spawn(process.execPath, [PERMISSIONS_MAIN], {
     env: { ...process.env, PORT: String(requestPort), SERVICES_SECRET: secret }, stdio: ['ignore', 'pipe', 'pipe'],
@@ -72,13 +72,13 @@ export async function spawnPermissions(secret: string, requestPort = 0): Promise
       const m = /^permissions-api listening on http:\/\/127\.0\.0\.1:(\d+)\n/.exec(stdout);
       if (m !== null) resolve(Number(m[1]));
     });
-    child.once('close', () => { reject(new Error(`api-permisos terminó antes de escuchar: ${stderr}`)); });
+    child.once('close', () => { reject(new Error(`permissions-api exited before listening: ${stderr}`)); });
   });
   return { port, finish: () => { if (child.exitCode === null) child.kill(); return closed; } };
 }
 
-// app en este proceso y la API de permisos real como proceso hijo, con el mismo secreto. Todo se le pide a app.
-// app decide con el proceso real: el decisor arranca caído y se conecta cuando se sabe el puerto del hijo.
+// app in this process and the real permissions API as a child process, with the same secret. Everything is asked of app.
+// app decides with the real process: the decider starts down and connects once the child's port is known.
 export async function launchWithPermissions(): Promise<WithPermissions> {
   const secret = newSecret();
   let source = NO_PERMISSIONS;
@@ -109,7 +109,7 @@ export interface Request {
   readonly headers?: Readonly<Record<string, string>>;
 }
 
-// node:http y no fetch: permite repetir cabeceras y mandar rutas sin normalizar.
+// node:http and not fetch: it allows repeated headers and non-normalized paths.
 export function request(port: number, p: Request): Promise<Response> {
   return new Promise((resolve, reject) => {
     const headers: Record<string, string | string[]> = { ...p.headers };
@@ -126,7 +126,7 @@ export function request(port: number, p: Request): Promise<Response> {
   });
 }
 
-// Atajo: manda un mensaje como `usuario` y devuelve el JSON de la respuesta.
+// Shortcut: sends a message as `user` and returns the JSON of the response.
 export async function send(port: number, user: string, body: Record<string, unknown>): Promise<Response & { json: Record<string, string> }> {
   const r = await request(port, { method: 'POST', path: '/api/simulator/messages', xUser: user, body });
   return { ...r, json: JSON.parse(r.text) as Record<string, string> };
@@ -154,7 +154,7 @@ export async function board(port: number, user: string): Promise<JsonBoard> {
   return JSON.parse(r.text) as JsonBoard;
 }
 
-// Lo que el despacho le asignó a cada persona de Legales (sus «mios»), por id de persona.
+// What dispatch assigned to each Legal person (their «mine»), by person id.
 export const LEGAL = ['carla', 'pablo', 'julia', 'tomas'] as const;
 export async function assigned(port: number): Promise<Record<string, string[]>> {
   const r: Record<string, string[]> = {};
@@ -165,7 +165,7 @@ export async function inBoard(port: number): Promise<number> {
   return Object.values(await assigned(port)).flat().length + (await board(port, 'carla')).incomplete.length;
 }
 
-// T-INC y T-RESP de Laura; el despacho se lo asigna a Carla, que sube un borrador, marca listo y completa. Devuelve el ID.
+// T-INC and T-RESP from Laura; dispatch assigns it to Carla, who uploads a draft, marks it ready and completes it. Returns the ID.
 export async function basicFlow(port: number): Promise<string> {
   const a = await send(port, 'laura', { channel: 'chat', body: T_INC });
   await send(port, 'laura', { channel: 'chat', body: T_RESP, repliesTo: a.json['message'] });
@@ -178,7 +178,7 @@ export async function basicFlow(port: number): Promise<string> {
   return id;
 }
 
-// Proceso hijo `node src/servidor/main.ts` de app.
+// Child process `node src/server/main.ts` of app.
 export const MAIN = fileURLToPath(new URL('../../src/server/main.ts', import.meta.url));
 export const CWD = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -192,7 +192,7 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
-// Lanza main.ts sobre el entorno de este proceso (una variable en undefined se quita); `linea` es la primera línea de stdout.
+// Launches main.ts with this process's environment (a variable set to undefined is removed); `line` is the first stdout line.
 export function spawnProcess(env: Readonly<Record<string, string | undefined>>): { finish: (kill?: boolean) => Promise<Output>; line: Promise<string> } {
   const complete: Record<string, string | undefined> = { ...process.env, ...env };
   for (const [k, v] of Object.entries(complete)) if (v === undefined) delete complete[k];

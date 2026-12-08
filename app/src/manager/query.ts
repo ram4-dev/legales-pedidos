@@ -1,14 +1,14 @@
 import type { ContentField, RequestDetail, IntakeStatus, Missing, RequestSummary, ManagerRequest, DocumentRepository, RequestType } from '../contract/index.ts';
 
-// MOCK. Según el diseño, el Gestor es la fuente única de verdad del pedido: él responde «¿cómo está P-0004?»,
-// con su estado, sus datos y sus adjuntos, desde que el pedido se crea (también mientras está incompleto).
-// El Intake le entrega cada pedido que crea o cambia (`recibir`), y el Gestor guarda una copia: nadie le
-// pregunta al Intake. Este registro en memoria es el mock de esa parte del Gestor; el estado de trabajo
-// (ruta, responsable, qué falta una vez derivado) sigue en el Gestor de memoria.ts y se suma acá.
+// MOCK. By design, the Manager is the single source of truth for a request: it answers «how is P-0004 doing?»,
+// with its status, data and attachments, from the moment the request is created (also while it is incomplete).
+// The Intake hands it every request it creates or changes (`receive`), and the Manager keeps a copy: nobody
+// asks the Intake. This in-memory registry is the mock of that part of the Manager; the work state
+// (track, assignee, what is missing once routed) stays in the Manager in memory.ts and is merged here.
 
 export interface Attachment { readonly name: string; readonly mimeType: string; readonly sha256: string; readonly bytes: number }
 
-// Lo que el Intake entrega de un pedido. Se declara acá, sin importar del Intake: el Gestor solo depende del contrato.
+// What the Intake hands over for a request. Declared here, without importing from the Intake: the Manager depends only on the contract.
 export interface RequestData {
   readonly id: string;
   readonly type: RequestType;
@@ -16,7 +16,7 @@ export interface RequestData {
   readonly status: IntakeStatus;
   readonly fields: Readonly<Partial<Record<ContentField, string>>>;
   readonly missing: readonly Missing[];
-  readonly messages: readonly string[];         // idOrigen, en orden de llegada
+  readonly messages: readonly string[];         // sourceId, in order of arrival
   readonly attachments: readonly Attachment[];
 }
 
@@ -24,19 +24,19 @@ export interface RecordedRequest {
   readonly id: string;
   readonly type: RequestType;
   readonly summary: RequestSummary;
-  readonly referred: boolean;                   // false: incompleto, todavía no pasó por Triage
-  readonly lastMessage: string | undefined;   // idOrigen del último mensaje del pedido
+  readonly referred: boolean;                   // false: incomplete, has not gone through Triage yet
+  readonly lastMessage: string | undefined;   // sourceId of the request's last message
 }
 
 export interface RequestQuery {
   request(id: string): Promise<RecordedRequest | undefined>;
-  requests(): Promise<readonly RecordedRequest[]>;            // en orden de creación
-  detail(id: string): Promise<RequestDetail | undefined>;    // contenido y adjuntos: solo para quien permisos autorice
-  attachment(id: string, index: number): Promise<Attachment | undefined>;   // por posición: la misma que detalle().adjuntos
+  requests(): Promise<readonly RecordedRequest[]>;            // in order of creation
+  detail(id: string): Promise<RequestDetail | undefined>;    // content and attachments: only for whoever permissions authorizes
+  attachment(id: string, index: number): Promise<Attachment | undefined>;   // by position: the same as detail().attachments
 }
 
 export interface RequestLog extends RequestQuery {
-  receive(d: RequestData): void;   // crea o reemplaza la copia; el orden es el de la primera entrega
+  receive(d: RequestData): void;   // creates or replaces the copy; the order is that of the first handover
 }
 
 function summary(d: RequestData, g: ManagerRequest | undefined): RequestSummary {

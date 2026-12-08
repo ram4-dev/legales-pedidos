@@ -5,7 +5,7 @@ import { T_INC, T_RESP, launch, launchWithPermissions, send, request } from './h
 const NOT_FOUND = '{"error":"not found"}';
 const path = '/api/simulator/messages';
 
-test('CA-F6: Laura manda T-INC por chat y recibe el pedido y m-1; «Enviados» no trae cuerpo ni asunto', async () => {
+test('CA-F6: Laura sends T-INC by chat and gets the request and m-1; «Sent» has no body or subject', async () => {
   const s = await launch();
   try {
     const r = await send(s.port, 'laura', { channel: 'chat', body: T_INC });
@@ -22,7 +22,7 @@ test('CA-F6: Laura manda T-INC por chat y recibe el pedido y m-1; «Enviados» n
   } finally { await s.close(); }
 });
 
-test('CA-F6: por correo con asunto y cuerpo también pasa por el Intake', async () => {
+test('CA-F6: by email with subject and body it also goes through the Intake', async () => {
   const s = await launchWithPermissions();
   try {
     const r = await send(s.port, 'laura', { channel: 'email', subject: 'NDA Acme', body: 'Necesito un NDA con Acme SA para evaluar integracion' });
@@ -33,7 +33,7 @@ test('CA-F6: por correo con asunto y cuerpo también pasa por el Intake', async 
   } finally { await s.close(); }
 });
 
-test('CA-F7: cuerpo vacío o con espacios da 400 cuerpo_vacio y no crea nada', async () => {
+test('CA-F7: an empty or whitespace body gives 400 empty_body and creates nothing', async () => {
   const s = await launch();
   try {
     for (const body of ['', '   \n\t']) {
@@ -46,7 +46,7 @@ test('CA-F7: cuerpo vacío o con espacios da 400 cuerpo_vacio y no crea nada', a
   } finally { await s.close(); }
 });
 
-test('CA-F7: canal inválido y JSON inválido dan 400; más de 16 KiB da 413', async () => {
+test('CA-F7: invalid channel and invalid JSON give 400; over 16 KiB gives 413', async () => {
   const s = await launch();
   try {
     const channel = await send(s.port, 'laura', { channel: 'fax', body: 'hola' });
@@ -64,7 +64,7 @@ test('CA-F7: canal inválido y JSON inválido dan 400; más de 16 KiB da 413', a
   } finally { await s.close(); }
 });
 
-test('CA-F7: un cuerpo que no es JSON da 400 json_invalido', async () => {
+test('CA-F7: a body that is not JSON gives 400 invalid_json', async () => {
   const s = await launch();
   try {
     const r = await request(s.port, { method: 'POST', path, xUser: 'laura', body: undefined });
@@ -73,7 +73,7 @@ test('CA-F7: un cuerpo que no es JSON da 400 json_invalido', async () => {
   } finally { await s.close(); }
 });
 
-test('CA-F7: Irene (admin) no manda mensajes: 404 único y no se crea nada', async () => {
+test('CA-F7: Irene (admin) does not send messages: single 404 and nothing is created', async () => {
   const s = await launchWithPermissions();
   try {
     const r = await send(s.port, 'irene', { channel: 'chat', body: T_INC });
@@ -83,7 +83,7 @@ test('CA-F7: Irene (admin) no manda mensajes: 404 único y no se crea nada', asy
   } finally { await s.close(); }
 });
 
-test('CA-F8: Laura responde en el hilo y el mensaje se asocia al mismo pedido', async () => {
+test('CA-F8: Laura replies in the thread and the message is associated with the same request', async () => {
   const s = await launch();
   try {
     const a = await send(s.port, 'laura', { channel: 'chat', body: T_INC });
@@ -94,7 +94,7 @@ test('CA-F8: Laura responde en el hilo y el mensaje se asocia al mismo pedido', 
   } finally { await s.close(); }
 });
 
-test('CA-F8: respondeA ajeno o inexistente da el mismo 404 único y no procesa nada', async () => {
+test('CA-F8: a foreign or nonexistent repliesTo gives the same single 404 and processes nothing', async () => {
   const s = await launchWithPermissions();
   try {
     const a = await send(s.port, 'laura', { channel: 'chat', body: T_INC });
@@ -108,7 +108,7 @@ test('CA-F8: respondeA ajeno o inexistente da el mismo 404 único y no procesa n
     assert.equal((await request(s.port, { path: '/api/my-requests', xUser: 'beto' })).text, '[]');
     assert.equal((await request(s.port, { path: '/api/simulator/sent', xUser: 'beto' })).text, '[]');
     assert.equal((await request(s.port, { path: `/requests/${a.json['requestId']}/status`, xUser: 'laura' })).text, before);
-    // Laura sigue siendo la única solicitante: el siguiente pedido es el P-0002.
+    // Laura is still the only requester: the next request is P-0002.
     const c = await send(s.port, 'laura', { channel: 'chat', body: 'Necesito un NDA con Zeta SA para evaluar compras' });
     assert.equal(c.json['requestId'], 'P-0002');
   } finally { await s.close(); }

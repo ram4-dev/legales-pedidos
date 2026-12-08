@@ -8,7 +8,7 @@ import { spawnProcess, spawnPermissions, request, freePort } from './helpers.ts'
 const SECRET = 'secret-startup-2d7f';
 const withSecret = (env: Record<string, string | undefined>): Record<string, string | undefined> => ({ SERVICES_SECRET: SECRET, ...env });
 
-test('#33: app arranca con PUERTO y SECRETO_SERVICIOS, imprime una sola línea exacta y escucha solo en 127.0.0.1', async () => {
+test('#33: app starts with PORT and SERVICES_SECRET, prints one exact line and listens only on 127.0.0.1', async () => {
   const port = await freePort();
   const permissions = await spawnPermissions(SECRET);
   const p = spawnProcess(withSecret({ PORT: String(port), PERMISSIONS_URL: `http://127.0.0.1:${permissions.port}` }));
@@ -22,7 +22,7 @@ test('#33: app arranca con PUERTO y SECRETO_SERVICIOS, imprime una sola línea e
   }
 });
 
-test('#33: sin PUERTO usa 8023 (o falla con la línea fija si está ocupado)', async () => {
+test('#33: without PORT it uses 8023 (or fails with the fixed line if it is busy)', async () => {
   const p = spawnProcess(withSecret({ PORT: undefined }));
   const line = await p.line;
   const output = await p.finish();
@@ -31,14 +31,14 @@ test('#33: sin PUERTO usa 8023 (o falla con la línea fija si está ocupado)', a
 });
 
 const invalid: [string, Record<string, string | undefined>, string][] = [
-  ...['abc', '70000', '', '-1', '1e3', '80 '].map((v): [string, Record<string, string | undefined>, string] => [`PUERTO «${v}»`, withSecret({ PORT: v }), 'app: invalid PORT']),
-  ...['no-es-url', 'ftp://127.0.0.1:8022', 'http://other.empresa.test:8022', 'http://127.0.0.1:8022/base', 'http://u:p@127.0.0.1:8022', 'http://127.0.0.1:8022?x=1', '']
-    .map((v): [string, Record<string, string | undefined>, string] => [`URL_PERMISOS «${v}»`, withSecret({ PORT: '0', PERMISSIONS_URL: v }), 'app: invalid PERMISSIONS_URL']),
-  ['sin SECRETO_SERVICIOS', { PORT: '0', SERVICES_SECRET: '' }, 'app: missing SERVICES_SECRET'],
-  ['SECRETO_SERVICIOS con espacio', { PORT: '0', SERVICES_SECRET: 'con espacio' }, 'app: invalid SERVICES_SECRET'],
+  ...['abc', '70000', '', '-1', '1e3', '80 '].map((v): [string, Record<string, string | undefined>, string] => [`PORT «${v}»`, withSecret({ PORT: v }), 'app: invalid PORT']),
+  ...['not-a-url', 'ftp://127.0.0.1:8022', 'http://other.empresa.test:8022', 'http://127.0.0.1:8022/base', 'http://u:p@127.0.0.1:8022', 'http://127.0.0.1:8022?x=1', '']
+    .map((v): [string, Record<string, string | undefined>, string] => [`PERMISSIONS_URL «${v}»`, withSecret({ PORT: '0', PERMISSIONS_URL: v }), 'app: invalid PERMISSIONS_URL']),
+  ['without SERVICES_SECRET', { PORT: '0', SERVICES_SECRET: '' }, 'app: missing SERVICES_SECRET'],
+  ['SERVICES_SECRET with a space', { PORT: '0', SERVICES_SECRET: 'with space' }, 'app: invalid SERVICES_SECRET'],
 ];
 for (const [name, env, line] of invalid) {
-  test(`#33: ${name} termina con código 1 y la línea fija, sin el valor y sin escuchar`, async () => {
+  test(`#33: ${name} exits with code 1 and the fixed line, without the value and without listening`, async () => {
     const output = await spawnProcess(env).finish(false);
     assert.equal(output.code, 1);
     assert.equal(output.stdout, '');
@@ -46,7 +46,7 @@ for (const [name, env, line] of invalid) {
   });
 }
 
-test('#33: si el puerto está ocupado termina con código 1 y la línea fija', async () => {
+test('#33: if the port is busy it exits with code 1 and the fixed line', async () => {
   const busy = createServer();
   await new Promise<void>((r) => busy.listen(0, '127.0.0.1', r));
   const { port } = busy.address() as AddressInfo;
@@ -58,13 +58,13 @@ test('#33: si el puerto está ocupado termina con código 1 y la línea fija', a
   } finally { await new Promise<void>((r) => busy.close(() => r())); }
 });
 
-test('CA-F2: al reiniciar app no queda ningún pedido y no hay *.sqlite ni *.db nuevos en el repo', async () => {
+test('CA-F2: after restarting app no request remains and there are no new *.sqlite or *.db files in the repo', async () => {
   const root = new URL('../../../', import.meta.url);
   const bases = (): string[] => readdirSync(root, { recursive: true, encoding: 'utf8' })
     .filter((n) => !n.split('/').includes('node_modules') && !n.startsWith('.git/') && /\.(sqlite|db)(-[a-z]+)?$/.test(n));
   const before = bases();
   const p1 = await freePort();
-  // «Mis pedidos» lo decide la API de permisos: con ella arriba (real), laura ve su pedido.
+  // «My requests» is decided by the permissions API: with it up (the real one), laura sees her request.
   const pp = await freePort();
   const a = spawnProcess(withSecret({ PORT: String(p1), PERMISSIONS_URL: `http://127.0.0.1:${pp}` }));
   await a.line;

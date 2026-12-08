@@ -7,10 +7,10 @@ import type { Dependencies } from './query.ts';
 export const QUERY_NOTICE = 'permissions-api: internal query outside the contract';
 type DecisionDeps = Pick<Dependencies, 'log' | 'notify'>;
 
-// usuario null o desconocido -> undefined (decide como nadie y registra usuario null).
+// null or unknown user -> undefined (decides as nobody and logs user null).
 const resolve = (user: string | null): User | undefined => (user === null ? undefined : personById(user));
 
-// Decide, registra UN listado y responde solo decisiones copiadas clave por clave. undefined = el 404 (falló el registro).
+// Decides, logs ONE listing and returns only decisions copied key by key. undefined = the 404 (logging failed).
 export async function decideBatch(c: VisibleQuery, deps: DecisionDeps): Promise<VisibleResponse | undefined> {
   const u = resolve(c.user);
   const ds = decideVisible(u, c.summaries);
@@ -23,7 +23,7 @@ export async function decideBatch(c: VisibleQuery, deps: DecisionDeps): Promise<
   return { kind: 'ok', visible: ds.map(({ id, role, fields }) => ({ id, role, fields: [...fields] })) };
 }
 
-// Decide, registra un hecho de acceso con pedidoId = c.ficha.id. undefined = el 404 (falló el registro).
+// Decides, logs an access event with requestId = c.summary.id. undefined = the 404 (logging failed).
 export async function decideAccess(c: AccessQuery, deps: DecisionDeps): Promise<AccessResponse | undefined> {
   const u = resolve(c.user);
   const r = canAccess(c.access, u, c.summary);
@@ -36,7 +36,7 @@ export async function decideAccess(c: AccessQuery, deps: DecisionDeps): Promise<
   return { kind: r };
 }
 
-// Qué ve el usuario de un pedido consultado por ID. Sin ficha o sin campos: acceso_denegado y []. Un hecho por consulta.
+// What the user sees of a request looked up by ID. No summary or no fields: access_denied and []. One event per query.
 export async function decideFields(c: FieldQuery, deps: DecisionDeps): Promise<FieldResponse | undefined> {
   const u = resolve(c.user);
   const fields = c.summary === null ? [] : visibleFields(u, c.summary);

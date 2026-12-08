@@ -5,7 +5,7 @@ export const T_INC = 'Necesito un NDA';
 export const T_RESP = 'Es con Acme SA para evaluar integracion';
 export const SECRETS = ['Acme SA', 'evaluar integracion'];
 
-// Abre la interfaz y elige la identidad en el selector (la identidad vive solo en la página).
+// Opens the interface and picks the identity in the selector (the identity lives only in the page).
 export async function asIdentity(page: Page, id: string): Promise<void> {
   await page.goto('/');
   await page.getByTestId('identity').selectOption(id);
@@ -14,7 +14,7 @@ export async function asIdentity(page: Page, id: string): Promise<void> {
 
 export interface Sending { readonly channel?: 'email' | 'chat'; readonly subject?: string; readonly body: string; readonly repliesTo?: string }
 
-// Manda un mensaje desde el simulador y devuelve el ID del pedido y el del mensaje que muestra la pantalla.
+// Sends a message from the simulator and returns the request ID and message ID the screen shows.
 export async function send(page: Page, e: Sending): Promise<{ requestId: string; message: string }> {
   await page.getByTestId('nav-simulator').click();
   await page.getByTestId('sim-channel').selectOption(e.channel ?? 'chat');
@@ -23,10 +23,10 @@ export async function send(page: Page, e: Sending): Promise<{ requestId: string;
   if (e.repliesTo !== undefined) await page.getByTestId('sim-replies-a').selectOption(e.repliesTo);
   await page.getByTestId('sim-send').click();
   const result = page.getByTestId('sim-result');
-  await expect(result).toContainText(/Pedido P-\d{4}/);
+  await expect(result).toContainText(/Request P-\d{4}/);
   const text = (await result.textContent()) ?? '';
-  const m = /Pedido (P-\d{4,}) \(mensaje (m-\d+)\)/.exec(text);
-  if (m === null) throw new Error('sim-resultado sin pedido');
+  const m = /Request (P-\d{4,}) \(message (m-\d+)\)/.exec(text);
+  if (m === null) throw new Error('sim-result has no request');
   return { requestId: m[1] ?? '', message: m[2] ?? '' };
 }
 
@@ -35,7 +35,7 @@ export async function noHorizontalScroll(page: Page): Promise<void> {
   expect(measures.width, `scrollWidth ${measures.width} > innerWidth ${measures.window}`).toBeLessThanOrEqual(measures.window);
 }
 
-// Texto de toda la página salvo el detalle de un pedido (el único lugar donde el responsable ve el contenido).
+// Text of the whole page except a request's detail (the only place where the assignee sees the content).
 export async function textOutsideDetail(page: Page): Promise<string> {
   return page.evaluate(() => {
     const copy = document.body.cloneNode(true) as HTMLElement;

@@ -27,7 +27,7 @@ function readArguments(argv: string[]): { account: string; credentials?: string 
   return { account, ...(credentials === undefined ? {} : { credentials }) };
 }
 
-// Los errores propios tienen mensajes cerrados; de uno desconocido solo se muestran name y code (igual que recibir).
+// Our own errors have fixed messages; for an unknown one, show only name and code (same as receive).
 function errorMessage(e: unknown): string {
   if (e instanceof InvalidCredentials || e instanceof FailedAuthorization) return e.message;
   return unexpectedError(e);
@@ -43,7 +43,7 @@ function byDefault(): AuthorizeDependencies {
   };
 }
 
-// Nunca imprime el code, el client secret ni los tokens: solo el aviso, la URL de consentimiento y la ruta.
+// Never prints the code, the client secret or the tokens: only the notice, the consent URL and the path.
 export async function authorizeGmail(argv: string[], deps: Partial<AuthorizeDependencies> = {}): Promise<number> {
   const d = { ...byDefault(), ...deps };
   const args = readArguments(argv);
@@ -53,17 +53,17 @@ export async function authorizeGmail(argv: string[], deps: Partial<AuthorizeDepe
   }
   const path = credentialPath(args.credentials, d.env);
   if (path === undefined) {
-    d.error('Falta la ruta del archivo de credenciales: pasala con --credentials o en GMAIL_CREDENTIALS (fuera del repo).');
+    d.error('Missing the credentials file path: pass it with --credentials or in GMAIL_CREDENTIALS (outside the repo).');
     return 1;
   }
   const { account } = args;
   try {
-    checkDestination(path);                                   // los dos antes de abrir el servidor (CA-G4)
+    checkDestination(path);                                   // both before opening the server (CA-G4)
     const client = readClient(args.credentials, d.env);
     const refreshToken = await authorize({
       ...client, account, fetch: d.fetch, wait: d.wait,
       showUrl: (url) => {
-        d.output(`Abrí esta URL en el navegador e iniciá sesión con ${account} (espera máxima: 5 minutos):`);
+        d.output(`Open this URL in the browser and sign in as ${account} (maximum wait: 5 minutes):`);
         d.output(url);
       },
     });
@@ -72,7 +72,7 @@ export async function authorizeGmail(argv: string[], deps: Partial<AuthorizeDepe
     d.error(errorMessage(e));
     return 1;
   }
-  d.output(`Autorización guardada en ${path} (permisos 0600). Ya podés correr npm run receive.`);
+  d.output(`Authorization saved to ${path} (permissions 0600). You can now run npm run receive.`);
   return 0;
 }
 

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 
-// La interfaz compilada (`npm run build`, Vite) vive en publico/: index.html y los archivos con hash de publico/assets/.
+// The built interface (`npm run build`, Vite) lives in public/: index.html and the hashed files in public/assets/.
 const PUBLIC = new URL('../../public/', import.meta.url);
 const ASSET = /^\/assets\/([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(js|css|woff2|woff|svg))$/;
 const TYPES: Readonly<Record<string, string>> = {
@@ -14,14 +14,14 @@ const TYPES: Readonly<Record<string, string>> = {
 };
 const NONCE_MARK = '__NONCE__';
 
-// Los diálogos inyectan un <style> para bloquear el scroll: entra solo con el nonce de esta respuesta.
+// Dialogs inject a <style> to lock scrolling: it only gets in with this response's nonce.
 const csp = (nonce: string): string =>
   `default-src 'self'; script-src 'self'; style-src 'self' 'nonce-${nonce}'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
 
 const NO_COMPILE = `<!doctype html>
-<html lang="es">
-<head><meta charset="utf-8"><title>Pedidos a Legales</title></head>
-<body><p>Falta compilar la interfaz: corré <code>npm run build</code> en front/ (o <code>npm start</code>, que compila y arranca).</p></body>
+<html lang="en">
+<head><meta charset="utf-8"><title>Legal Requests</title></head>
+<body><p>The interface is not built yet: run <code>npm run build</code> in front/ (or <code>npm start</code>, which builds and starts).</p></body>
 </html>
 `;
 
@@ -44,7 +44,7 @@ async function read(name: string): Promise<Buffer | undefined> {
   }
 }
 
-// true si respondió; false si la ruta no es estática (el llamador da el 404 único). Sin decodificar la ruta: `%`, `..` y `/` extra no matchean.
+// true if it replied; false if the path is not static (the caller gives the single 404). The path is not decoded: `%`, `..` and extra `/` do not match.
 export async function serveStatic(path: string, res: ServerResponse): Promise<boolean> {
   const nonce = randomBytes(16).toString('base64');
   if (path === '/') {

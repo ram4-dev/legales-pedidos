@@ -40,7 +40,7 @@ function dump(path: string): string {
   }
 }
 
-test('CA-S1: resolverRutaBase usa el argumento, después INTAKE_BASE, y sin ruta, vacía o :memory: lanza RutaBaseInvalida', () => {
+test('CA-S1: resolveBasePath uses the argument, then INTAKE_BASE; with no path, an empty one or :memory: it throws InvalidBasePath', () => {
   assert.equal(resolveBasePath('/x/a.sqlite', { [VARIABLE_BASE]: '/x/b.sqlite' }), '/x/a.sqlite');
   assert.equal(resolveBasePath(undefined, { [VARIABLE_BASE]: '/x/b.sqlite' }), '/x/b.sqlite');
   assert.throws(() => resolveBasePath(undefined, {}), (e: Error) => e instanceof InvalidBasePath && e.message.includes('INTAKE_BASE'));
@@ -50,7 +50,7 @@ test('CA-S1: resolverRutaBase usa el argumento, después INTAKE_BASE, y sin ruta
   assert.throws(() => resolveBasePath(undefined, { [VARIABLE_BASE]: ':memory:' }), InvalidBasePath);
 });
 
-test('CA-S2: abrirStore rechaza rutas dentro del repo (también por enlace) o con carpeta inexistente, sin crear el archivo', () => {
+test('CA-S2: openStore rejects paths inside the repo (also through a link) or in a missing folder, without creating the file', () => {
   const link = join(tmpRoot, 'link-test');
   assert.ok(existsSync(TEST_INTAKE));
   symlinkSync(TEST_INTAKE, link);
@@ -66,7 +66,7 @@ test('CA-S2: abrirStore rechaza rutas dentro del repo (también por enlace) o co
   }
 });
 
-test('CA-S2: un enlace simbólico colgante hacia el repo se rechaza sin crear el archivo de destino', () => {
+test('CA-S2: a dangling symbolic link into the repo is rejected without creating the target file', () => {
   const destination = join(TEST_INTAKE, '..', `dangling-${process.pid}.sqlite`);
   const dir = mkdtempSync(join(tmpRoot, 'dangling-'));
   const link = join(dir, 'base.sqlite');
@@ -79,7 +79,7 @@ test('CA-S2: un enlace simbólico colgante hacia el repo se rechaza sin crear el
   }
 });
 
-test('CA-S2: una ruta relativa se resuelve contra el cwd', () => {
+test('CA-S2: a relative path resolves against the cwd', () => {
   const tmp = mkdtempSync(join(tmpRoot, 'cwd-'));
   const before = process.cwd();
   process.chdir(tmp);
@@ -92,7 +92,7 @@ test('CA-S2: una ruta relativa se resuelve contra el cwd', () => {
   assert.ok(existsSync(join(tmp, 'rel.sqlite')));
 });
 
-test('CA-S3: base nueva con modo 0600, user_version 3 y las 10 tablas; reabrir conserva resultado, errores y cursores', () => {
+test('CA-S3: new database with mode 0600, user_version 4 and the 10 tables; reopening keeps result, errors and cursors', () => {
   const path = fresh();
   const s = openStore(path);
   assert.equal(statSync(path).mode & 0o777, 0o600);
@@ -124,7 +124,7 @@ test('CA-S3: base nueva con modo 0600, user_version 3 y las 10 tablas; reabrir c
   }
 });
 
-test('CA-S4: user_version desconocida, tablas ajenas o archivo que no es SQLite lanzan BaseIncompatible sin modificar el archivo', () => {
+test('CA-S4: an unknown user_version, foreign tables or a non-SQLite file throw BaseIncompatible without changing the file', () => {
   const version = fresh();
   let db = new DatabaseSync(version);
   db.exec('PRAGMA user_version = 99');
@@ -142,7 +142,7 @@ test('CA-S4: user_version desconocida, tablas ajenas o archivo que no es SQLite 
   }
 });
 
-test('CA-S4: pedidos con IDs no contiguos lanzan BaseIncompatible al procesar y la base no cambia', () => {
+test('CA-S4: requests with non-contiguous IDs throw BaseIncompatible on processing and the database does not change', () => {
   const path = fresh();
   const s = openStore(path);
   try {
@@ -160,7 +160,7 @@ test('CA-S4: pedidos con IDs no contiguos lanzan BaseIncompatible al procesar y 
   }
 });
 
-test('CA-S7: un idOrigen repetido en la tanda o ya guardado da ya_procesado y no agrega filas', () => {
+test('CA-S7: a sourceId repeated in the batch or already saved gives already_processed and adds no rows', () => {
   const path = fresh();
   const s = openStore(path);
   try {
@@ -179,7 +179,7 @@ test('CA-S7: un idOrigen repetido en la tanda o ya guardado da ya_procesado y no
   }
 });
 
-test('CA-S8: después de reabrir, el próximo pedido es P-0003 y un pedido derivado no se vuelve a derivar', () => {
+test('CA-S8: after reopening, the next request is P-0003 and a referred request is not referred again', () => {
   const path = fresh();
   let s = openStore(path);
   s.processNew({ messages: [m01(), m02()] });
@@ -201,7 +201,7 @@ test('CA-S8: después de reabrir, el próximo pedido es P-0003 y un pedido deriv
   }
 });
 
-test('CA-S9: hilo, ID en asunto y duplicado se asocian contra pedidos de una tanda anterior', () => {
+test('CA-S9: thread, ID in subject and duplicate associate with requests from an earlier batch', () => {
   const cases: [string, IncomingMessage, string][] = [
     ['thread', message({ sender: L, receivedAt: at(14), sourceThread: ['nda-acme@empresa.test'], body: 'Gracias' }), 'thread'],
     ['id_in_subject', message({ sender: L, receivedAt: at(14), subject: 'Consulta P-0001', body: 'Una duda' }), 'id_in_subject'],
@@ -222,7 +222,7 @@ test('CA-S9: hilo, ID en asunto y duplicado se asocian contra pedidos de una tan
   }
 });
 
-test('CA-S11: un mensaje con fecha anterior al último procesado se fusiona por duplicado con un pedido guardado y sus eventos llevan su recibidoEn', () => {
+test('CA-S11: a message dated before the last processed one merges as a duplicate into a saved request and its events carry its receivedAt', () => {
   const s = openStore(fresh());
   try {
     s.processNew({ messages: [m01()] });
@@ -241,7 +241,7 @@ test('CA-S11: un mensaje con fecha anterior al último procesado se fusiona por 
   }
 });
 
-test('CA-S11: el original de un hilo que llega después de su respuesta no se asocia hacia atrás', () => {
+test('CA-S11: the original of a thread that arrives after its reply is not associated backwards', () => {
   const s = openStore(fresh());
   try {
     const resp = message({ sender: L, receivedAt: at(14), sourceThread: ['nda-acme@empresa.test'], body: 'Plazo: 6 meses' });
@@ -255,7 +255,7 @@ test('CA-S11: el original de un hilo que llega después de su respuesta no se as
   }
 });
 
-test('CA-S12: los errores de lectura se registran una vez, salen como error después de los mensajes y una tanda solo con errores guarda el cursor', () => {
+test('CA-S12: read errors are recorded once, come out as error after the messages, and a batch with only errors saves the cursor', () => {
   const s = openStore(fresh());
   try {
     const e = { file: 'chat/c08.json', reason: 'unknown_author' } as const;
@@ -275,7 +275,7 @@ test('CA-S12: los errores de lectura se registran una vez, salen como error desp
   }
 });
 
-test('CA-S13: leerCursor da null sin valor; los cursores se guardan con la tanda, se sobrescriben, son por fuente y persisten al reabrir', () => {
+test('CA-S13: readCursor gives null with no value; cursors are saved with the batch, overwritten, kept per source and persist on reopen', () => {
   const path = fresh();
   let s = openStore(path);
   assert.equal(s.readCursor('gmail'), null);
@@ -294,7 +294,7 @@ test('CA-S13: leerCursor da null sin valor; los cursores se guardan con la tanda
   }
 });
 
-test('CA-S14: una excepción del núcleo deja la base sin cambios, se relanza y el store sigue usable', () => {
+test('CA-S14: an exception from the core leaves the database unchanged, is rethrown and the store stays usable', () => {
   const path = fresh();
   const s = openStore(path);
   try {
@@ -312,7 +312,7 @@ test('CA-S14: una excepción del núcleo deja la base sin cambios, se relanza y 
   }
 });
 
-test('CA-S15: con otro escritor activo procesarNuevos falla sin escribir y después funciona', () => {
+test('CA-S15: with another active writer processNew fails without writing and works afterwards', () => {
   const path = fresh();
   const s = openStore(path);
   try {
@@ -332,7 +332,7 @@ test('CA-S15: con otro escritor activo procesarNuevos falla sin escribir y despu
   }
 });
 
-test('entregar: después del COMMIT recibe cada pedido que la tanda creó o cambió, una vez y en su estado final; lo ya procesado no se entrega', () => {
+test('deliver: after the COMMIT it gets each request the batch created or changed, once and in its final state; already processed ones are not delivered', () => {
   const store = openStore(':memory:');
   const delivered: Request[] = [];
   const incomplete = message({ sourceId: 'o@empresa.test', sender: L, receivedAt: at(9), body: 'Contrato de servicio con Limpiezas Sur S.R.L. Servicio de limpieza de oficinas. Para tener las oficinas limpias' });
@@ -343,6 +343,6 @@ test('entregar: después del COMMIT recibe cada pedido que la tanda creó o camb
   delivered.length = 0;
   store.processNew({ messages: [resp] }, (p) => { delivered.push(p); });
   assert.deepEqual(delivered, []);
-  assert.doesNotThrow(() => store.processNew({ messages: [m01({ sourceId: 'x@empresa.test' })] }));   // sin entregar, igual que antes
+  assert.doesNotThrow(() => store.processNew({ messages: [m01({ sourceId: 'x@empresa.test' })] }));   // without deliver, as before
   store.close();
 });

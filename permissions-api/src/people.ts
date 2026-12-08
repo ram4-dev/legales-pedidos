@@ -1,7 +1,7 @@
 import type { User, UserId } from '../../contract/src/index.ts';
 
-// El registro de personas y roles. Supuesto: la empresa no tiene LDAP ni directorio de roles, así que lo maneja esta API.
-// Hoy es una lista fija del mock; falta el alta y la baja desde el front.
+// The registry of people and roles. Assumption: the company has no LDAP or role directory, so this API owns it.
+// Today it is a fixed mock list; adding and removing people from the front is still missing.
 export const PEOPLE: readonly User[] = [
   { id: 'laura', email: 'laura.gomez@empresa.test', name: 'Laura Gómez', role: 'requester', area: 'purchasing' },
   { id: 'ana', email: 'ana.torres@empresa.test', name: 'Ana Torres', role: 'requester', area: 'purchasing' },

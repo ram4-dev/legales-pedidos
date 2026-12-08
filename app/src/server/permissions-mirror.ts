@@ -2,16 +2,16 @@ import type { Cursor, EventSource, PermissionsEvent, EventRead } from '../contra
 import { oneAtATime } from '../reader/index.ts';
 
 export interface Mirror {
-  update(): Promise<void>;                 // lee lo nuevo de la API de permisos; se llama fuera de la cola
-  readonly source: EventSource<PermissionsEvent>;   // lee solo lo ya copiado, sin HTTP
+  update(): Promise<void>;                 // reads what is new from the permissions API; called outside the queue
+  readonly source: EventSource<PermissionsEvent>;   // reads only what was already copied, no HTTP
 }
 
-// Copia local de los hechos de permisos: Auditoría y Métricas los leen de acá dentro de la cola, sin esperar a otro servicio.
+// Local copy of the permissions events: Audit and Metrics read them from here inside the queue, without waiting on another service.
 export function createMirror(remote: EventSource<PermissionsEvent>): Mirror {
   const events: PermissionsEvent[] = [];
   let remoteCursor: Cursor | null = null;
   return {
-    // Las llamadas concurrentes comparten una lectura: un hecho no se copia dos veces.
+    // Concurrent calls share one read: an event is never copied twice.
     update: oneAtATime(async () => {
       const l = await remote.readSince(remoteCursor);
       if (l.kind !== 'ok') throw new Error('invalid_cursor');

@@ -48,7 +48,7 @@ function noTrailingDots(value: string): string {
   return value.slice(0, end);
 }
 
-// Corridas de tokens con mayúscula inicial separados solo por espacio o tab.
+// Runs of capitalized tokens separated only by space or tab.
 function runs(text: string): Token[][] {
   const result: Token[][] = [];
   let current: Token[] = [];

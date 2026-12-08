@@ -5,7 +5,7 @@ import { launch, request } from './helpers.ts';
 
 const NOT_FOUND = '{"error":"not found"}';
 
-test('CA-F4: GET /api/usuarios lista las 11 identidades con claves exactas y sin email', async () => {
+test('CA-F4: GET /api/users lists the 11 identities with exact keys and no email', async () => {
   const s = await launch();
   try {
     const r = await request(s.port, { path: '/api/users' });
@@ -25,7 +25,7 @@ test('CA-F4: GET /api/usuarios lista las 11 identidades con claves exactas y sin
   } finally { await s.close(); }
 });
 
-test('CA-F4: una ruta /api/* con X-User ausente, repetido, en mayúsculas o desconocido da el mismo 404 único', async () => {
+test('CA-F4: an /api/* route with X-User missing, repeated, uppercase or unknown gives the same single 404', async () => {
   const s = await launch();
   try {
     const paths = ['/api/my-requests', '/api/legal/board', '/api/audit', '/api/nonexistent'];
@@ -41,7 +41,7 @@ test('CA-F4: una ruta /api/* con X-User ausente, repetido, en mayúsculas o desc
   } finally { await s.close(); }
 });
 
-test('CA-F4: otro método u otra ruta dan el 404 único, incluso con identidad válida', async () => {
+test('CA-F4: another method or route gives the single 404, even with a valid identity', async () => {
   const s = await launch();
   try {
     for (const p of [
@@ -59,7 +59,7 @@ test('CA-F4: otro método u otra ruta dan el 404 único, incluso con identidad v
   } finally { await s.close(); }
 });
 
-test('app no sirve la interfaz ni la API de permisos: /, /assets y /pedidos/* dan el 404 único', async () => {
+test('app serves neither the UI nor the permissions API: /, /assets and /requests/* give the single 404', async () => {
   const s = await launch();
   try {
     for (const path of ['/', '/assets/index.js', '/requests/P-0001/status', '/requests/P-0001', '/index.html']) {

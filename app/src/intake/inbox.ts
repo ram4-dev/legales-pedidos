@@ -28,24 +28,24 @@ async function readInboxJson(path: string, file: string): Promise<unknown> {
   try {
     text = await readFile(join(path, file), 'utf8');
   } catch (e) {
-    if (isNotFound(e)) throw new InvalidInbox(`Falta ${file} en la bandeja ${path}`);
+    if (isNotFound(e)) throw new InvalidInbox(`Missing ${file} in inbox ${path}`);
     throw e;
   }
   try {
     return JSON.parse(text);
   } catch {
-    throw new InvalidInbox(`${file} no es JSON válido en la bandeja ${path}`);
+    throw new InvalidInbox(`${file} is not valid JSON in inbox ${path}`);
   }
 }
 
 async function readDirectory(path: string): Promise<Directory> {
   const data = await readInboxJson(path, 'directory.json');
-  if (!isObject(data)) throw new InvalidInbox(`directory.json debe ser un objeto en la bandeja ${path}`);
-  // Sin prototipo: una clave "__proto__" se guarda como propiedad propia en vez de pasar por el setter.
+  if (!isObject(data)) throw new InvalidInbox(`directory.json must be an object in inbox ${path}`);
+  // No prototype: a "__proto__" key is stored as an own property instead of going through the setter.
   const directory: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const [id, email] of Object.entries(data)) {
     if (typeof email !== 'string' || !email.includes('@')) {
-      throw new InvalidInbox(`directory.json tiene un valor que no es un email en la bandeja ${path}`);
+      throw new InvalidInbox(`directory.json has a value that is not an email in inbox ${path}`);
     }
     directory[id] = email.trim().toLowerCase();
   }
@@ -66,26 +66,26 @@ async function readExpected(path: string): Promise<Expected | null> {
     !Array.isArray(data.possibleDuplicates) ||
     !Array.isArray(data.readErrors)
   ) {
-    throw new InvalidInbox(`expected.json no tiene la forma esperada en la bandeja ${path}`);
+    throw new InvalidInbox(`expected.json does not have the expected shape in inbox ${path}`);
   }
   return data as unknown as Expected;
 }
 
-// Nombres de los archivos de una subcarpeta con la extensión dada, en orden alfabético.
+// Names of the files in a subfolder with the given extension, in alphabetical order.
 async function list(path: string, folder: string, extension: string): Promise<string[]> {
   let names: string[];
   try {
     names = await readdir(join(path, folder));
   } catch (e) {
     if (isNotFound(e)) return [];
-    if (hasCode(e, 'ENOTDIR')) throw new InvalidInbox(`${folder} no es una carpeta en la bandeja ${path}`);
+    if (hasCode(e, 'ENOTDIR')) throw new InvalidInbox(`${folder} is not a folder in inbox ${path}`);
     throw e;
   }
   const files: string[] = [];
   for (const name of names.sort()) {
     if (!name.endsWith(extension)) continue;
     try {
-      // lstat: los enlaces simbólicos no se siguen, cuentan como "otros archivos".
+      // lstat: symbolic links are not followed; they count as "other files".
       if ((await lstat(join(path, folder, name))).isFile()) files.push(name);
     } catch (e) {
       if (!isNotFound(e)) throw e;
@@ -101,10 +101,10 @@ export async function readInbox(
   try {
     info = await stat(path);
   } catch (e) {
-    if (isNotFound(e)) throw new InvalidInbox(`La bandeja ${path} no existe`);
+    if (isNotFound(e)) throw new InvalidInbox(`Inbox ${path} does not exist`);
     throw e;
   }
-  if (!info.isDirectory()) throw new InvalidInbox(`La bandeja ${path} no es una carpeta`);
+  if (!info.isDirectory()) throw new InvalidInbox(`Inbox ${path} is not a folder`);
 
   const directory = await readDirectory(path);
   const messages: IncomingMessage[] = [];

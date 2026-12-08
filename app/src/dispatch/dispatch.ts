@@ -1,10 +1,10 @@
 import { TRACK_OF, isLegal, isStatusInTrack } from '../contract/index.ts';
 import type { ManagerCommand, ManagerRequest, LegalPerson, Track, User } from '../contract/index.ts';
 
-// Despacho mínimo, sin estado: cada pedido que está en una ruta sin responsable se asigna a la persona de Legales
-// de esa tarea con menos pedidos activos (en ruta o listos para entregar); si empatan, a la primera de `usuarios`.
-// Es un punto de partida: el dispatcher real (disponibilidad, especialidad, prioridad) lo reemplaza.
-// Usa el comando `tomar` del Gestor en nombre de la persona elegida, así la asignación pasa por las mismas reglas.
+// Minimal stateless Dispatch: each request in a track with no assignee goes to the Legal person
+// for that task with the fewest active requests (in a track or ready for delivery); on a tie, to the first in `users`.
+// It is a starting point: the real dispatcher (availability, specialty, priority) replaces it.
+// It uses the Manager's `take` command on behalf of the chosen person, so the assignment goes through the same rules.
 export function dispatchCommands(requests: readonly ManagerRequest[], users: readonly User[]): readonly ManagerCommand[] {
   const people = users.filter((u): u is LegalPerson => isLegal(u));
   const load = new Map<string, number>(people.map((p) => [p.id, 0]));
@@ -20,9 +20,9 @@ export function dispatchCommands(requests: readonly ManagerRequest[], users: rea
       if (person.task !== track) continue;
       if (chosen === undefined || (load.get(person.id) ?? 0) < (load.get(chosen.id) ?? 0)) chosen = person;
     }
-    if (chosen === undefined) continue;   // nadie con esa tarea: queda sin responsable
+    if (chosen === undefined) continue;   // nobody with that task: it stays unassigned
     load.set(chosen.id, (load.get(chosen.id) ?? 0) + 1);
-    // Un requestId por entrada a la ruta: repetir el despacho no asigna dos veces.
+    // One commandId per entry into the track: running Dispatch again does not assign twice.
     commands.push({ type: 'take', commandId: `dispatch:${p.id}:${p.status}`, requestId: p.id, by: chosen.id });
   }
   return commands;

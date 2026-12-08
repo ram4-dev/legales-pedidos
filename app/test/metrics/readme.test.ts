@@ -6,7 +6,7 @@ import { fictitiousSources } from '../helpers/source.ts';
 
 const readme = readFileSync(new URL('../../../metrics/README.md', import.meta.url), 'utf8');
 
-// Secciones `## ` del README: encabezado → texto.
+// The README's `## ` sections: heading → text.
 function sections(text: string): Map<string, string> {
   const output = new Map<string, string>();
   for (const chunk of text.split(/^## /m).slice(1)) {
@@ -16,63 +16,63 @@ function sections(text: string): Map<string, string> {
   return output;
 }
 
-// Las 13 líneas de «Capacidad» y «Calidad» del README original, y a qué indicador calculado o pendiente corresponde cada una.
+// The 13 lines of «Capacity» and «Quality» from the original README, and which computed or pending indicator each one maps to.
 const ORIGINAL: readonly (readonly [string, readonly string[]])[] = [
-  ['- Pedidos completados por persona por semana.', ['completedByPersonWeek']],
-  ['- Tiempo de ciclo por ruta (mediana y percentil 90) y tiempo en cola.', ['cycleByTrack', 'queueByTrack']],
-  ['- Porcentaje de pedidos resueltos por plantilla.', ['resolvedByTemplate']],
-  ['- Porcentaje de pedidos incompletos al ingresar (meta: que baje).', ['incompleteAtEntry']],
-  ['- Duplicados detectados frente a trabajo duplicado real.', ['detectedDuplicates', 'real_duplicate_work']],
-  ['- Consultas «¿en qué quedó?» que todavía llegan a Legales (meta: que baje).', ['status_inquiries']],
-  ['- Pedidos que llegan por fuera del buzón `legales@`.', ['requests_outside_legal']],
-  ['- Porcentaje de escalamientos de plantilla a revisión.', ['escalations']],
-  ['- Retrabajo: versiones devueltas por pedido.', ['rework']],
-  ['- Revisión por muestreo de pedidos resueltos con plantilla.', ['review_by_sampling']],
-  ['- Desvíos de plantillas aprobadas sin revisión.', ['template_deviations']],
-  ['- Incidentes de acceso indebido (meta: cero).', ['improper_access_incidents']],
-  ['- Porcentaje de accesos no autorizados denegados correctamente (tests).', ['correctly_denied_accesses']],
+  ['- Completed requests per person per week.', ['completedByPersonWeek']],
+  ['- Cycle time per track (median and 90th percentile) and queue time.', ['cycleByTrack', 'queueByTrack']],
+  ['- Percentage of requests resolved by template.', ['resolvedByTemplate']],
+  ['- Percentage of requests incomplete on entry (goal: down).', ['incompleteAtEntry']],
+  ['- Duplicates detected versus real duplicated work.', ['detectedDuplicates', 'real_duplicate_work']],
+  ['- «Where is my request?» queries that still reach Legal (goal: down).', ['status_inquiries']],
+  ['- Requests that arrive outside the `legales@` mailbox.', ['requests_outside_legal']],
+  ['- Percentage of escalations from template to review.', ['escalations']],
+  ['- Rework: versions sent back per request.', ['rework']],
+  ['- Sampled review of requests resolved by template.', ['review_by_sampling']],
+  ['- Deviations from approved templates without review.', ['template_deviations']],
+  ['- Improper access incidents (goal: zero).', ['improper_access_incidents']],
+  ['- Percentage of unauthorized accesses correctly denied (tests).', ['correctly_denied_accesses']],
 ];
 
-test('CA-N22: metrics/README.md define cada indicador de Indicadores en «Cómo se calcula» y conserva las listas', () => {
+test('CA-N22: metrics/README.md defines every indicator of Indicators in «How it is computed» and keeps the lists', () => {
   const s = sections(readme);
-  const how = s.get('Cómo se calcula');
-  assert.ok(how !== undefined, 'falta la sección «Cómo se calcula»');
+  const how = s.get('How it is computed');
+  assert.ok(how !== undefined, 'missing section «How it is computed»');
   const keys = Object.keys(createMetrics(fictitiousSources()).compute());
   assert.equal(keys.length, 8);
-  for (const key of keys) assert.ok(how.includes(`| \`${key}\` |`), `«Cómo se calcula» no define \`${key}\``);
-  for (const word of ['Mediana', 'p90', 'null', 'Semana']) assert.ok(how.includes(word), word);
-  const capacity = s.get('Capacidad (más pedidos con el mismo equipo)');
-  const quality = s.get('Calidad (no bajar la revisión)');
-  assert.ok(capacity !== undefined && quality !== undefined, 'faltan «Capacidad» o «Calidad»');
+  for (const key of keys) assert.ok(how.includes(`| \`${key}\` |`), `«How it is computed» does not define \`${key}\``);
+  for (const word of ['Median', 'p90', 'null', 'Week']) assert.ok(how.includes(word), word);
+  const capacity = s.get('Capacity (more requests with the same team)');
+  const quality = s.get('Quality (do not lower the review)');
+  assert.ok(capacity !== undefined && quality !== undefined, 'missing «Capacity» or «Quality»');
   const bullets = [...capacity.split('\n'), ...quality.split('\n')].filter((l) => l.startsWith('- '));
   assert.deepEqual(bullets, ORIGINAL.map(([line]) => line));
-  assert.ok(readme.startsWith('# Cómo sabemos si funciona\n'));
+  assert.ok(readme.startsWith('# How we know it works\n'));
 });
 
-test('CA-N23: PENDIENTES tiene motivo y está en «Todavía no se calcula», y cada punto del README original queda cubierto', () => {
+test('CA-N23: every PENDING entry has a reason and is in «Not computed yet», and every item of the original README is covered', () => {
   const s = sections(readme);
-  const still = s.get('Todavía no se calcula');
-  assert.ok(still !== undefined, 'falta la sección «Todavía no se calcula»');
+  const still = s.get('Not computed yet');
+  assert.ok(still !== undefined, 'missing section «Not computed yet»');
   const names = [
     'status_inquiries', 'requests_outside_legal', 'real_duplicate_work', 'rework', 'review_by_sampling',
     'template_deviations', 'improper_access_incidents', 'correctly_denied_accesses', 'baseline',
   ];
   assert.deepEqual(PENDING.map((p) => p.indicator), names);
   for (const p of PENDING) {
-    assert.ok(p.reason.trim().length > 0, `${p.indicator} no tiene motivo`);
+    assert.ok(p.reason.trim().length > 0, `${p.indicator} has no reason`);
     assert.deepEqual(Object.keys(p).sort(), ['indicator', 'reason']);
-    assert.ok(still.includes(`\`${p.indicator}\``), `«Todavía no se calcula» no lista \`${p.indicator}\``);
+    assert.ok(still.includes(`\`${p.indicator}\``), `«Not computed yet» does not list \`${p.indicator}\``);
   }
   assert.ok(Object.isFrozen(PENDING));
-  // cada línea del README original queda cubierta por un indicador calculado o por un pendiente
+  // every line of the original README is covered by a computed indicator or a pending one
   const computed = Object.keys(createMetrics(fictitiousSources()).compute());
   assert.equal(ORIGINAL.length, 13);
   for (const [line, destinations] of ORIGINAL) {
     assert.ok(destinations.length > 0, line);
-    for (const d of destinations) assert.ok(computed.includes(d) || names.includes(d), `${line} apunta a «${d}», que no existe`);
+    for (const d of destinations) assert.ok(computed.includes(d) || names.includes(d), `${line} points to «${d}», which does not exist`);
   }
-  const pending = s.get('Pendiente');
-  assert.ok(pending !== undefined, 'falta la sección «Pendiente»');
-  assert.doesNotMatch(pending, /Definir cómo se calcula/);
-  assert.match(pending, /línea de base/);
+  const pending = s.get('Pending');
+  assert.ok(pending !== undefined, 'missing section «Pending»');
+  assert.doesNotMatch(pending, /Define how it is computed/);
+  assert.match(pending, /baseline/);
 });

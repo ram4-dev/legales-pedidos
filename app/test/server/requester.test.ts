@@ -4,7 +4,7 @@ import { T_INC, launch, launchWithPermissions, send, request } from './helpers.t
 
 const NOT_FOUND = '{"error":"not found"}';
 
-test('CA-F4: X-User se resuelve por id exacto: laura entra; Laura, LAURA, repetido y desconocido dan el 404 único', async () => {
+test('CA-F4: X-User is resolved by exact id: laura gets in; Laura, LAURA, repeated and unknown give the single 404', async () => {
   const s = await launch();
   try {
     const well = await request(s.port, { path: '/api/my-requests', xUser: 'laura' });
@@ -18,7 +18,7 @@ test('CA-F4: X-User se resuelve por id exacto: laura entra; Laura, LAURA, repeti
   } finally { await s.close(); }
 });
 
-test('CA-F19: mis-pedidos trae solo los propios, ordenados; vacío para Irene, Legales y Beto', async () => {
+test('CA-F19: my-requests returns only your own, sorted; empty for Irene, Legal and Beto', async () => {
   const s = await launch();
   try {
     await send(s.port, 'laura', { channel: 'chat', body: T_INC });
@@ -31,7 +31,7 @@ test('CA-F19: mis-pedidos trae solo los propios, ordenados; vacío para Irene, L
   } finally { await s.close(); }
 });
 
-test('CA-F29: Diego con el mismo pedido por correo y por chat tiene un solo ID y una sola fila', async () => {
+test('CA-F29: Diego with the same request by email and by chat has a single ID and a single row', async () => {
   const s = await launch();
   try {
     const a = await send(s.port, 'diego', { channel: 'email', subject: 'NDA Beta SRL', body: 'Necesito un NDA con Beta SRL para evaluar distribucion' });
@@ -41,7 +41,7 @@ test('CA-F29: Diego con el mismo pedido por correo y por chat tiene un solo ID y
   } finally { await s.close(); }
 });
 
-// Los hechos de acceso que dejó la API de permisos, tal como los lee la auditoría de app.
+// The access events left by the permissions API, as app's audit reads them.
 async function accesses(port: number): Promise<[string, string, string][]> {
   const r = await request(port, { path: '/api/audit', xUser: 'irene' });
   assert.equal(r.status, 200);
@@ -49,7 +49,7 @@ async function accesses(port: number): Promise<[string, string, string][]> {
     .filter((e) => e.source === 'permissions').map((e) => [e.requestId, e.who.id ?? '', e.action]);
 }
 
-test('CA-F21: Beto con el ID de Laura y con P-9999 recibe respuestas idénticas salvo Date, y cada una deja acceso_denegado', async () => {
+test("CA-F21: Beto with Laura's ID and with P-9999 gets identical responses except Date, and each one leaves access_denied", async () => {
   const s = await launchWithPermissions();
   try {
     await send(s.port, 'laura', { channel: 'chat', body: T_INC });
@@ -64,7 +64,7 @@ test('CA-F21: Beto con el ID de Laura y con P-9999 recibe respuestas idénticas 
   } finally { await s.close(); }
 });
 
-test('CA-F19: Laura ve su pedido por /estado y queda acceso_permitido; el admin recibe 404 aunque sea suyo el email', async () => {
+test('CA-F19: Laura sees her request through /status and access_allowed is recorded; the admin gets 404 even if the email is theirs', async () => {
   const s = await launchWithPermissions();
   try {
     await send(s.port, 'laura', { channel: 'chat', body: T_INC });

@@ -31,9 +31,9 @@ function codeOf(err: unknown): string {
 export function resolveBasePath(argument: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
   const r = argument ?? env[VARIABLE_BASE];
   if (r === undefined || r === '') {
-    throw new InvalidBasePath(`Falta la ruta de la base del Intake: pasala como argumento o en la variable ${VARIABLE_BASE} (fuera del repo).`);
+    throw new InvalidBasePath(`Missing the Intake database path: pass it as an argument or in the ${VARIABLE_BASE} variable (outside the repo).`);
   }
-  if (r === ':memory:') throw new InvalidBasePath('La base del Intake tiene que ser un archivo: :memory: solo se usa en tests.');
+  if (r === ':memory:') throw new InvalidBasePath('The Intake database must be a file: :memory: is only used in tests.');
   return r;
 }
 
@@ -53,23 +53,23 @@ export function openStore(path: string): Store {
   try {
     realDir = realpathSync(dirname(abs));
   } catch (err) {
-    throw new InvalidBasePath(`No se pudo abrir la base ${path}: ${codeOf(err)}`);
+    throw new InvalidBasePath(`Could not open the database ${path}: ${codeOf(err)}`);
   }
   let destination: string;
   try {
     const st = lstatSyncIfExists(abs);
-    // Un enlace simbólico se resuelve; si está colgante, realpathSync falla y se rechaza sin crear nada.
+    // A symbolic link is resolved; if it is dangling, realpathSync fails and it is rejected without creating anything.
     destination = st === undefined ? join(realDir, basename(abs)) : realpathSync(abs);
   } catch (err) {
-    throw new InvalidBasePath(`No se pudo abrir la base ${path}: ${codeOf(err)}`);
+    throw new InvalidBasePath(`Could not open the database ${path}: ${codeOf(err)}`);
   }
   if (insideRepo(destination)) {
-    throw new InvalidBasePath(`La base ${path} queda dentro del repo; usá una ruta fuera de él.`);
+    throw new InvalidBasePath(`The database ${path} is inside the repo; use a path outside it.`);
   }
   try {
     closeSync(openSync(abs, 'a', 0o600));
   } catch (err) {
-    throw new InvalidBasePath(`No se pudo abrir la base ${path}: ${codeOf(err)}`);
+    throw new InvalidBasePath(`Could not open the database ${path}: ${codeOf(err)}`);
   }
   return new Store(openBase(abs, path), path);
 }
@@ -82,13 +82,13 @@ function openBase(abs: string, path: string): DatabaseSync {
       version = db.prepare('PRAGMA user_version').get()?.['user_version'];
     } catch (err) {
       if ((err as { errcode?: unknown } | null)?.errcode === 26) {
-        throw new BaseIncompatible(`La base ${path} no es un archivo SQLite.`);
+        throw new BaseIncompatible(`The database ${path} is not a SQLite file.`);
       }
       throw err;
     }
     if (version === 0) {
       const tables = db.prepare('SELECT count(*) AS n FROM sqlite_schema').get()?.['n'];
-      if (tables !== 0) throw new BaseIncompatible(`La base ${path} no es una base del Intake.`);
+      if (tables !== 0) throw new BaseIncompatible(`The database ${path} is not an Intake database.`);
       try {
         db.exec(`BEGIN IMMEDIATE; ${SCHEMA} PRAGMA user_version = ${VERSION}; COMMIT;`);
       } catch (err) {
@@ -96,7 +96,7 @@ function openBase(abs: string, path: string): DatabaseSync {
         throw err;
       }
     } else if (version !== VERSION) {
-      throw new BaseIncompatible(`La base ${path} tiene la versión ${String(version)}; este código solo entiende la ${VERSION}.`);
+      throw new BaseIncompatible(`The database ${path} has version ${String(version)}; this code only understands ${VERSION}.`);
     }
     return db;
   } catch (err) {
@@ -130,10 +130,10 @@ class Store implements EventSource<IntakeEvent> {
     return f === undefined ? null : text(f['value'], 'cursors');
   }
 
-  // `entregar` recibe, después del COMMIT, cada pedido que la tanda creó o cambió, una vez y en su estado final:
-  // así el Intake le pasa el pedido a quien lo guarda (el Gestor). El Intake no responde consultas de pedidos.
+  // `deliver` gets, after the COMMIT, each request the batch created or changed, once and in its final state:
+  // this is how the Intake hands the request to whoever stores it (the Manager). The Intake does not answer request queries.
   processNew(batch: Batch, deliver?: (p: Request) => void): EntryResult[] {
-    this.#db.exec('BEGIN IMMEDIATE'); // fuera del try: si está bloqueada lanza SQLITE_BUSY sin transacción abierta
+    this.#db.exec('BEGIN IMMEDIATE'); // outside the try: if it is locked it throws SQLITE_BUSY with no open transaction
     let r: EntryResult[];
     try {
       r = this.#apply(batch);
@@ -153,16 +153,16 @@ class Store implements EventSource<IntakeEvent> {
     return r;
   }
 
-  // El siguiente ID sale del último orden: los IDs tienen que ser P-0001, P-0002, ... sin huecos.
+  // The next ID comes from the last position: IDs must be P-0001, P-0002, ... with no gaps.
   #verifyIds(): void {
     const f = this.#db.prepare("SELECT position, id FROM requests WHERE id IS NOT printf('P-%04d', position) ORDER BY position LIMIT 1").get();
     if (f !== undefined) {
       const expected = `P-${String(f['position']).padStart(4, '0')}`;
-      throw new BaseIncompatible(`La base ${this.#path} tiene pedidos con IDs no contiguos (esperado ${expected}, encontrado ${String(f['id'])}).`);
+      throw new BaseIncompatible(`The database ${this.#path} has requests with non-contiguous IDs (expected ${expected}, found ${String(f['id'])}).`);
     }
   }
 
-  // Solo lee lo que cada mensaje necesita (por índice): no carga mensajes ni pedidos enteros.
+  // Reads only what each message needs (by index): it loads no whole messages or requests.
   #apply(batch: Batch): EntryResult[] {
     this.#verifyIds();
     const steps = advance(new RepoSqlite(this.#db, this.#path), batch.messages);
@@ -180,7 +180,7 @@ class Store implements EventSource<IntakeEvent> {
     ];
   }
 
-  // Solo lee. Como es async, un BaseIncompatible sale como promesa rechazada.
+  // Read only. Since it is async, a BaseIncompatible comes out as a rejected promise.
   async readSince(since: Cursor | null): Promise<EventRead<IntakeEvent>> {
     const n = since === null ? 0 : cursorNumber('intake', since);
     if (n === undefined || n > lastEventPosition(this.#db)) return { kind: 'invalid_cursor' };

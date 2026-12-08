@@ -31,7 +31,7 @@ async function server(withInternal = true) {
 }
 type Received = Awaited<ReturnType<typeof request>>;
 const header = (r: Received, name: string): string | undefined => r.raw.find(([n]) => n.toLowerCase() === name)?.[1];
-// El 404 de siempre, sacado de un servidor aparte para no dejar hechos en el que se prueba.
+// The usual 404, taken from a separate server so no events are left on the one under test.
 async function reference404(_port: number): Promise<Received> {
   const separate = await launch(fictitiousDeps().deps);
   closures.push(separate.close);
@@ -56,7 +56,7 @@ const BATCH = { user: 'carla', summaries: [SUMMARIES.in_template, SUMMARIES.in_d
 const ACCESS = { access: 'attachment', user: 'carla', summary: SUMMARIES.in_template };
 const FIELDS = { user: 'laura', requestId: SUMMARIES.in_template.id, summary: SUMMARIES.in_template };
 
-test('CA-U11: con firma v2 válida, visibles responde las decisiones en orden y acceso permitido o denegado, con los headers de siempre', async () => {
+test('CA-U11: with a valid v2 signature, visible answers the decisions in order and access allowed or denied, with the usual headers', async () => {
   const s = await server();
   const r = await post(s.port, VISIBLE_PATH, toBytes(BATCH));
   assert.equal(r.status, 200);
@@ -82,7 +82,7 @@ test('CA-U11: con firma v2 válida, visibles responde las decisiones en orden y 
   assert.deepEqual(s.notices, []);
 });
 
-test('CA-U12: sin firma, con firma v1, de otro secreto, vencida, de otro cuerpo, de otra ruta, con otro método, con query o barra final, o sin interno, las rutas nuevas dan el 404 sin hecho ni aviso', async () => {
+test('CA-U12: with no signature, a v1 signature, another secret, expired, another body, another route, another method, a query or trailing slash, or without internal, the new routes give the 404 with no event or notice', async () => {
   const s = await server();
   const without = await server(false);
   const ref = await reference404(s.port);
@@ -91,34 +91,34 @@ test('CA-U12: sin firma, con firma v1, de otro secreto, vencida, de otro cuerpo,
   const T = now();
   const h = (signature: string): Record<string, string> => ({ [SIGNATURE_HEADER]: signature, 'content-type': 'application/json' });
   const cases: readonly (readonly [string, Request404])[] = [
-    ['sin firma', { path: VISIBLE_PATH, body }],
-    ['firma vacía', { path: VISIBLE_PATH, body, headers: h('') }],
-    ['firma mal formada', { path: VISIBLE_PATH, body, headers: h('t=1,f=zz') }],
-    ['firma v1 de la misma ruta y método', { path: VISIBLE_PATH, body, headers: h(await signRequest(TEST_SECRET, 'POST', VISIBLE_PATH, T)) }],
-    ['otro secreto', { path: VISIBLE_PATH, body, headers: await signedV2(VISIBLE_PATH, body, { secret: 'other' }) }],
+    ['no signature', { path: VISIBLE_PATH, body }],
+    ['empty signature', { path: VISIBLE_PATH, body, headers: h('') }],
+    ['malformed signature', { path: VISIBLE_PATH, body, headers: h('t=1,f=zz') }],
+    ['v1 signature of the same route and method', { path: VISIBLE_PATH, body, headers: h(await signRequest(TEST_SECRET, 'POST', VISIBLE_PATH, T)) }],
+    ['another secret', { path: VISIBLE_PATH, body, headers: await signedV2(VISIBLE_PATH, body, { secret: 'other' }) }],
     ['expired', { path: VISIBLE_PATH, body, headers: await signedV2(VISIBLE_PATH, body, { t: T - 61 }) }],
-    ['del futuro', { path: VISIBLE_PATH, body, headers: await signedV2(VISIBLE_PATH, body, { t: T + 61 }) }],
-    ['cuerpo alterado después de firmar', { path: VISIBLE_PATH, body: other, headers: await signedV2(VISIBLE_PATH, body) }],
-    ['firma válida de otro cuerpo', { path: VISIBLE_PATH, body, headers: await signedV2(VISIBLE_PATH, other) }],
-    ['firma de la otra ruta', { path: VISIBLE_PATH, body, headers: await signedV2(ACCESS_PATH, body) }],
-    ['acceso con firma de visibles', { path: ACCESS_PATH, body: toBytes(ACCESS), headers: await signedV2(VISIBLE_PATH, toBytes(ACCESS)) }],
-    ['campos sin firma', { path: FIELDS_PATH, body: toBytes(FIELDS) }],
-    ['campos con firma de acceso', { path: FIELDS_PATH, body: toBytes(FIELDS), headers: await signedV2(ACCESS_PATH, toBytes(FIELDS)) }],
+    ['from the future', { path: VISIBLE_PATH, body, headers: await signedV2(VISIBLE_PATH, body, { t: T + 61 }) }],
+    ['body altered after signing', { path: VISIBLE_PATH, body: other, headers: await signedV2(VISIBLE_PATH, body) }],
+    ['valid signature of another body', { path: VISIBLE_PATH, body, headers: await signedV2(VISIBLE_PATH, other) }],
+    ['signature of the other route', { path: VISIBLE_PATH, body, headers: await signedV2(ACCESS_PATH, body) }],
+    ['access with the visible signature', { path: ACCESS_PATH, body: toBytes(ACCESS), headers: await signedV2(VISIBLE_PATH, toBytes(ACCESS)) }],
+    ['fields without signature', { path: FIELDS_PATH, body: toBytes(FIELDS) }],
+    ['fields with the access signature', { path: FIELDS_PATH, body: toBytes(FIELDS), headers: await signedV2(ACCESS_PATH, toBytes(FIELDS)) }],
     ['GET', { method: 'GET', path: VISIBLE_PATH, body, headers: await signedV2(VISIBLE_PATH, body, { method: 'GET' }) }],
     ['PUT', { method: 'PUT', path: VISIBLE_PATH, body, headers: await signedV2(VISIBLE_PATH, body, { method: 'PUT' }) }],
     ['DELETE', { method: 'DELETE', path: ACCESS_PATH, body, headers: await signedV2(ACCESS_PATH, body, { method: 'DELETE' }) }],
-    ['con query', { path: `${VISIBLE_PATH}?x=1`, body, headers: await signedV2(`${VISIBLE_PATH}?x=1`, body) }],
-    ['con barra final', { path: `${VISIBLE_PATH}/`, body, headers: await signedV2(`${VISIBLE_PATH}/`, body) }],
-    ['ruta casi igual', { path: '/internal/permissions/visibl', body, headers: await signedV2('/internal/permissions/visibl', body) }],
-    ['cuerpo inválido sin firma', { path: VISIBLE_PATH, body: Buffer.from('{no es json') }],
+    ['with query', { path: `${VISIBLE_PATH}?x=1`, body, headers: await signedV2(`${VISIBLE_PATH}?x=1`, body) }],
+    ['with trailing slash', { path: `${VISIBLE_PATH}/`, body, headers: await signedV2(`${VISIBLE_PATH}/`, body) }],
+    ['almost the same route', { path: '/internal/permissions/visibl', body, headers: await signedV2('/internal/permissions/visibl', body) }],
+    ['invalid body without signature', { path: VISIBLE_PATH, body: Buffer.from('{no es json') }],
   ];
   for (const [d, p] of cases) {
     equalTo404(await request(s.port, { method: 'POST', ...p }), ref, d);
   }
-  // permisos sin interno: la firma es válida y aun así el 404
-  equalTo404(await post(without.port, VISIBLE_PATH, body), await reference404(without.port), 'sin interno');
-  equalTo404(await post(without.port, ACCESS_PATH, toBytes(ACCESS)), await reference404(without.port), 'sin interno, acceso');
-  equalTo404(await post(without.port, FIELDS_PATH, toBytes(FIELDS)), await reference404(without.port), 'sin interno, campos');
+  // permissions without internal: the signature is valid and still the 404
+  equalTo404(await post(without.port, VISIBLE_PATH, body), await reference404(without.port), 'without internal');
+  equalTo404(await post(without.port, ACCESS_PATH, toBytes(ACCESS)), await reference404(without.port), 'without internal, access');
+  equalTo404(await post(without.port, FIELDS_PATH, toBytes(FIELDS)), await reference404(without.port), 'without internal, fields');
   assert.deepEqual(await events(s), []);
   assert.deepEqual(await events(without), []);
   assert.deepEqual(s.notices, []);
@@ -126,12 +126,12 @@ test('CA-U12: sin firma, con firma v1, de otro secreto, vencida, de otro cuerpo,
 });
 type Request404 = Parameters<typeof request>[1];
 
-test('CA-U13: un cuerpo de TOPE_CONSULTA + 1 bytes da el 404 completo sin hecho; uno de exactamente TOPE_CONSULTA firmado da 200', async () => {
+test('CA-U13: a body of QUERY_CAP + 1 bytes gives the full 404 with no event; a signed one of exactly QUERY_CAP gives 200', async () => {
   const s = await server();
   const ref = await reference404(s.port);
   const large = Buffer.alloc(QUERY_CAP + 1, 0x20);
   equalTo404(await post(s.port, VISIBLE_PATH, large), ref, 'signed');
-  equalTo404(await request(s.port, { method: 'POST', path: VISIBLE_PATH, body: large }), ref, 'sin firma');
+  equalTo404(await request(s.port, { method: 'POST', path: VISIBLE_PATH, body: large }), ref, 'no signature');
   equalTo404(await post(s.port, ACCESS_PATH, large), ref, 'access');
   assert.deepEqual(await events(s), []);
   assert.deepEqual(s.notices, []);
@@ -143,34 +143,34 @@ test('CA-U13: un cuerpo de TOPE_CONSULTA + 1 bytes da el 404 completo sin hecho;
   assert.equal((await events(s)).length, 1);
 });
 
-test('CA-U13: leerCuerpo corta por el tope mientras lee, sigue consumiendo sin guardar y da undefined ante un error del stream', async () => {
+test('CA-U13: readBody stops at the cap while reading, keeps consuming without storing and gives undefined on a stream error', async () => {
   const chunk = Buffer.alloc(600, 0x61);
   const flow = (...ts: Buffer[]): IncomingMessage => Readable.from(ts) as unknown as IncomingMessage;
   assert.deepEqual(await readBody(flow(chunk, chunk), 1200), new Uint8Array(Buffer.concat([chunk, chunk])));
   let read = 0;
   const counting = Readable.from((function* () { for (let i = 0; i < 5; i += 1) { read += 1; yield chunk; } })()) as unknown as IncomingMessage;
   assert.equal(await readBody(counting, 1000), undefined);
-  assert.equal(read, 5, 'siguió leyendo hasta el final');
+  assert.equal(read, 5, 'it kept reading until the end');
   assert.deepEqual(await readBody(flow(), 10), new Uint8Array(0));
   const broken = new Readable({ read() { this.destroy(new Error('x')); } }) as unknown as IncomingMessage;
   assert.equal(await readBody(broken, 100), undefined);
 });
 
-test('CA-U13: JSON inválido o consulta inválida firmados dan el 404 sin hecho y un solo aviso fijo', async () => {
+test('CA-U13: signed invalid JSON or invalid query give the 404 with no event and a single fixed notice', async () => {
   const s = await server();
   const ref = await reference404(s.port);
   const f = SUMMARIES.in_template;
   const trap = 'trap-7c2e';
   const cases: readonly (readonly [string, string, Uint8Array])[] = [
-    ['JSON inválido', VISIBLE_PATH, Buffer.from(`{"user":"carla",${trap}`)],
-    ['cuerpo vacío', VISIBLE_PATH, Buffer.alloc(0)],
-    ['id repetido', VISIBLE_PATH, toBytes({ user: 'carla', summaries: [f, f] })],
-    ['ficha inválida', VISIBLE_PATH, toBytes({ user: 'carla', summaries: [{ ...f, status: trap }] })],
-    ['usuario numérico', VISIBLE_PATH, toBytes({ user: 4, summaries: [f] })],
-    ['acceso desconocido', ACCESS_PATH, toBytes({ ...ACCESS, access: trap })],
-    ['acceso con ficha inválida', ACCESS_PATH, toBytes({ ...ACCESS, summary: { ...f, id: 4 } })],
-    ['acceso con la forma de visibles', ACCESS_PATH, toBytes(BATCH)],
-    ['visibles con la forma de acceso', VISIBLE_PATH, toBytes(ACCESS)],
+    ['invalid JSON', VISIBLE_PATH, Buffer.from(`{"user":"carla",${trap}`)],
+    ['empty body', VISIBLE_PATH, Buffer.alloc(0)],
+    ['repeated id', VISIBLE_PATH, toBytes({ user: 'carla', summaries: [f, f] })],
+    ['invalid summary', VISIBLE_PATH, toBytes({ user: 'carla', summaries: [{ ...f, status: trap }] })],
+    ['numeric user', VISIBLE_PATH, toBytes({ user: 4, summaries: [f] })],
+    ['unknown access', ACCESS_PATH, toBytes({ ...ACCESS, access: trap })],
+    ['access with an invalid summary', ACCESS_PATH, toBytes({ ...ACCESS, summary: { ...f, id: 4 } })],
+    ['access with the visible shape', ACCESS_PATH, toBytes(BATCH)],
+    ['visible with the access shape', VISIBLE_PATH, toBytes(ACCESS)],
   ];
   let expected = 0;
   for (const [d, path, body] of cases) {
@@ -183,7 +183,7 @@ test('CA-U13: JSON inválido o consulta inválida firmados dan el 404 sin hecho 
   for (const a of s.notices) assert.ok(!a.includes(trap) && !a.includes('P-0') && !a.includes('@'));
 });
 
-test('CA-U15: usuario null o desconocido recibe la misma respuesta byte a byte que el admin y deja un listado con usuario null y cantidad 0; en acceso, denegado', async () => {
+test('CA-U15: a null or unknown user gets the same response byte for byte as the admin and leaves a listing with user null and count 0; on access, denied', async () => {
   const s = await server();
   const summaries = Object.values(SUMMARIES);
   const irene = await post(s.port, VISIBLE_PATH, toBytes({ user: 'irene', summaries }));
@@ -210,10 +210,10 @@ test('CA-U15: usuario null o desconocido recibe la misma respuesta byte a byte q
   assert.ok(!JSON.stringify(h).includes('zoe'));
 });
 
-test('CA-U16: un lote deja un solo listado con la cantidad de decisiones, también vacío; una consulta puntual deja un hecho de acceso con su pedidoId; los dos se leen por /interno/permisos/hechos', async () => {
+test('CA-U16: a batch leaves a single listing with the number of decisions, also when empty; a single query leaves an access event with its requestId; both are read through /internal/permissions/events', async () => {
   const s = await server();
   const fromLaura = { ...SUMMARIES.in_drafting, requesters: ['laura.gomez@empresa.test'] };
-  const five = [SUMMARIES.received, SUMMARIES.in_template, fromLaura, SUMMARIES.in_triage, SUMMARIES.ready_for_delivery];   // laura es solicitante de 3
+  const five = [SUMMARIES.received, SUMMARIES.in_template, fromLaura, SUMMARIES.in_triage, SUMMARIES.ready_for_delivery];   // laura is the requester of 3
   await post(s.port, VISIBLE_PATH, toBytes({ user: 'laura', summaries: five }));
   await post(s.port, VISIBLE_PATH, toBytes({ user: 'laura', summaries: [] }));
   await post(s.port, ACCESS_PATH, toBytes(ACCESS));
@@ -232,19 +232,19 @@ test('CA-U16: un lote deja un solo listado con la cantidad de decisiones, tambi�
   assert.equal(l.cursor, 'permissions:4');
 });
 
-test('las rutas públicas de antes (/pedidos/*) ya no existen en permisos: el 404 sin hecho; GET /interno/permisos/hechos con firma v2 también da el 404', async () => {
+test('the old public routes (/requests/*) no longer exist in permissions: the 404 with no event; GET /internal/permissions/events with a v2 signature also gives the 404', async () => {
   const s = await server();
   const ref = await reference404(s.port);
   equalTo404(await request(s.port, { path: '/requests/P-0003/status', headers: { 'x-user': 'ana' } }), ref, 'status');
   equalTo404(await request(s.port, { path: '/requests/P-0004', headers: { 'x-user': 'carla' } }), ref, 'request');
   assert.deepEqual(await events(s), []);
   const v2 = await signWithBody(TEST_SECRET, 'GET', EVENTS_PATH, new Uint8Array(0), now());
-  equalTo404(await request(s.port, { path: EVENTS_PATH, headers: { [SIGNATURE_HEADER]: v2 } }), ref, 'v2 en hechos');
+  equalTo404(await request(s.port, { path: EVENTS_PATH, headers: { [SIGNATURE_HEADER]: v2 } }), ref, 'v2 on events');
   const v1 = await request(s.port, { path: EVENTS_PATH, headers: { [SIGNATURE_HEADER]: await signRequest(TEST_SECRET, 'GET', EVENTS_PATH, now()) } });
   assert.equal(v1.status, 200);
 });
 
-test('campos: con firma v2 válida responde los campos que ve el usuario y deja un hecho de acceso con el pedidoId', async () => {
+test('fields: with a valid v2 signature it answers the fields the user sees and leaves an access event with the requestId', async () => {
   const s = await server();
   const table: readonly (readonly [unknown, string, string | null, string])[] = [
     [FIELDS, '{"kind":"ok","fields":["status","assignee","missing"]}', 'laura', 'access_allowed'],
@@ -265,7 +265,7 @@ test('campos: con firma v2 válida responde los campos que ve el usuario y deja 
   assert.deepEqual(s.notices, []);
 });
 
-test('campos: una ficha de otro pedido, un ID mal formado o una clave de más dan el 404 sin hecho y un aviso fijo', async () => {
+test('fields: a summary of another request, a malformed ID or an extra key give the 404 with no event and a fixed notice', async () => {
   const s = await server();
   const ref = await reference404(s.port);
   for (const bad of [{ ...FIELDS, requestId: 'P-0099' }, { ...FIELDS, requestId: 'P-1' }, { ...FIELDS, extra: 1 }, { user: 'carla', requestId: 'P-0004' }]) {

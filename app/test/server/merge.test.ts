@@ -12,7 +12,7 @@ async function audit(port: number, requestId?: string): Promise<{ action: string
   return JSON.parse((await request(port, { path, xUser: 'irene' })).text) as { action: string; source: string }[];
 }
 
-test('CA-F30: (a) Beto menciona el ID de Laura en un texto: pedido nuevo de Beto, Laura intacta y 404 para Beto sobre el de Laura', async () => {
+test("CA-F30: (a) Beto mentions Laura's ID in a text: new request for Beto, Laura untouched and 404 for Beto on Laura's", async () => {
   const s = await launchWithPermissions();
   try {
     const laura = await send(s.port, 'laura', { channel: 'chat', body: T_INC });
@@ -28,7 +28,7 @@ test('CA-F30: (a) Beto menciona el ID de Laura en un texto: pedido nuevo de Beto
   } finally { await s.close(); }
 });
 
-test('CA-F30: (b) respondeA ajeno e inexistente: 404 idéntico, nada se procesa y los solicitantes no cambian', async () => {
+test('CA-F30: (b) repliesTo foreign and nonexistent: identical 404, nothing is processed and the requesters do not change', async () => {
   const s = await launchWithPermissions();
   try {
     const laura = await send(s.port, 'laura', { channel: 'chat', body: T_INC });
@@ -42,12 +42,12 @@ test('CA-F30: (b) respondeA ajeno e inexistente: 404 idéntico, nada se procesa 
     assert.deepEqual(foreign.headers['content-length'], nonexistent.headers['content-length']);
     assert.deepEqual(await audit(s.port), before);
     assert.deepEqual(await myRequests(s.port, 'beto'), []);
-    // Laura no recibió datos de Beto: su pedido sigue incompleto.
+    // Laura got no data from Beto: her request is still incomplete.
     assert.equal(json(await request(s.port, { path: `/requests/${laura.json['requestId']}/status`, xUser: 'laura' }))['status'], 'incomplete');
   } finally { await s.close(); }
 });
 
-test('CA-F30: (c) Ana con T-DUP-1 después de Diego queda de segunda solicitante y ve 4 claves; Sofía recibe 404', async () => {
+test('CA-F30: (c) Ana with T-DUP-1 after Diego becomes second requester and sees 4 keys; Sofía gets 404', async () => {
   const s = await launchWithPermissions();
   try {
     const diego = await send(s.port, 'diego', T_DUP_1);
@@ -68,7 +68,7 @@ test('CA-F30: (c) Ana con T-DUP-1 después de Diego queda de segunda solicitante
   } finally { await s.close(); }
 });
 
-test('CA-F29: (d) Diego con T-DUP-1 y T-DUP-2 tiene un solo ID, una fila, una sola vez en el tablero y mensaje_asociado', async () => {
+test('CA-F29: (d) Diego with T-DUP-1 and T-DUP-2 has a single ID, one row, appears once on the board and message_associated', async () => {
   const s = await launchWithPermissions();
   try {
     const a = await send(s.port, 'diego', T_DUP_1);
@@ -84,7 +84,7 @@ test('CA-F29: (d) Diego con T-DUP-1 y T-DUP-2 tiene un solo ID, una fila, una so
 const notices = async (port: number, u: string): Promise<Record<string, unknown>[]> =>
   JSON.parse((await request(port, { path: '/api/notifications', xUser: u })).text) as Record<string, unknown>[];
 
-test('duplicado: Diego repite su pedido por chat y recibe «ya lo teníamos» con el ID, por ese mismo chat', async () => {
+test('duplicate: Diego repeats his request by chat and gets «we already had it» with the ID, through that same chat', async () => {
   const s = await launch();
   try {
     const a = await send(s.port, 'diego', T_DUP_1);
@@ -95,13 +95,13 @@ test('duplicado: Diego repite su pedido por chat y recibe «ya lo teníamos» co
     assert.deepEqual(Object.keys(dup[0] ?? {}).sort(), ['at', 'channel', 'eventId', 'message', 'reason', 'requestId', 'title', 'to']);
     assert.equal(dup[0]?.['requestId'], id);
     assert.equal(dup[0]?.['channel'], 'chat');
-    assert.equal(dup[0]?.['title'], `${id}: ya lo teníamos`);
-    assert.match(String(dup[0]?.['message']), new RegExp(`Ya teníamos este pedido como ${id}\\.`));
+    assert.equal(dup[0]?.['title'], `${id}: we already had it`);
+    assert.match(String(dup[0]?.['message']), new RegExp(`We already had this request as ${id}\\.`));
     assert.doesNotMatch(String(dup[0]?.['message']), /Beta/);
   } finally { await s.close(); }
 });
 
-test('duplicado: Ana pide lo mismo que Diego y se entera de que ya existe; Diego y Sofía no reciben ese aviso', async () => {
+test('duplicate: Ana asks for the same as Diego and learns it already exists; Diego and Sofía do not get that notice', async () => {
   const s = await launch();
   try {
     const d = await send(s.port, 'diego', T_DUP_1);
@@ -114,7 +114,7 @@ test('duplicado: Ana pide lo mismo que Diego y se entera de que ya existe; Diego
   } finally { await s.close(); }
 });
 
-test('duplicado: responder en el hilo no es un duplicado y no lo avisa', async () => {
+test('duplicate: replying in the thread is not a duplicate and is not notified', async () => {
   const s = await launch();
   try {
     const a = await send(s.port, 'laura', { channel: 'chat', body: T_INC });

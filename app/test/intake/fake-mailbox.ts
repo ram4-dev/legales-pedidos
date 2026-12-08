@@ -8,24 +8,24 @@ import { SCOPE } from '../../src/intake/sources/oauth.ts';
 
 interface Saved { id: string; labelIds: string[]; raw: string; deleted: boolean }
 
-// Buzón en memoria con la semántica de Gmail que usa sincronizar (05 §9.1).
+// In-memory mailbox with the Gmail semantics that sync uses (05 §9.1).
 export class FakeMailbox implements GmailClient {
   byPage = 100;
-  minValid = 0;                              // historial(desde) con Number(desde) < minimoValido lanza HistorialVencido
-  failIn: string | null = null;                // mensajeRaw(fallarEn) lanza this.error()
-  error: () => Error = () => new Error('fallo de prueba');
+  minValid = 0;                              // history(since) with Number(since) < minValid throws ExpiredHistory
+  failIn: string | null = null;                // rawMessage(failIn) throws this.error()
+  error: () => Error = () => new Error('test failure');
   ownAccount = 'legales@empresa.test';
   expiration = Date.UTC(2026, 11, 13, 10, 0, 0);   // 1797156000000 -> 2026-12-13T10:00:00.000Z
-  watches: string[] = [];                        // topic de cada watch()
-  accounts = 0;                                   // cantidad de llamadas a cuenta()
-  watchFailure: (() => Error) | null = null;       // si está, watch() lanza esto
-  calls: string[] = [];                       // 'profile' | `history ${desde} ${pagina ?? '-'}` | `list ${cota}` | `get ${id}`
+  watches: string[] = [];                        // topic of each watch()
+  accounts = 0;                                   // number of calls to account()
+  watchFailure: (() => Error) | null = null;       // if set, watch() throws this
+  calls: string[] = [];                       // 'profile' | `history ${since} ${page ?? '-'}` | `list ${bound}` | `get ${id}`
   #historyId = 1000;
   #records: { hid: number; id: string }[] = [];
-  #messages = new Map<string, Saved>();       // en orden de llegada
+  #messages = new Map<string, Saved>();       // in arrival order
 
   add(id: string, content: Uint8Array | string, labelIds: string[] = ['INBOX'], o: { padding?: boolean } = {}): void {
-    if (this.#messages.has(id)) throw new Error(`id repetido en el buzón: ${id}`);
+    if (this.#messages.has(id)) throw new Error(`id repeated in the mailbox: ${id}`);
     const bytes = Buffer.from(content);
     const raw = o.padding === true
       ? bytes.toString('base64').replaceAll('+', '-').replaceAll('/', '_')
@@ -36,14 +36,14 @@ export class FakeMailbox implements GmailClient {
 
   label(id: string, labelIds: string[]): void {
     const m = this.#messages.get(id);
-    if (m === undefined) throw new Error(`id inexistente en el buzón: ${id}`);
+    if (m === undefined) throw new Error(`id not in the mailbox: ${id}`);
     m.labelIds = [...labelIds];
     this.#record(id);
   }
 
   remove(id: string): void {
     const m = this.#messages.get(id);
-    if (m === undefined) throw new Error(`id inexistente en el buzón: ${id}`);
+    if (m === undefined) throw new Error(`id not in the mailbox: ${id}`);
     m.deleted = true;
   }
 
@@ -52,7 +52,7 @@ export class FakeMailbox implements GmailClient {
     this.#records.push({ hid: this.#historyId, id });
   }
 
-  // cuenta() y watch() no escriben en `llamadas`: los tests de la sincronización comparan esa lista.
+  // account() and watch() do not write to `calls`: the sync tests compare that list.
   async account(): Promise<string> {
     this.accounts += 1;
     return this.ownAccount;
@@ -96,7 +96,7 @@ export class FakeMailbox implements GmailClient {
   }
 }
 
-// Entorno para los spawnSync: el de este proceso sin GMAIL_* ni INTAKE_BASE, más lo que defina el caso (05 §9.1).
+// Environment for the spawnSync calls: this process's, without GMAIL_* or INTAKE_BASE, plus whatever the case sets (05 §9.1).
 export function envWithoutGmail(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
@@ -110,8 +110,8 @@ const URL_TOKEN = 'https://oauth2.googleapis.com/token';
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-// Traduce el buzón falso a la API real de Gmail y al endpoint de token, para probar el cliente HTTP
-// de punta a punta sin red (05 §9.1). Mientras queden `fallas`, cada GET a Gmail devuelve la primera.
+// Maps the fake mailbox to the real Gmail API and the token endpoint, to test the HTTP client
+// end to end without network (05 §9.1). While `failures` remain, each GET to Gmail returns the first one.
 export function mailboxFetch(b: FakeMailbox, o: { snippet?: string; failures?: Response[] } = {}): typeof fetch {
   const failures = o.failures ?? [];
   const fake = async (entry: string | URL | Request, init?: RequestInit): Promise<Response> => {
@@ -121,7 +121,7 @@ export function mailboxFetch(b: FakeMailbox, o: { snippet?: string; failures?: R
       return json({ access_token: 'not-real-test-access', expires_in: 3599, token_type: 'Bearer' });
     }
     const path = url.href.startsWith(`${API}/`) ? url.pathname.slice(new URL(API).pathname.length) : null;
-    if (method !== 'GET' || path === null) throw new Error('URL no prevista');
+    if (method !== 'GET' || path === null) throw new Error('unexpected URL');
     const failure = failures.shift();
     if (failure !== undefined) return failure;
     const p = url.searchParams;
@@ -149,18 +149,18 @@ export function mailboxFetch(b: FakeMailbox, o: { snippet?: string; failures?: R
       if (m === null) return json({ error: { code: 404, message: 'Not Found' } }, 404);
       return json({ id: m.id, threadId: m.id, labelIds: m.labelIds, snippet: o.snippet ?? '', raw: m.raw });
     }
-    throw new Error('URL no prevista');
+    throw new Error('unexpected URL');
   };
   return fake as typeof fetch;
 }
 
 const DEMO_EMAILS = join(DEMO, 'email');
 
-// Los 12 .eml de la bandeja de demo en orden alfabético, con el nombre sin extensión como id de Gmail.
+// The 12 .eml files of the demo inbox in alphabetical order, with the name without extension as the Gmail id.
 export const demo = () => readdirSync(DEMO_EMAILS).filter((a) => a.endsWith('.eml')).sort()
   .map((a) => ({ id: a.replace('.eml', ''), content: readFileSync(join(DEMO_EMAILS, a)) }));
 
-// Pedido de NDA válido de prueba; `roto` no tiene From y da sin_remitente.
+// A valid test NDA request; `broken` has no From and gives no_sender.
 export const email = (id: string, hour = '10:00', from = 'laura.gomez@empresa.test') => eml(
   [`From: ${from}`, 'To: legales@empresa.test', `Date: Mon, 16 Nov 2026 ${hour}:00 +0000`, `Message-ID: <${id}@empresa.test>`, 'Subject: NDA con Acme Logistica S.A.'],
   'Necesito un NDA con Acme Logistica S.A. para evaluar la integracion del sistema de envios.');
@@ -169,8 +169,8 @@ export const broken = eml(['To: legales@empresa.test', 'Date: Mon, 16 Nov 2026 1
 
 export interface Page { status: number; text: string }
 
-// «Navegador» de los tests de OAuth: vuelve al loopback con el state de la URL y code=codigo-de-prueba, salvo lo que
-// cambie el caso. Es el único fetch real de estos tests y solo va a 127.0.0.1. No rechaza nunca: un fallo da estado 0.
+// "Browser" for the OAuth tests: goes back to the loopback with the URL's state and code=test-code, unless
+// the case changes it. It is the only real fetch in these tests and only goes to 127.0.0.1. It never rejects: a failure gives status 0.
 export async function browser(url: string, change: (p: URLSearchParams) => void = () => {}): Promise<Page> {
   const u = new URL(url);
   const p = new URLSearchParams({ state: u.searchParams.get('state') ?? '', code: 'test-code' });
@@ -186,7 +186,7 @@ export async function browser(url: string, change: (p: URLSearchParams) => void 
 export interface GoogleRequest { url: string; method: string; body: URLSearchParams | null; authorization: string | null }
 export type GoogleResponse = { status?: number; body?: unknown } | 'network';
 
-// Google falso para el canje de token y el perfil. Anota cada pedido en `pedidos`.
+// Fake Google for the token exchange and the profile. Records each request in `requests`.
 export function fetchGoogle(o: { exchange?: GoogleResponse; profile?: GoogleResponse } = {}): typeof fetch & { requests: GoogleRequest[] } {
   const requests: GoogleRequest[] = [];
   const reply = (r: GoogleResponse, body: unknown): Response => {
@@ -206,7 +206,7 @@ export function fetchGoogle(o: { exchange?: GoogleResponse; profile?: GoogleResp
     if (method === 'GET' && url === 'https://gmail.googleapis.com/gmail/v1/users/me/profile') {
       return reply(o.profile ?? {}, { emailAddress: 'Legales@Empresa.test', historyId: '1' });
     }
-    throw new Error('URL no prevista');
+    throw new Error('unexpected URL');
   };
   return Object.assign(fake as typeof fetch, { requests });
 }

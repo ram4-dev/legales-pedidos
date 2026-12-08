@@ -10,29 +10,29 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { showMessage } from '@/message.ts';
 import { CHANNELS, MISSING, statusText } from '@/texts.ts';
 
-const REASONS: Readonly<Record<string, string>> = { missing_data: 'Faltan datos', taken: 'Tomado', completed: 'Completado', duplicate: 'Ya existía' };
+const REASONS: Readonly<Record<string, string>> = { missing_data: 'Missing data', taken: 'Taken', completed: 'Completed', duplicate: 'Already existed' };
 const REASON_ICON: Readonly<Record<string, React.ComponentType<{ className?: string }>>> = { missing_data: MailWarning, taken: Hand, completed: CheckCircle2, duplicate: Copy };
 
-// Lo que dice el servidor: la pantalla no filtra avisos ni decide quién ve la bandeja completa.
+// What the server says: the screen does not filter notices or decide who sees the whole outbox.
 export function NoticeView(): React.ReactElement {
   const [notices, setNotices] = React.useState<readonly Record<string, unknown>[] | null>(null);
   React.useEffect(() => {
     void (async () => {
       const r = await request('GET', '/api/notifications');
       if (r.status !== 200 || !Array.isArray(r.body)) { showMessage(statusText(r.status), true); return; }
-      setNotices((r.body as unknown[]).filter(isObject).reverse());   // el más nuevo primero
+      setNotices((r.body as unknown[]).filter(isObject).reverse());   // newest first
     })();
   }, []);
 
   return (
     <section data-testid="view-notices" className="grid gap-6">
-      <Heading title="Avisos" />
+      <Heading title="Notices" />
       <div data-testid="notices">
         {notices === null ? null : notices.length === 0 ? (
           <Empty className="border border-dashed">
             <EmptyHeader>
               <EmptyMedia variant="icon"><Bell aria-hidden="true" /></EmptyMedia>
-              <EmptyTitle data-testid="notices-empty">Sin avisos</EmptyTitle>
+              <EmptyTitle data-testid="notices-empty">No notices</EmptyTitle>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -52,10 +52,10 @@ export function NoticeView(): React.ReactElement {
                       <strong data-field="reason" className="text-sm">{REASONS[reason] ?? reason}</strong>
                       <span className="text-muted-foreground font-mono text-xs" data-field="request">{text(n['requestId'])}</span>
                       {replied
-                        ? <span data-field="replied" className="bg-muted text-muted-foreground ml-auto inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-medium"><CheckCircle2 className="size-3.5" aria-hidden="true" />Respondido</span>
+                        ? <span data-field="replied" className="bg-muted text-muted-foreground ml-auto inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-medium"><CheckCircle2 className="size-3.5" aria-hidden="true" />Replied</span>
                         : typeof n['status'] === 'string' ? <StatusBadge status={n['status']} className="ml-auto" /> : null}
                     </div>
-                    {missing === '' ? null : <p className={replied ? 'text-muted-foreground text-sm' : 'text-sm'}>{replied ? 'Pedía: ' : 'Falta: '}<span data-field="missing" className="font-medium">{missing}</span></p>}
+                    {missing === '' ? null : <p className={replied ? 'text-muted-foreground text-sm' : 'text-sm'}>{replied ? 'Asked for: ' : 'Missing: '}<span data-field="missing" className="font-medium">{missing}</span></p>}
                     {typeof n['to'] === 'string' ? (
                       <p className="text-muted-foreground truncate text-xs">
                         {typeof n['channel'] === 'string' ? <><span data-field="channel">{CHANNELS[n['channel']] ?? n['channel']}</span>{' · '}</> : null}
@@ -68,12 +68,12 @@ export function NoticeView(): React.ReactElement {
                         <ActionButton size="sm" variant="outline" data-testid={`download-notice-${text(n['requestId'])}`} onAction={async () => {
                           const s = await downloadDelivery(text(n['requestId']));
                           if (s !== 200) showMessage(statusText(s), true);
-                        }}><Download aria-hidden="true" />Descargar</ActionButton>
+                        }}><Download aria-hidden="true" />Download</ActionButton>
                       </div>
                     ) : null}
                     {typeof n['message'] === 'string' ? (
                       <details className="group mt-1">
-                        <summary className="text-primary flex min-h-11 cursor-pointer items-center text-sm font-medium">Ver mensaje</summary>
+                        <summary className="text-primary flex min-h-11 cursor-pointer items-center text-sm font-medium">View message</summary>
                         <div data-field="message" className="bg-muted/60 grid gap-2 rounded-xl p-3 text-sm">
                           <p className="font-medium">{text(n['title'])}</p>
                           <p className="whitespace-pre-line">{n['message']}</p>
@@ -98,7 +98,7 @@ export function AuditView({ users }: { users: readonly PublicUser[] }): React.Re
     if (!isObject(q)) return '';
     if (q['kind'] === 'user') return users.find((u) => u.id === q['id'])?.name ?? text(q['id']);
     if (q['kind'] === 'module') return text(q['module']);
-    return 'Sin identificar';
+    return 'Unidentified';
   };
 
   const load = React.useCallback(async (id: string): Promise<void> => {
@@ -111,36 +111,36 @@ export function AuditView({ users }: { users: readonly PublicUser[] }): React.Re
 
   return (
     <section data-testid="view-audit" className="grid gap-6">
-      <Heading title="Auditoría" />
+      <Heading title="Audit" />
       <Card className="gap-4">
         <CardContent>
           <form className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={(ev) => { ev.preventDefault(); }}>
-            <Field id="audit-filter" label="ID del pedido">
+            <Field id="audit-filter" label="Request ID">
               <Input id="audit-filter" data-testid="audit-filter" placeholder="P-0007…" autoComplete="off" spellCheck={false} value={filter} onChange={(ev) => { setFilter(ev.target.value); }} />
             </Field>
-            <ActionButton type="submit" variant="secondary" data-testid="audit-apply" onAction={() => load(filter.trim())}><Filter aria-hidden="true" />Filtrar</ActionButton>
+            <ActionButton type="submit" variant="secondary" data-testid="audit-apply" onAction={() => load(filter.trim())}><Filter aria-hidden="true" />Filter</ActionButton>
           </form>
         </CardContent>
         <CardContent data-testid="audit">
-          {entries === null ? null : entries.length === 0 ? <p className="text-muted-foreground text-sm">Sin entradas</p> : (
+          {entries === null ? null : entries.length === 0 ? <p className="text-muted-foreground text-sm">No entries</p> : (
             <Table className="max-md:block">
               <TableHeader className="max-md:hidden">
                 <TableRow>
-                  <TableHead>Cuándo</TableHead>
-                  <TableHead>Pedido</TableHead>
-                  <TableHead>Acción</TableHead>
-                  <TableHead>Quién</TableHead>
-                  <TableHead>Origen</TableHead>
+                  <TableHead>When</TableHead>
+                  <TableHead>Request</TableHead>
+                  <TableHead>Action</TableHead>
+                  <TableHead>Who</TableHead>
+                  <TableHead>Source</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="max-md:grid max-md:gap-2">
                 {entries.map((e, i) => (
                   <TableRow key={i} data-testid="entry" className="max-md:grid max-md:gap-1.5 max-md:rounded-xl max-md:border max-md:p-3 max-md:hover:bg-transparent">
-                    <TableCell data-label="Cuándo" className="text-muted-foreground text-xs max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]" data-field="at"><DateTime iso={text(e['at'])} /></TableCell>
-                    <TableCell data-label="Pedido" className="font-mono text-xs max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]" data-field="request">{text(e['requestId'])}</TableCell>
-                    <TableCell data-label="Acción" data-field="action" className="font-medium max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]">{text(e['action'])}</TableCell>
-                    <TableCell data-label="Quién" data-field="who" className="max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]">{whoOf(e['who'])}</TableCell>
-                    <TableCell data-label="Origen" className="text-muted-foreground max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]" data-field="source">{text(e['source'])}</TableCell>
+                    <TableCell data-label="When" className="text-muted-foreground text-xs max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]" data-field="at"><DateTime iso={text(e['at'])} /></TableCell>
+                    <TableCell data-label="Request" className="font-mono text-xs max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]" data-field="request">{text(e['requestId'])}</TableCell>
+                    <TableCell data-label="Action" data-field="action" className="font-medium max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]">{text(e['action'])}</TableCell>
+                    <TableCell data-label="Who" data-field="who" className="max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]">{whoOf(e['who'])}</TableCell>
+                    <TableCell data-label="Source" className="text-muted-foreground max-md:flex max-md:gap-3 max-md:p-0 max-md:whitespace-normal max-md:before:text-muted-foreground max-md:before:w-20 max-md:before:shrink-0 max-md:before:text-xs max-md:before:leading-5 max-md:before:content-[attr(data-label)]" data-field="source">{text(e['source'])}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -154,22 +154,22 @@ export function AuditView({ users }: { users: readonly PublicUser[] }): React.Re
 
 const ratio = (p: unknown): string => {
   if (!isObject(p)) return '';
-  return `${String(p['numerator'])} de ${String(p['denominator'])}${typeof p['percentage'] === 'number' ? ` (${Math.round(p['percentage'])} %)` : ''}`;
+  return `${String(p['numerator'])} of ${String(p['denominator'])}${typeof p['percentage'] === 'number' ? ` (${Math.round(p['percentage'])} %)` : ''}`;
 };
-const minutes = (ms: unknown): string => (typeof ms === 'number' ? `${Math.round(ms / 60000)} min` : 'sin datos');
-const overview = (r: unknown): string => (isObject(r) ? `${String(r['n'])} pedidos · mediana ${minutes(r['medianMs'])} · p90 ${minutes(r['p90Ms'])}` : '');
+const minutes = (ms: unknown): string => (typeof ms === 'number' ? `${Math.round(ms / 60000)} min` : 'no data');
+const overview = (r: unknown): string => (isObject(r) ? `${String(r['n'])} requests · median ${minutes(r['medianMs'])} · p90 ${minutes(r['p90Ms'])}` : '');
 type Value = string | readonly (readonly [string, string])[];
-const TRACKS: Readonly<Record<string, string>> = { template: 'Plantilla', drafting: 'Redacción', specialized_review: 'Revisión especializada' };
+const TRACKS: Readonly<Record<string, string>> = { template: 'Template', drafting: 'Drafting', specialized_review: 'Specialized review' };
 
 const INDICATORS: readonly (readonly [string, string])[] = [
-  ['completedByPersonWeek', 'Completados por persona y semana'],
-  ['resolvedByTemplate', 'Resueltos por plantilla'],
-  ['incompleteAtEntry', 'Incompletos al ingresar'],
-  ['escalations', 'Escalamientos'],
-  ['deniedAccesses', 'Accesos denegados'],
-  ['detectedDuplicates', 'Duplicados'],
-  ['cycleByTrack', 'Ciclo por ruta'],
-  ['queueByTrack', 'Espera hasta asignar'],
+  ['completedByPersonWeek', 'Completed per person and week'],
+  ['resolvedByTemplate', 'Resolved by template'],
+  ['incompleteAtEntry', 'Incomplete on arrival'],
+  ['escalations', 'Escalations'],
+  ['deniedAccesses', 'Denied accesses'],
+  ['detectedDuplicates', 'Duplicates'],
+  ['cycleByTrack', 'Cycle time by track'],
+  ['queueByTrack', 'Wait until assigned'],
 ];
 
 export function MetricsView({ users }: { users: readonly PublicUser[] }): React.ReactElement {
@@ -181,12 +181,12 @@ export function MetricsView({ users }: { users: readonly PublicUser[] }): React.
       const m = r.body;
       const v: Record<string, Value> = {};
       const byPerson = Array.isArray(m['completedByPersonWeek']) ? (m['completedByPersonWeek'] as unknown[]).filter(isObject) : [];
-      v['completedByPersonWeek'] = byPerson.length === 0 ? 'Sin datos'
+      v['completedByPersonWeek'] = byPerson.length === 0 ? 'No data'
         : byPerson.map((x) => [`${users.find((u) => u.id === x['user'])?.name ?? text(x['user'])} · ${text(x['week'])}`, String(x['completed'])] as const);
       for (const key of ['cycleByTrack', 'queueByTrack']) {
         const byTrack = isObject(m[key]) ? m[key] : {};
         const rows = Object.entries(byTrack).map(([track, x]) => [TRACKS[track] ?? track, overview(x)] as const);
-        v[key] = rows.length === 0 ? 'Sin datos' : rows;
+        v[key] = rows.length === 0 ? 'No data' : rows;
       }
       for (const key of ['resolvedByTemplate', 'incompleteAtEntry', 'escalations', 'deniedAccesses']) v[key] = ratio(m[key]);
       v['detectedDuplicates'] = String(m['detectedDuplicates']);
@@ -196,7 +196,7 @@ export function MetricsView({ users }: { users: readonly PublicUser[] }): React.
 
   return (
     <section data-testid="view-metrics" className="grid gap-6">
-      <Heading title="Métricas" />
+      <Heading title="Metrics" />
       <div data-testid="metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {values === null ? null : INDICATORS.map(([key, title]) => {
           const value = values[key] ?? '';

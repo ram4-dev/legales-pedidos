@@ -20,18 +20,18 @@ function codeOf(err: unknown): string {
   return typeof c === 'string' ? c : 'unknown';
 }
 
-const inside = (path: string) => `El archivo de credenciales ${path} queda dentro del repo; usá una ruta fuera de él.`;
-const noRegular = (path: string) => `El archivo de credenciales ${path} no es un archivo regular.`;
+const inside = (path: string) => `The credentials file ${path} is inside the repo; use a path outside it.`;
+const noRegular = (path: string) => `The credentials file ${path} is not a regular file.`;
 
 export function credentialPath(argument: string | undefined, env: NodeJS.ProcessEnv = process.env): string | undefined {
   const r = argument ?? env[VARIABLES.file];
   return r === undefined || r === '' ? undefined : r;
 }
 
-// Nunca incluye en un mensaje nada leído del archivo: solo la ruta, el modo octal y códigos de fs.
+// Never puts anything read from the file into a message: only the path, the octal mode and fs codes.
 function readFile(path: string, optional: boolean): Record<string, unknown> | null {
   const abs = resolve(path);
-  const couldNot = (err: unknown) => new InvalidCredentials(`No se pudo leer el archivo de credenciales ${path}: ${codeOf(err)}`);
+  const couldNot = (err: unknown) => new InvalidCredentials(`Could not read the credentials file ${path}: ${codeOf(err)}`);
   let realDir: string;
   try {
     realDir = realpathSync(dirname(abs));
@@ -56,7 +56,7 @@ function readFile(path: string, optional: boolean): Record<string, unknown> | nu
     mode = st.mode;
     if ((mode & 0o077) !== 0) {
       throw new InvalidCredentials(
-        `El archivo de credenciales ${path} tiene permisos demasiado abiertos (${(mode & 0o777).toString(8).padStart(4, '0')}); usá chmod 600.`);
+        `The credentials file ${path} has permissions that are too open (${(mode & 0o777).toString(8).padStart(4, '0')}); use chmod 600.`);
     }
     text = readFileSync(real, 'utf8');
   } catch (err) {
@@ -64,12 +64,12 @@ function readFile(path: string, optional: boolean): Record<string, unknown> | nu
     throw couldNot(err);
   }
   const invalid = new InvalidCredentials(
-    `El archivo de credenciales ${path} no es un JSON válido con clientId, clientSecret y refreshToken.`);
+    `The credentials file ${path} is not valid JSON with clientId, clientSecret and refreshToken.`);
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    // El mensaje de JSON.parse trae un fragmento del texto: no se propaga.
+    // The JSON.parse message carries a fragment of the text: it is not propagated.
     throw invalid;
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) throw invalid;
@@ -99,7 +99,7 @@ function read<K extends Key>(keys: readonly K[], argument: string | undefined, e
   const missing = keys.filter((c) => values[c] === undefined).map((c) => VARIABLES[c]);
   if (missing.length > 0) {
     throw new InvalidCredentials(
-      `Faltan credenciales de Gmail (${missing.join(', ')}): definilas como variables de entorno o en el archivo de --credentials o GMAIL_CREDENTIALS (${path ?? 'sin archivo'}).`);
+      `Missing Gmail credentials (${missing.join(', ')}): set them as environment variables or in the --credentials or GMAIL_CREDENTIALS file (${path ?? 'no file'}).`);
   }
   return values as Pick<Credentials, K>;
 }
@@ -112,10 +112,10 @@ export function readClient(argument: string | undefined, env: NodeJS.ProcessEnv 
   return read(['clientId', 'clientSecret'], argument, env, true);
 }
 
-// Devuelve el destino real; lanza CredencialesInvalidas.
+// Returns the real destination; throws InvalidCredentials.
 export function checkDestination(path: string): string {
   const abs = resolve(path);
-  const couldNot = (err: unknown) => new InvalidCredentials(`No se pudo guardar el archivo de credenciales ${path}: ${codeOf(err)}`);
+  const couldNot = (err: unknown) => new InvalidCredentials(`Could not save the credentials file ${path}: ${codeOf(err)}`);
   let realDir: string;
   try {
     realDir = realpathSync(dirname(abs));
@@ -149,6 +149,6 @@ export function saveCredentials(path: string, c: Credentials): void {
     renameSync(tmp, destination);
   } catch (err) {
     rmSync(tmp, { force: true });
-    throw new InvalidCredentials(`No se pudo guardar el archivo de credenciales ${path}: ${codeOf(err)}`);
+    throw new InvalidCredentials(`Could not save the credentials file ${path}: ${codeOf(err)}`);
   }
 }

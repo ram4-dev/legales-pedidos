@@ -1,41 +1,41 @@
-# Legales · circuito de pedidos de contratos
+# Legal · contract request flow
 
-Propuesta para ordenar cómo el equipo de Legales recibe y gestiona pedidos de contratos (NDA, contratos con proveedores, revisiones de documentos) que llegan de Compras y Comercial.
+A proposal to organize how the Legal team receives and handles contract requests (NDAs, supplier contracts, document reviews) that come from Procurement and Sales.
 
-**Objetivo:** atender el doble de pedidos con las mismas cuatro personas, sin perder el seguimiento ni bajar la calidad de la revisión, y sin exponer contratos a quien no corresponde.
+**Goal:** handle twice as many requests with the same four people, without losing track of them, without lowering review quality, and without exposing contracts to people who should not see them.
 
-> Estado: **modelo y primera versión ejecutable**. El Intake, el Gestor en memoria, el servicio app, la API de permisos y el front están construidos y se recorren de punta a punta con datos ficticios (ver [Cómo levantarlo](#cómo-levantarlo)). Son tres procesos: app, la API de permisos y el front.
+> Status: **model and first runnable version**. The Intake, the in-memory Manager, the app service, the permissions API and the front are built and can be walked end to end with fictitious data (see [How to run it](#how-to-run-it)). There are three processes: app, the permissions API and the front.
 
-![Diagrama del circuito](docs/diagrama/legales-circuito.png)
+![Flow diagram](docs/diagram/legal-requests-flow.png)
 
-## Qué resuelve
+## What it solves
 
-| Problema | Cómo lo aborda el diseño |
+| Problem | How the design handles it |
 |---|---|
-| Los pedidos llegan por correo y por chat, sin un lugar único | El Intake unifica todo en un pedido con ID; el Gestor de pedidos es la fuente única de verdad |
-| A veces falta información para empezar | Campos mínimos por tipo de pedido; si faltan, el pedido queda «Incompleto» y vuelve al solicitante con el mismo ID |
-| El mismo pedido llega por dos canales y se trabaja en dos versiones | Detección y fusión de duplicados; una sola versión vigente por pedido en el repositorio |
-| «¿En qué quedó mi contrato?» obliga a reconstruir todo | Consulta de estado self-service a través de la API de permisos |
-| Un pedido habitual se vuelve complejo | Transición explícita «escala» de plantilla a revisión especializada |
-| Hay contratos que no debe ver toda la empresa | Acceso por pedido decidido en el servidor; ver el estado no da acceso al contenido |
+| Requests arrive by email and by chat, with no single place | The Intake turns everything into a request with an ID; the request Manager is the single source of truth |
+| Sometimes information is missing to start | Minimum fields per request type; if some are missing, the request becomes «Incomplete» and goes back to the requester with the same ID |
+| The same request arrives on two channels and is worked on in two versions | Duplicate detection and merging; a single current version per request in the repository |
+| «Where is my contract?» means rebuilding everything | Self-service status query through the permissions API |
+| A routine request becomes complex | Explicit «escalate» transition from template to specialized review |
+| Some contracts must not be seen by the whole company | Per-request access decided on the server; seeing the status does not give access to the content |
 
-## Piezas
+## Pieces
 
-| Pieza | Qué es | Estado |
+| Piece | What it is | Status |
 |---|---|---|
-| Intake | Módulo de la aplicación de pedidos. Lee **solo** el buzón dedicado `legales@` y el canal de chat de Legales, normaliza, identifica el tipo, valida campos mínimos, detecta duplicados y asigna ID | Hecho: `cd app && npm run demo-intake` ([`app/src/intake/`](app/src/intake/)) |
-| Triage | Módulo. Con el pedido y su tipo decide la ruta: plantilla, redacción o revisión especializada | Mock sin estado en [app/src/triage/](app/src/triage/) (#21) |
-| Despacho | Módulo. Asigna responsable a cada pedido que queda en una ruta sin nadie: la persona de esa tarea con menos pedidos activos. Legales no elige ni toma pedidos | Mínimo, sin estado, en [app/src/dispatch/](app/src/dispatch/); el dispatcher real lo reemplaza |
-| Gestor de pedidos | Módulo. Estado, responsable (lo asigna el Despacho), qué falta, link al documento vigente | En memoria en [app/src/manager/](app/src/manager/) (`createManagerInMemory`, #24); mocks sin estado de #21 para tests |
-| API de permisos | Servicio aparte e interno, gestionado por 021. Decide en el servidor qué ve cada usuario de cada pedido: app le pregunta por HTTP firmado, con las fichas en la pregunta, y ella responde solo la decisión y deja el hecho de acceso. No tiene rutas públicas ni le pide nada a app | Obligatoria · hecha: `cd permissions-api && npm start` ([`permissions-api/`](permissions-api/)) |
-| Servicio app | Un servidor HTTP con el circuito y su estado: conecta Intake, Triage, Despacho, Gestor, avisos, auditoría y métricas, atiende `/api/*` y las consultas `GET /requests/{id}/status` y `GET /requests/{id}` (contenido solo para quien tomó el pedido), preguntándole a la API de permisos qué ve cada uno | Hecho, en memoria: [`app/src/server/`](app/src/server/) (lo levanta `cd front && npm start`) |
-| Front | La interfaz, con una pantalla por rol e identidades ficticias. Hace de proxy en el mismo origen: `/api/*` y `/requests/*` van a app. No tiene estado ni reglas | Hecho: `cd front && npm start` levanta los tres servicios ([`front/`](front/)) |
-| Repositorio de documentos | Sistema existente y aprobado. Una versión vigente por pedido, sin enlaces públicos | Se integra, no se construye |
-| Notificaciones, auditoría, métricas | Módulos transversales. Reciben eventos, nunca el contenido del contrato | Hecho en la app, en memoria ([`metrics/`](metrics/)) |
+| Intake | Module of the request application. Reads **only** the dedicated `legales@` mailbox and the Legal chat channel, normalizes, identifies the type, validates minimum fields, detects duplicates and assigns an ID | Done: `cd app && npm run demo-intake` ([`app/src/intake/`](app/src/intake/)) |
+| Triage | Module. Given the request and its type, decides the track: template, drafting or specialized review | Stateless mock in [app/src/triage/](app/src/triage/) (#21) |
+| Dispatch | Module. Assigns an assignee to every request left on a track with nobody: the person for that task with the fewest active requests. Legal does not pick or take requests | Minimal, stateless, in [app/src/dispatch/](app/src/dispatch/); the real dispatcher replaces it |
+| Request Manager | Module. Status, assignee (set by Dispatch), what is missing, link to the current document | In memory in [app/src/manager/](app/src/manager/) (`createManagerInMemory`, #24); stateless mocks from #21 for tests |
+| Permissions API | Separate internal service, run by 021. Decides on the server what each user sees of each request: app asks it over signed HTTP, sending the request summaries in the question, and it answers only the decision and records the access event. It has no public routes and never asks app for anything | Mandatory · done: `cd permissions-api && npm start` ([`permissions-api/`](permissions-api/)) |
+| App service | An HTTP server with the flow and its state: it wires Intake, Triage, Dispatch, Manager, notices, audit and metrics, serves `/api/*` and the queries `GET /requests/{id}/status` and `GET /requests/{id}` (content only for whoever took the request), asking the permissions API what each person sees | Done, in memory: [`app/src/server/`](app/src/server/) (started by `cd front && npm start`) |
+| Front | The interface, with one screen per role and fictitious identities. It is a same-origin proxy: `/api/*` and `/requests/*` go to app. It has no state or rules | Done: `cd front && npm start` starts the three services ([`front/`](front/)) |
+| Document repository | Existing, approved system. One current version per request, no public links | Integrated, not built |
+| Notifications, audit, metrics | Cross-cutting modules. They receive events, never the contract content | Done in the app, in memory ([`metrics/`](metrics/)) |
 
-## Cómo levantarlo
+## How to run it
 
-Hace falta Node 26 o más nuevo. Una vez, en cada paquete:
+You need Node 26 or newer. Once, in each package:
 
 ```bash
 cd app && npm ci && cd ..
@@ -43,89 +43,88 @@ cd permissions-api && npm ci && cd ..
 cd front && npm ci && cd ..
 ```
 
-Después, desde la raíz:
+Then, from the root:
 
 ```bash
 cd front && npm start
 ```
 
-`npm start` compila la interfaz (React y componentes de Obsidian UI, con Vite) y levanta los tres servicios como procesos aparte: app en `127.0.0.1:8023`, la API de permisos en `127.0.0.1:8022` y, cuando esos dos ya escuchan, el front en `127.0.0.1:8024`. Abrí `http://127.0.0.1:8024`. Los puertos se cambian con `PORT` (front), `APP_PORT` y `PERMISSIONS_PORT`, y las URL con las que se hablan los servicios con `APP_URL` y `PERMISSIONS_URL` (por defecto `http://127.0.0.1:` y el puerto de cada uno). app y la API de permisos comparten `SERVICES_SECRET`; si no lo pasás, se genera uno por arranque que no se imprime, y el front nunca lo recibe. Si un servicio se cae, el comando baja a los otros dos y termina con código 1. Los tres escuchan solo en `127.0.0.1`, todo vive en memoria y se pierde al reiniciar.
+`npm start` builds the interface (React and Obsidian UI components, with Vite) and starts the three services as separate processes: app on `127.0.0.1:8023`, the permissions API on `127.0.0.1:8022` and, once those two are listening, the front on `127.0.0.1:8024`. Open `http://127.0.0.1:8024`. Ports are changed with `PORT` (front), `APP_PORT` and `PERMISSIONS_PORT`, and the URLs the services use to talk to each other with `APP_URL` and `PERMISSIONS_URL` (by default `http://127.0.0.1:` plus each port). app and the permissions API share `SERVICES_SECRET`; if you do not pass it, a new one is generated on every start and never printed, and the front never receives it. If one service dies, the command stops the other two and exits with code 1. All three listen only on `127.0.0.1`; everything lives in memory and is lost on restart.
 
-Para el E2E en navegador (`npm test` en `front/`) hace falta el Chromium de Playwright; desde la raíz: `cd front && npx playwright install chromium`.
+The browser E2E (`npm test` in `front/`) needs Playwright's Chromium; from the root: `cd front && npx playwright install chromium`.
 
-## Cómo recorrer el flujo
+## How to walk through the flow
 
-Arriba de la pantalla elegís quién sos (identidades ficticias `@empresa.test`, sin contraseña). Los pasos:
+At the top of the screen you choose who you are (fictitious `@empresa.test` identities, no password). The chat and email samples below are in Spanish because the Intake parses Spanish text. The steps:
 
-1. **laura** (solicitante), en «Simulador»: mandá por chat «Necesito un NDA» (`T-INC`). Sale «Pedido P-NNNN». En «Mis pedidos» queda «Incompleto» y falta «contraparte, propósito». Abajo, en «Bandeja de entrada», pestaña «Chat», está la respuesta de Legales que pide esos datos.
-2. **laura**: contestá en ese mismo chat (ya queda «Respondiendo a P-NNNN») o, en «Mis pedidos», con «Responder». Si contestás sin el dato, Legales te lo vuelve a pedir. Completá «Contraparte: Acme SA» y «Propósito: evaluar integracion». También se puede desde el simulador, eligiendo el mensaje en «Responder a» (`T-RESP`). El pedido queda «En plantilla», el despacho se lo asigna a Carla y en el chat llega «P-NNNN está en plantilla.».
-3. **carla** (Legales, plantilla), en «Legales»: el pedido ya está en «Asignados a mí». No hay colas ni «Tomar»: cada persona ve solo lo que el despacho le asignó y los pedidos que esperan datos.
-4. **julia** (Legales, redacción) y **pablo** (Legales, plantilla): no ven el pedido en su tablero. El próximo de plantilla le toca a Pablo, que tiene menos carga.
-5. **carla**: si lo escala, pasa a revisión especializada y el despacho se lo asigna a Tomás.
-6. **carla**: en el kanban de «Asignados a mí», usá «Versión» con un archivo, «Listo» y «Entregar». Sin versión, «Listo» no avanza. «Ver» abre el detalle en un diálogo encima del tablero (se cierra con Escape). Solo ella ve el contenido.
-7. **pablo**: abrí el pedido por ID. Ve estado, responsable y qué falta, pero no el contenido.
-8. **laura**: en «Mis pedidos» ve «Completado». En el chat de la bandeja, la respuesta de Legales llega con el documento adjunto (`P-NNNN-v1`); «Descargar» lo baja, desde el chat o desde la tarjeta.
-9. **diego**: mandá dos veces el mismo pedido, una por correo y otra por chat. Queda un solo ID, y en el chat de la bandeja el segundo mensaje recibe «Ya teníamos este pedido como P-NNNN».
-10. **beto** (otro empleado): buscá ese ID en «Buscar por ID» y ves «No encontrado», igual que con un ID que no existe.
-11. **irene** (admin): mirá «Auditoría», «Métricas» y en «Avisos» la bandeja de salida completa (lo que se le respondió a cada solicitante). Sobre un pedido es otro empleado: no ve su contenido y no manda mensajes.
-12. **diego** (solicitante): mandá por correo «Necesito un NDA con Beta SRL para evaluar distribucion» (asunto «NDA Beta SRL», `T-DUP-1`) y por chat el mismo texto con «por favor» (`T-DUP-2`). Los dos dan el mismo ID y «Mis pedidos» tiene una sola fila.
+1. **laura** (requester), in «Simulator»: send «Necesito un NDA» by chat (`T-INC`). You get «Request P-NNNN». In «My requests» it shows as «Incomplete», missing «counterparty, purpose». Below, in «Inbox», «Chat» tab, is Legal's reply asking for that data.
+2. **laura**: reply in that same chat (it already says «Replying to P-NNNN») or, in «My requests», with «Reply». If you reply without the data, Legal asks again. Send «Contraparte: Acme SA» and «Propósito: evaluar integracion». You can also do it from the simulator, picking the message in «Reply to» (`T-RESP`). The request moves to «In template», Dispatch assigns it to Carla, and the chat receives «P-NNNN is in template.».
+3. **carla** (Legal, templates), in «Legal»: the request is already in «Assigned to me». There are no queues and no «Take»: each person sees only what Dispatch assigned to them and the requests waiting for data.
+4. **julia** (Legal, drafting) and **pablo** (Legal, templates): they do not see the request on their board. The next template request goes to Pablo, who has less load.
+5. **carla**: if she escalates it, it moves to specialized review and Dispatch assigns it to Tomás.
+6. **carla**: on the «Assigned to me» kanban, use «Version» with a file, «Ready» and «Deliver». Without a version, «Ready» does not advance. «View» opens the detail in a dialog over the board (Escape closes it). Only she sees the content.
+7. **pablo**: open the request by ID. He sees status, assignee and what is missing, but not the content.
+8. **laura**: in «My requests» she sees «Completed». In the inbox chat, Legal's reply arrives with the document attached (`P-NNNN-v1`); «Download» gets it, from the chat or from the card.
+9. **diego**: send the same request twice, once by email and once by chat. There is a single ID, and in the inbox chat the second message gets «We already had this request as P-NNNN».
+10. **beto** (another employee): search that ID in «Search by ID» and you get «Not found», the same as with an ID that does not exist.
+11. **irene** (admin): look at «Audit», «Metrics» and, in «Notices», the full outbox (what each requester was told). On a request she is just another employee: she does not see its content and does not send messages.
+12. **diego** (requester): send by email «Necesito un NDA con Beta SRL para evaluar distribucion» (subject «NDA Beta SRL», `T-DUP-1`) and by chat the same text with «por favor» (`T-DUP-2`). Both get the same ID and «My requests» has a single row.
 
-También podés cargar la bandeja de demo del Intake desde el simulador («Cargar todo»): `19 procesados, 0 repetidos, 1 error de lectura`.
+You can also load the Intake demo inbox from the simulator («Load all»): `19 processed, 0 repeated, 1 read error`.
 
-## Estructura del repo
+## Repo structure
 
 ```
 docs/
-  decisiones.md              decisiones, supuestos y alcance de la v1
-  diagrama/
-    legales-circuito.excalidraw   fuente editable del diagrama
-    legales-circuito.png          imagen para leer en GitHub
-    generar_diagrama.py           generador viejo: el .excalidraw ya se edita a mano, no lo corras
-    construir_visor.py            arma un visor HTML editable
-app/             aplicación de pedidos: un paquete, un módulo por carpeta
-  src/contract/      tipos y datos ficticios que importan todos los módulos, y el cliente de permisos (#20)
-  src/intake/        Intake (2): lee correo y chat, valida, detecta duplicados y asigna ID
-  src/triage/        ruta de cada pedido derivado, reglas en una tabla, mock sin estado (#21)
-  src/dispatch/      asigna responsable a lo que queda en una ruta sin nadie: menor carga de la tarea
-  src/manager/        estado, responsable (lo asigna el Despacho), qué falta y documento vigente: en memoria con decidir (#24) y mocks sin estado (#21)
-  src/reader/       lector común de hechos (#23)
-  src/notifications/   bandeja de salida ficticia (#23)
-  src/audit/     solo agregar (#23)
-  src/metrics/      indicadores (#23)
-  src/server/      servicio app: el circuito, su estado, /api/* y la consulta de pedidos, que le pregunta a la API de permisos (#33)
-contract/        contrato entre app y la API de permisos: rutas internas, firma y forma de cada pregunta y respuesta; no importa a nadie
-permissions-api/    API de permisos obligatoria (3): servicio aparte e interno, con las reglas y el registro de personas; importa solo contract/ (#22, #32)
-front/           interfaz y proxy en el mismo origen; `npm start` levanta los tres servicios (#24, #33)
-metrics/        cómo sabemos si funciona (4)
+  decisions.md              decisions, assumptions and v1 scope
+  diagram/
+    legal-requests-flow.excalidraw   editable source of the diagram
+    legal-requests-flow.png          image to read on GitHub
+    generate_diagram.py              old generator: the .excalidraw is now edited by hand, do not run it
+    build_viewer.py                  builds an editable HTML viewer
+app/             request application: one package, one module per folder
+  src/contract/        types and fictitious data imported by every module, and the permissions client (#20)
+  src/intake/          Intake (2): reads email and chat, validates, detects duplicates and assigns an ID
+  src/triage/          track of each referred request, rules in a table, stateless mock (#21)
+  src/dispatch/        assigns an assignee to whatever is left on a track with nobody: lowest load for the task
+  src/manager/         status, assignee (set by Dispatch), what is missing and current document: in memory with decide (#24) and stateless mocks (#21)
+  src/reader/          shared event reader (#23)
+  src/notifications/   fictitious outbox (#23)
+  src/audit/           append only (#23)
+  src/metrics/         indicators (#23)
+  src/server/          app service: the flow, its state, /api/* and the request query, which asks the permissions API (#33)
+contract/        contract between app and the permissions API: internal routes, signature and shape of each question and answer; imports nobody
+permissions-api/ mandatory permissions API (3): separate internal service, with the rules and the people registry; imports only contract/ (#22, #32)
+front/           interface and same-origin proxy; `npm start` starts the three services (#24, #33)
+metrics/         how we know it works (4)
 ```
 
-## Ver y editar el diagrama
+## Viewing and editing the diagram
 
-- **En excalidraw.com:** menú → Abrir → `docs/diagrama/legales-circuito.excalidraw`.
-- **PNG del README:** después de editar, `cd docs/diagrama && PLAYWRIGHT=../../front/node_modules/playwright/index.js node exportar_png.mjs legal-circuit.excalidraw legal-circuit.png`.
-- **Visor local:**
-
-  ```bash
-  cd docs/diagrama
-  python3 construir_visor.py legales-circuito.excalidraw legales-circuito.html
-  open legales-circuito.html
-  ```
-
-  El visor corre en tu navegador y solo baja la librería de Excalidraw de un CDN.
-- **PNG:** `exportar_png.mjs` dibuja el `.excalidraw` con la misma librería en el Chromium de Playwright (el de `front/`) y escribe la imagen del README:
+- **In excalidraw.com:** menu → Open → `docs/diagram/legal-requests-flow.excalidraw`.
+- **Local viewer:**
 
   ```bash
-  cd docs/diagrama
-  PLAYWRIGHT=../../front/node_modules/playwright/index.js node exportar_png.mjs legales-circuito.excalidraw legales-circuito.png
+  cd docs/diagram
+  python3 build_viewer.py legal-requests-flow.excalidraw legal-requests-flow.html
+  open legal-requests-flow.html
   ```
 
-  Solo baja la librería y sus fuentes del CDN; la escena no sale de la página.
+  The viewer runs in your browser and only downloads the Excalidraw library from a CDN.
+- **README PNG:** after editing, `export_png.mjs` draws the `.excalidraw` with the same library in Playwright's Chromium (the one in `front/`) and writes the README image:
 
-## Cómo se trabaja
+  ```bash
+  cd docs/diagram
+  PLAYWRIGHT=../../front/node_modules/playwright/index.js node export_png.mjs legal-requests-flow.excalidraw legal-requests-flow.png
+  ```
 
-Los issues se parten y se resuelven con [rstack](https://github.com/ram4-dev/pstack/tree/main/rstack). Labels, comandos de verificación y reglas del repo: [`docs/issue-workflow.md`](docs/issue-workflow.md).
+  It only downloads the library and its fonts from the CDN; the scene never leaves the page.
 
-## Próximos pasos
+## How we work
 
-1. Intake: conector real de Gmail (ver [`app/src/intake/README.md`](app/src/intake/README.md)) y una medición de qué tan bien detecta duplicados y faltantes.
-2. Métricas: tomar la línea de base con el circuito actual y revisar los indicadores pendientes de [`metrics/README.md`](metrics/README.md).
+Issues are split and solved with [rstack](https://github.com/ram4-dev/pstack/tree/main/rstack). Labels, verification commands and repo rules: [`docs/issue-workflow.md`](docs/issue-workflow.md).
+
+## Next steps
+
+1. Intake: a real Gmail connector (see [`app/src/intake/README.md`](app/src/intake/README.md)) and a measurement of how well it detects duplicates and missing data.
+2. Metrics: take the baseline with the current flow and review the pending indicators in [`metrics/README.md`](metrics/README.md).

@@ -6,11 +6,11 @@ export { DATA_REQUEST, draftNotice } from './message.ts';
 export type { Attachment, NoticeMessage } from './message.ts';
 
 export type Notification = Readonly<{ eventId: Cursor; requestId: string; to: string; at: string }> & (
-  // `reiterado`: el solicitante contestó el pedido de datos pero su respuesta no completó nada; se le vuelve a pedir.
+  // `repeated`: the requester answered the data request but the reply completed nothing; they are asked again.
   | { readonly reason: 'missing_data'; readonly status: 'incomplete'; readonly missing: readonly FieldName[]; readonly repeated?: true }
   | { readonly reason: 'taken'; readonly status: ManagerStatus }
   | { readonly reason: 'completed'; readonly status: 'completed' }
-  // El mensaje repetía un pedido que ya existía: el Intake lo sumó a ese pedido, y quien lo mandó tiene que saberlo.
+  // The message repeated a request that already existed: the Intake added it to that request, and the sender must know.
   | { readonly reason: 'duplicate'; readonly status?: undefined });
 
 export type NotificationResult = SyncResult & { readonly noRecipient?: number };
@@ -22,7 +22,7 @@ export interface Notifications {
 
 interface Signup { readonly to: string; ms: number }
 
-// Lo mínimo de un `tomado`/`completado` ya visto: sirve para notificar después a un solicitante cuya alta llega más tarde.
+// The minimum of a `taken`/`completed` already seen: used to notify later a requester whose signup arrives afterwards.
 type SeenChange = Readonly<{ eventId: Cursor; requestId: string; at: string; ms: number }> & (
   | { readonly reason: 'taken'; readonly status: ManagerStatus }
   | { readonly reason: 'completed'; readonly status: 'completed' });
@@ -36,7 +36,7 @@ export function createNotifications(sources: Sources<'intake' | 'manager'>): Not
   const views = new Set<string>();
   const signups = new Map<string, Signup[]>();
   const changes = new Map<string, SeenChange[]>();
-  const emitted = new Set<string>();   // `${hechoId}>${para}` de los tomado/completado ya notificados
+  const emitted = new Set<string>();   // `${eventId}>${to}` of the taken/completed already notified
   const notifications: Notification[] = [];
 
   function notifyChange(c: SeenChange, to: string): boolean {
@@ -58,7 +58,7 @@ export function createNotifications(sources: Sources<'intake' | 'manager'>): Not
     else if (ms < previous.ms) previous.ms = ms;
     else return;
     signups.set(requestId, list);
-    // los cambios del Gestor ya vistos con `en` posterior o igual al alta le llegan ahora (los que ya recibió no se repiten)
+    // Manager changes already seen with `at` at or after the signup reach them now (the ones already received are not repeated)
     for (const c of changes.get(requestId) ?? []) if (c.ms >= ms) notifyChange(c, to);
   }
 

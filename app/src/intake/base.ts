@@ -1,14 +1,14 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { StatementSync } from 'node:sqlite';
 import type { AuditEvent, IncomingMessage, Similar, Request, IntakeResult } from './types.ts';
-import type { Lists, Repo } from './intake.ts';   // solo tipos: intake.ts importa este archivo
+import type { Lists, Repo } from './intake.ts';   // types only: intake.ts imports this file
 import { words, textOf } from './normalize.ts';
 
 export class BaseIncompatible extends Error { override name = 'BaseIncompatible'; }
 
-export const VERSION = 4;   // 4: English table and key names. 3: sin la tabla avisos (los avisos los arma Notificaciones a partir de los hechos)
+export const VERSION = 4;   // 4: English table and key names. 3: no notices table (Notifications builds notices from the events)
 
-// Tabla -> clave de ResultadoIntake. Los nombres de tabla salen de esta constante, nunca de la entrada.
+// Table -> IntakeResult key. Table names come from this constant, never from input.
 export const LISTS = [
   ['merges', 'merges'],
   ['possible_duplicates', 'possibleDuplicates'],
@@ -18,8 +18,8 @@ export const LISTS = [
 
 const TABLE: Readonly<Record<keyof Lists, string>> = Object.fromEntries(LISTS.map(([t, k]) => [k, t])) as Record<keyof Lists, string>;
 
-// mensaje_palabras y pedido_adjuntos son índices para buscar candidatos a duplicado sin leer todo:
-// las palabras de cada mensaje (las mismas que usa el Jaccard) y los sha256 de los adjuntos de cada pedido.
+// message_words and request_attachments are indexes to find duplicate candidates without reading everything:
+// the words of each message (the same ones the Jaccard uses) and the sha256 of each request's attachments.
 export const SCHEMA = `
   CREATE TABLE messages (
     position INTEGER PRIMARY KEY, source_id TEXT NOT NULL UNIQUE, request_id TEXT NOT NULL,
@@ -48,7 +48,7 @@ export function openBaseInMemory(): DatabaseSync {
 }
 
 export function text(v: unknown, table: string): string {
-  if (typeof v !== 'string') throw new BaseIncompatible(`La tabla ${table} tiene una columna que no es texto.`);
+  if (typeof v !== 'string') throw new BaseIncompatible(`Table ${table} has a column that is not text.`);
   return v;
 }
 
@@ -57,28 +57,28 @@ function parse(v: unknown, table: string, path: string): unknown {
   try {
     return JSON.parse(t) as unknown;
   } catch {
-    throw new BaseIncompatible(`La base ${path} tiene una fila ilegible en ${table}.`);
+    throw new BaseIncompatible(`The database ${path} has an unreadable row in ${table}.`);
   }
 }
 
 export function rows(db: DatabaseSync, table: string, path: string): unknown[] {
-  // `tabla` siempre viene de constantes de este archivo.
+  // `table` always comes from constants in this file.
   return db.prepare(`SELECT json FROM ${table} ORDER BY position`).all().map((f) => parse(f['json'], table, path));
 }
 
-// El resultado completo, para el reporte. El procesamiento no lo usa.
+// The full result, for the report. Processing does not use it.
 export function readResult(db: DatabaseSync, path: string): IntakeResult {
   const requests = rows(db, 'requests', path);
   const [merges, possibleDuplicates, referrals, events] = LISTS.map(([t]) => rows(db, t, path));
   return { requests, merges, possibleDuplicates, referrals, events } as IntakeResult;
 }
 
-// Para el canal de hechos (solo lectura). 0 si no hay eventos.
+// For the event feed (read only). 0 if there are no events.
 export function lastEventPosition(db: DatabaseSync): number {
   return Number(db.prepare('SELECT coalesce(max(position), 0) AS n FROM events').get()?.['n'] ?? 0);
 }
 
-// Eventos con orden > desde, en orden. Un JSON ilegible es BaseIncompatible.
+// Events with position > since, in order. Unreadable JSON is BaseIncompatible.
 export function eventsSince(db: DatabaseSync, since: number, path: string): { position: number; event: AuditEvent }[] {
   return db.prepare('SELECT position, json FROM events WHERE position > ? ORDER BY position').all(since)
     .map((f) => ({ position: Number(f['position']), event: parse(f['json'], 'events', path) as AuditEvent }));
@@ -87,7 +87,7 @@ export function eventsSince(db: DatabaseSync, since: number, path: string): { po
 export class RepoSqlite implements Repo {
   #db: DatabaseSync;
   #path: string;
-  #sentencias = new Map<string, StatementSync>();
+  #statements = new Map<string, StatementSync>();
 
   constructor(db: DatabaseSync, path = ':memory:') {
     this.#db = db;
@@ -95,10 +95,10 @@ export class RepoSqlite implements Repo {
   }
 
   #s(sql: string): StatementSync {
-    let s = this.#sentencias.get(sql);
+    let s = this.#statements.get(sql);
     if (s === undefined) {
       s = this.#db.prepare(sql);
-      this.#sentencias.set(sql, s);
+      this.#statements.set(sql, s);
     }
     return s;
   }
@@ -132,7 +132,7 @@ export class RepoSqlite implements Repo {
     for (const a of p.attachments) ins.run(a.sha256, p.id);
   }
 
-  // Los IDs son contiguos (store.ts lo verifica antes de cada tanda): el siguiente es el último orden + 1.
+  // IDs are contiguous (store.ts checks it before each batch): the next one is the last position + 1.
   nextId(): string {
     const f = this.#s('SELECT coalesce(max(position), 0) AS n FROM requests').get();
     return formatId(Number(f?.['n'] ?? 0) + 1);
@@ -171,7 +171,7 @@ export class RepoSqlite implements Repo {
       return x;
     };
     if (ps.size > 0) {
-      // Por mensaje: cuántas palabras comparte con el candidato. El Jaccard se calcula acá con los mismos enteros.
+      // Per message: how many words it shares with the candidate. The Jaccard is computed here with the same integers.
       const common = this.#s(`
         SELECT m.request_id AS request, p.position AS position, m.word_count AS n, c.common AS common
         FROM (

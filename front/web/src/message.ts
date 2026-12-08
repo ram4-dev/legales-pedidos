@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-// «mensaje-global» es la región aria-live: motivo del error o de lo que pasó, en texto.
+// `message-global` is the aria-live region: the reason for the error or what happened, as text.
 interface Message { readonly text: string; readonly isError: boolean }
 let current: Message = { text: '', isError: false };
 const listeners = new Set<() => void>();

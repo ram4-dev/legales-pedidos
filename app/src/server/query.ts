@@ -2,8 +2,8 @@ import type {
   VisibleAttachment, ContentField, VisibleField, RequestContent, PermissionsDecider, RequestDetail, RequestSummary, ContentRead, StatusRead, UserId,
 } from '../contract/index.ts';
 
-// GET /pedidos/{id}/estado y GET /pedidos/{id}: app lee la ficha del Gestor y le pregunta a la API de permisos qué
-// campos ve este usuario. Permisos decide y deja el hecho de acceso; app arma la respuesta solo con esos campos.
+// GET /requests/{id}/status and GET /requests/{id}: app reads the summary from the Manager and asks the permissions API which
+// fields this user sees. Permissions decides and records the access event; app builds the response with only those fields.
 export type VisibleStatus = { readonly id: string } & Partial<Pick<RequestSummary, 'status' | 'assignee' | 'missing'>>;
 export type VisibleRequest = VisibleStatus & { readonly content?: RequestContent; readonly attachments?: readonly VisibleAttachment[] };
 export interface QueryDeps {
@@ -15,7 +15,7 @@ export interface QueryDeps {
 const CONTENT_FIELDS: readonly ContentField[] = ['counterparty', 'purpose', 'service_scope', 'term'];
 const EMPTY: RequestDetail = { content: { fields: {}, versions: [] }, attachments: [] };
 
-// Siempre le pregunta a permisos, también si el pedido no existe: así queda el hecho y la respuesta tarda lo mismo.
+// Always asks permissions, even if the request does not exist: the event is recorded and the response takes the same time.
 async function authorize(id: string, user: UserId | null, d: QueryDeps): Promise<{ summary: RequestSummary; fields: readonly VisibleField[] } | undefined> {
   const summary = await d.read.summary(id);
   const fields = await d.decider.fields(user, id, summary);
@@ -31,13 +31,13 @@ function base(f: RequestSummary, fields: readonly VisibleField[]): VisibleStatus
   };
 }
 
-// undefined = el 404 único: no existe, no lo puede ver o permisos no contestó.
+// undefined = the single 404: it does not exist, the user cannot see it, or permissions did not answer.
 export async function queryStatus(id: string, user: UserId | null, d: QueryDeps): Promise<VisibleStatus | undefined> {
   const a = await authorize(id, user, d);
   return a === undefined ? undefined : base(a.summary, a.fields);
 }
 
-// El contenido y los adjuntos se leen solo si permisos los dejó ver (hoy, solo al responsable).
+// Content and attachments are read only if permissions allowed them (today, only for the assignee).
 export async function queryRequest(id: string, user: UserId | null, d: QueryDeps): Promise<VisibleRequest | undefined> {
   const a = await authorize(id, user, d);
   if (a === undefined) return undefined;
@@ -45,7 +45,7 @@ export async function queryRequest(id: string, user: UserId | null, d: QueryDeps
   const withAttachments = a.fields.includes('attachments');
   if (!withContent && !withAttachments) return base(a.summary, a.fields);
   const detail = (await d.content.detail(id)) ?? EMPTY;
-  // Clave por clave: nada fuera de estas claves sale, aunque la fuente traiga más.
+  // Key by key: nothing outside these keys goes out, even if the source has more.
   const fields: Partial<Record<ContentField, string>> = {};
   for (const k of CONTENT_FIELDS) {
     const v = detail.content.fields[k];

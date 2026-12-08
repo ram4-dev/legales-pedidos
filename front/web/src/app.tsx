@@ -11,10 +11,10 @@ import { MyRequestsView } from '@/views/requests.tsx';
 import { SimulatorView } from '@/views/simulator.tsx';
 import { AuditView, NoticeView, MetricsView } from '@/views/crosscutting.tsx';
 
-// Comodidad: las pestañas dependen del rol, pero el servidor decide cada pedido.
+// Convenience only: the tabs depend on the role, but the server decides each request.
 function viewsOf(role: string): readonly string[] {
-  // El solicitante no usa la plataforma para enterarse: las respuestas le llegan al correo o al chat (en el simulador).
-  // «Avisos» queda solo para el admin, como registro de la bandeja de salida.
+  // The requester does not use the platform to find out: replies reach their email or chat (in the simulator).
+  // "Notices" is only for the admin, as a log of the outbox.
   const common = ['simulator', 'my-requests'];
   if (role === 'legal') return [...common, 'legal'];
   if (role === 'admin') return [...common, 'notices', 'audit', 'metrics'];
@@ -60,7 +60,7 @@ export function App(): React.ReactElement {
 
   const me = users.find((u) => u.id === user);
 
-  // La vista vive en la URL (#mis-pedidos): atrás y adelante funcionan. La identidad no: se elige en cada carga.
+  // The view lives in the URL (#my-requests), so back and forward work. The identity does not: it is chosen on every load.
   const hashView = (): string => decodeURIComponent(window.location.hash.slice(1));
 
   const choose = (id: string): void => {
@@ -76,7 +76,7 @@ export function App(): React.ReactElement {
     showMessage('');
   };
 
-  // Cambiar de vista es como cambiar de página: el foco vuelve al principio y el próximo Tab arranca por el comienzo.
+  // Changing view is like changing page: focus goes back to the top and the next Tab starts from the beginning.
   const start = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     const onChange = (): void => {
@@ -92,7 +92,7 @@ export function App(): React.ReactElement {
   }, [me]);
 
   React.useEffect(() => {
-    document.title = view === null ? 'Pedidos a Legales' : `${VIEWS[view] ?? view} · Pedidos a Legales`;
+    document.title = view === null ? 'Legal Requests' : `${VIEWS[view] ?? view} · Legal Requests`;
   }, [view]);
 
   function content(): React.ReactElement {
@@ -100,11 +100,11 @@ export function App(): React.ReactElement {
       return (
         <div data-testid="no-identity" className="text-muted-foreground flex flex-col items-center gap-3 rounded-2xl border border-dashed px-6 py-16 text-center">
           <Activity className="size-8" aria-hidden="true" />
-          <p className="text-base">Elegí una identidad.</p>
+          <p className="text-base">Choose an identity.</p>
         </div>
       );
     }
-    // La clave por usuario y vista vuelve a pedir los datos al cambiar de identidad.
+    // The per-user, per-view key refetches the data when the identity changes.
     const key = `${me.id}-${view}`;
     if (view === 'simulator') return <SimulatorView key={key} withInbox={me.role !== 'admin'} />;
     if (view === 'my-requests') return <MyRequestsView key={key} users={users} />;
@@ -118,7 +118,7 @@ export function App(): React.ReactElement {
   return (
     <div ref={start} tabIndex={-1} data-start="" className="min-h-dvh">
       <a href="#content" onClick={(ev) => { ev.preventDefault(); document.getElementById('content')?.focus(); }} className="bg-primary text-primary-foreground sr-only z-50 rounded-lg px-4 py-3 text-sm font-medium focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
-        Saltar al contenido
+        Skip to content
       </a>
       <header className="bg-background z-40 border-b md:sticky md:top-0">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
@@ -126,11 +126,11 @@ export function App(): React.ReactElement {
             <span className="bg-primary text-primary-foreground grid size-8 shrink-0 place-items-center rounded-lg">
               <Scale className="size-4" aria-hidden="true" />
             </span>
-            <h1 className="truncate text-base font-semibold tracking-tight">Pedidos a Legales</h1>
+            <h1 className="truncate text-base font-semibold tracking-tight">Legal Requests</h1>
             <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs font-medium">Demo</span>
           </div>
           <div className="flex w-full items-center gap-2 sm:w-auto">
-            <label htmlFor="identity" className="sr-only">Identidad</label>
+            <label htmlFor="identity" className="sr-only">Identity</label>
             <NativeSelect
               id="identity"
               data-testid="identity"
@@ -138,13 +138,13 @@ export function App(): React.ReactElement {
               onChange={(e) => { choose(e.target.value); }}
               className="min-w-0 flex-1 sm:w-72"
             >
-              <option value="">Elegí una identidad</option>
+              <option value="">Choose an identity</option>
               {users.map((u) => <option key={u.id} value={u.id}>{labelOf(u)}</option>)}
             </NativeSelect>
           </div>
         </div>
         {me === undefined ? null : (
-          <nav aria-label="Secciones" className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-2 sm:px-4">
+          <nav aria-label="Sections" className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-2 sm:px-4">
             {viewsOf(me.role).map((v) => {
               const Icon = ICONS[v] ?? Inbox;
               const active = view === v;

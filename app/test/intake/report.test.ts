@@ -14,7 +14,7 @@ const KEYS = [
   'referrals', 'events', 'evaluation',
 ];
 
-test('CA-S17: armarReporte devuelve las claves en orden y evaluacion solo si hay esperado', async () => {
+test('CA-S17: buildReport returns the keys in order, and evaluation only when there is an expected file', async () => {
   const empty: IntakeResult = {
     requests: [], merges: [], possibleDuplicates: [], referrals: [], events: [],
   };
@@ -30,7 +30,7 @@ test('CA-S17: armarReporte devuelve las claves en orden y evaluacion solo si hay
   assert.deepEqual(r.evaluation, evaluate(result, errors, expected!));
 });
 
-test('CA-S17: resumen(armarReporte(demo)) es igual al stdout de npm run demo-intake', async () => {
+test('CA-S17: overview(buildReport(demo)) equals the stdout of npm run demo-intake', async () => {
   const { messages, errors, expected } = await readInbox(DEMO);
   const result = processInbox(messages);
   const r = buildReport({ readMessages: messages.length, readErrors: errors, result, expected });

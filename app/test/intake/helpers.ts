@@ -19,12 +19,12 @@ export function message(partial: Partial<IncomingMessage> = {}): IncomingMessage
   };
 }
 
-// Arma un .eml con CRLF: cabeceras, línea en blanco y cuerpo.
+// Builds a .eml with CRLF: headers, blank line and body.
 export function eml(headers: string[], body: string): string {
   return [...headers, '', body, ''].join('\r\n');
 }
 
-// Un pedido armado a mano para probar las reglas de asociación sin base.
+// A hand-built request to test the association rules without a database.
 export interface RequestView {
   id: string; type: RequestType; requesters: readonly string[]; counterparty?: string;
   messages: readonly IncomingMessage[]; hashes: ReadonlySet<string>;
@@ -39,14 +39,14 @@ function requestOf(v: RequestView): Request {
   };
 }
 
-// Mayor Jaccard contra los mensajes del pedido y si comparte adjunto: lo mismo que calcula la base por SQL.
+// Highest Jaccard against the request's messages and whether it shares an attachment: the same the database computes via SQL.
 export function similarOf(c: { words: ReadonlySet<string>; hashes: ReadonlySet<string> }, v: RequestView): Similar {
   let j = 0;
   for (const x of v.messages) j = Math.max(j, jaccard(c.words, words(textOf(x))));
   return { requestId: v.id, jaccard: j, attachment: [...c.hashes].some((h) => v.hashes.has(h)) };
 }
 
-// Las consultas de asociar respondidas desde una lista de pedidos en orden de creación.
+// The associate queries answered from a list of requests in creation order.
 export function inMemory(views: readonly RequestView[]): AssociationQueries {
   return {
     threadRequest: (ids) => views.find((v) => v.messages.some((x) => ids.includes(x.sourceId)))?.id,

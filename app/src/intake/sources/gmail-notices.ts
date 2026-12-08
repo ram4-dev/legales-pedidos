@@ -6,9 +6,9 @@ export const EMPTY_PAUSE_MS = 1_000;
 export const FAILURE_PAUSE_MS = 10_000;
 export const PULL_CAP_MS = 30_000;
 
-export interface Notice { emailAddress: string; historyId: string }                 // historyId: solo dígitos
+export interface Notice { emailAddress: string; historyId: string }                 // historyId: digits only
 
-// Lo que lanza un Suscriptor. El mensaje es solo código y estado: nunca lleva cuerpo, URL, tokens, secretos ni nombres de recursos.
+// What a Subscriber throws. The message is only code and status: it never carries body, URL, tokens, secrets or resource names.
 export type PubSubErrorCode = 'network' | 'quota_or_server' | 'not_authorized' | 'permission' | 'not_exists' | 'http';
 export class PubSubError extends Error {
   override name = 'PubSubError';
@@ -24,30 +24,30 @@ export class PubSubError extends Error {
   }
 }
 
-export interface PubSubMessage { ackId: string; data: string }                     // data: base64 (estándar o URL) de {"emailAddress","historyId"}
+export interface PubSubMessage { ackId: string; data: string }                     // data: base64 (standard or URL) of {"emailAddress","historyId"}
 export interface Subscriber {
-  pull(max: number, signal: AbortSignal): Promise<PubSubMessage[]>;                 // [] = nada; lanza PubSubError; con señal abortada lanza señal.reason
+  pull(max: number, signal: AbortSignal): Promise<PubSubMessage[]>;                 // [] = nothing; throws PubSubError; with an aborted signal throws signal.reason
   ack(ackIds: readonly string[]): Promise<void>;
 }
 export interface WatchClient {
   account(): Promise<string>;                                                       // users.getProfile.emailAddress
-  watch(topic: string): Promise<{ expiration: number }>;                           // users.watch; expiración en epoch ms
+  watch(topic: string): Promise<{ expiration: number }>;                           // users.watch; expiration in epoch ms
 }
 export interface Continuous {
-  topic: string;                                                                   // opaco: se pasa tal cual a watch.watch
-  intervalMs: number;                                                             // respaldo y reintento de watch
+  topic: string;                                                                   // opaque: passed as is to watch.watch
+  intervalMs: number;                                                             // backup sync and watch retry
   subscriber: Subscriber; watch: WatchClient;
-  sync(): Promise<boolean>;                                                 // true = tanda guardada; false = falla transitoria ya informada (o corte); lanza = fatal
+  sync(): Promise<boolean>;                                                 // true = batch saved; false = transient failure already reported (or abort); throws = fatal
   now(): number; wait(ms: number, signal: AbortSignal): Promise<void>;
   output(text: string): void; error(text: string): void; signal: AbortSignal;
 }
 
-// Un aviso es un dato no confiable: parseo defensivo, null = ilegible.
+// A notice is untrusted data: defensive parsing, null = unreadable.
 export function decodeNotice(data: string): Notice | null {
   if (data === '') return null;
   let j: unknown;
   try {
-    j = JSON.parse(Buffer.from(data, 'base64').toString('utf8'));   // 'base64' de Node acepta el alfabeto estándar y el de URL
+    j = JSON.parse(Buffer.from(data, 'base64').toString('utf8'));   // Node's 'base64' accepts both the standard and the URL alphabet
   } catch {
     return null;
   }
@@ -62,14 +62,14 @@ export function pullCap(restMs: number): number {
   return Math.min(Math.max(restMs, 1_000), PULL_CAP_MS);
 }
 
-// El ciclo del modo continuo (05 §4.2): renovar el watch, sincronizar, pedir avisos y confirmarlos solo después de
-// guardar. Es un solo ciclo secuencial: no hay dos sincronizaciones a la vez ni hace falta ningún candado.
-// Vuelve solo al abortar la señal; lanza ante un error fatal.
+// The continuous-mode loop (05 §4.2): renew the watch, sync, pull notices and ack them only after
+// saving. It is a single sequential loop: there are never two syncs at once and no lock is needed.
+// Returns only when the signal aborts; throws on a fatal error.
 export async function runContinuous(c: Continuous): Promise<void> {
   const seconds = Math.round(c.intervalMs / 1000);
   const transient = (e: unknown) => (e as { transient?: unknown } | null)?.transient === true;
   const timedOut = (e: unknown) => e instanceof DOMException && e.name === 'TimeoutError';
-  // Solo los errores propios (GmailError, PubSubError: tienen `transitorio: boolean`) tienen mensaje cerrado; de los demás solo name y code.
+  // Only our own errors (GmailError, PubSubError: they have `transient: boolean`) have a fixed message; for the rest, only name and code.
   const text = (e: unknown) => typeof (e as { transient?: unknown } | null)?.transient === 'boolean' ? (e as Error).message : unexpectedError(e);
   const pause = async (ms: number) => {
     try {
@@ -86,17 +86,17 @@ export async function runContinuous(c: Continuous): Promise<void> {
     try {
       ownAccount ??= (await c.watch.account()).toLowerCase();
       const { expiration } = await c.watch.watch(c.topic);
-      c.output(`watch: vigente hasta ${new Date(expiration).toISOString()}`);
+      c.output(`watch: valid until ${new Date(expiration).toISOString()}`);
       nextRenewal = c.now() + RENEWAL_MS;
     } catch (e) {
       if (c.signal.aborted) return;
-      if (onStart && !transient(e)) throw e;                         // error de configuración
-      c.error(`${text(e)}; se reintenta en ${seconds} s`);
+      if (onStart && !transient(e)) throw e;                         // configuration error
+      c.error(`${text(e)}; retrying in ${seconds} s`);
       nextRenewal = c.now() + c.intervalMs;
     }
   }
 
-  // El plazo del respaldo se reinicia tras cualquier intento (éxito o falla transitoria).
+  // The backup deadline resets after any attempt (success or transient failure).
   async function sync(): Promise<boolean> {
     const ok = await c.sync();
     nextBackup = c.now() + c.intervalMs;
@@ -110,13 +110,13 @@ export async function runContinuous(c: Continuous): Promise<void> {
     } catch (e) {
       if (c.signal.aborted) return;
       if (!transient(e)) throw e;
-      c.error(`${text(e)}; los avisos se reentregarán`);
+      c.error(`${text(e)}; the notices will be redelivered`);
     }
   }
 
   await renew(true);
   if (c.signal.aborted) return;
-  await sync();                                                            // sincronización inicial, sin avisos en la mano
+  await sync();                                                            // initial sync, with no notices in hand
   for (;;) {
     if (c.signal.aborted) return;
     if (c.now() >= nextRenewal) {
@@ -130,12 +130,12 @@ export async function runContinuous(c: Continuous): Promise<void> {
     } catch (e) {
       if (c.signal.aborted) return;
       if (timedOut(e)) {
-        messages = [];                                                     // el tope del cliente venció: pull vacío
+        messages = [];                                                     // the client limit expired: empty pull
       } else if (transient(e)) {
-        c.error(`${text(e)}; se reintenta en ${FAILURE_PAUSE_MS / 1000} s`);
+        c.error(`${text(e)}; retrying in ${FAILURE_PAUSE_MS / 1000} s`);
         await pause(FAILURE_PAUSE_MS);
         if (c.signal.aborted) return;
-        if (c.now() >= nextBackup) await sync();                    // con Pub/Sub caído el respaldo corre igual; sin avisos, nada que confirmar
+        if (c.now() >= nextBackup) await sync();                    // with Pub/Sub down the backup sync still runs; with no notices, nothing to ack
         continue;
       } else {
         throw e;
@@ -156,22 +156,22 @@ export async function runContinuous(c: Continuous): Promise<void> {
         if (max === null || h > max) max = h;
       }
     }
-    if (own > 0) c.output(`avisos: ${own} recibidos (historyId máx ${max})`);
+    if (own > 0) c.output(`notices: ${own} received (max historyId ${max})`);
     for (const code of ['other_account', 'unreadable'] as const) {
-      if (ignored[code] > 0) c.output(`avisos: ${ignored[code]} ignorados (${code})`);
+      if (ignored[code] > 0) c.output(`notices: ${ignored[code]} ignored (${code})`);
     }
     const inHand = messages.map((m) => m.ackId);
-    if (own === 0 && c.now() < nextBackup) {                    // nada que sincronizar
+    if (own === 0 && c.now() < nextBackup) {                    // nothing to sync
       if (inHand.length === 0) await pause(EMPTY_PAUSE_MS);
       else await confirm(inHand);
       continue;
     }
     const saved = await sync();
     if (c.signal.aborted) return;
-    if (!saved) {                                                       // sin ack: se reentrega
+    if (!saved) {                                                       // no ack: it is redelivered
       await pause(FAILURE_PAUSE_MS);
       continue;
     }
-    await confirm(inHand);                                             // solo lo que ya estaba en la mano al empezar
+    await confirm(inHand);                                             // only what was already in hand at the start
   }
 }

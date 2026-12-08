@@ -70,7 +70,7 @@ export function evaluate(r: IntakeResult, errors: readonly ReadError[], e: Expec
     if (!bySource.has(o)) bySource.set(o, p);
   }
 
-  // Duplicados
+  // Duplicates
   const obtainedDup = new Set<string>();
   for (const f of r.merges) {
     if (f.reason !== 'duplicate') continue;
@@ -84,13 +84,13 @@ export function evaluate(r: IntakeResult, errors: readonly ReadError[], e: Expec
   }
   const c = count(obtainedDup, expectedDup);
 
-  // Posibles duplicados
+  // Possible duplicates
   const obtainedPos = new Set(
     r.possibleDuplicates.map((d) => key(d.sourceId, byId.get(d.candidate)?.messages[0] ?? d.candidate)),
   );
   const expectedPos = new Set(e.possibleDuplicates.map((d) => key(d.sourceId, d.sourceCandidate)));
 
-  // Faltantes al ingresar
+  // Missing at entry
   const obtainedMissing = new Set<string>();
   for (const p of r.requests) {
     const ev = r.events.find((x) => x.action === 'incomplete_request' && x.requestId === p.id);
@@ -103,24 +103,24 @@ export function evaluate(r: IntakeResult, errors: readonly ReadError[], e: Expec
   }
   const f = count(obtainedMissing, expectedMissing);
 
-  // Pedidos y diferencias
+  // Requests and differences
   const differences: Difference[] = [];
   const paired = new Set<Request>();
   for (const p of e.requests) {
     const source = expectedSource(p);
     const obtained = bySource.get(source);
     if (!obtained || paired.has(obtained)) {
-      differences.push({ source, problem: 'falta pedido' });
+      differences.push({ source, problem: 'missing request' });
       continue;
     }
     paired.add(obtained);
     differences.push(...differencesOf(source, obtained, p));
   }
   for (const p of r.requests) {
-    if (!paired.has(p)) differences.push({ source: sourceOf(p), requestId: p.id, problem: 'pedido sobrante' });
+    if (!paired.has(p)) differences.push({ source: sourceOf(p), requestId: p.id, problem: 'extra request' });
   }
 
-  // Errores de lectura
+  // Read errors
   const obtainedErr = new Set(errors.map((x) => key(x.file, x.reason)));
   const expectedErr = new Set(e.readErrors.map((x) => key(x.file, x.reason)));
 

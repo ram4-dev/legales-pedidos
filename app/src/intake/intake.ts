@@ -10,15 +10,15 @@ import { missingFields } from './validate.ts';
 import { associate } from './associate.ts';
 import { openBaseInMemory, readResult, RepoSqlite } from './base.ts';
 
-// Lo que el Intake necesita de la base. La implementación es SQL (base.ts): nada se carga entero en memoria.
+// What the Intake needs from the database. The implementation is SQL (base.ts): nothing is loaded whole into memory.
 export interface Lists {
   merges: Merge; possibleDuplicates: PossibleDuplicate; referrals: Referral; events: AuditEvent;
 }
 export interface Repo extends AssociationQueries {
   messageExists(sourceId: string): boolean;
   saveMessage(m: IncomingMessage, requestId: string): void;
-  messagesOf(requestId: string): IncomingMessage[];   // en orden de llegada
-  saveRequest(p: Request): void;                     // crea o reemplaza
+  messagesOf(requestId: string): IncomingMessage[];   // in arrival order
+  saveRequest(p: Request): void;                     // creates or replaces
   nextId(): string;
   wasReferred(requestId: string): boolean;
   add<K extends keyof Lists>(list: K, x: Lists[K]): void;
@@ -45,7 +45,7 @@ function emit(r: Repo, m: IncomingMessage, requestId: string, action: AuditActio
   r.add('events', { at: m.receivedAt, actor: 'intake', requestId, action, detail });
 }
 
-// Emite pedido_incompleto. El pedido de datos al solicitante (texto y canal) lo arma Notificaciones a partir de ese hecho.
+// Emits incomplete_request. Notifications builds the data request to the requester (text and channel) from that event.
 function markIncomplete(r: Repo, m: IncomingMessage, p: Request): void {
   emit(r, m, p.id, 'incomplete_request', { fields: [...p.missing] });
 }
@@ -79,39 +79,39 @@ function createRequest(r: Repo, m: IncomingMessage, id: string, possible?: { can
 }
 
 function applyExisting(r: Repo, m: IncomingMessage, request: Request, reason: MergeReason, confidence: number): void {
-  // 1. Asociar el mensaje.
+  // 1. Associate the message.
   const attachmentCountBefore = request.attachments.length;
   request.messages.push(m.sourceId);
   request.attachments.push(...noRepeat(m.attachments, request.attachments));
   r.add('merges', { requestId: request.id, sourceId: m.sourceId, reason, confidence });
   emit(r, m, request.id, 'message_associated', { sourceId: m.sourceId, channel: m.channel, requester: m.sender, reason, confidence });
-  // 2. Sumar al remitente si no era solicitante (hilo o duplicado).
+  // 2. Add the sender if they were not a requester (thread or duplicate).
   if (!request.requesters.includes(m.sender)) {
     request.requesters.push(m.sender);
     emit(r, m, request.id, 'requester_added', { requester: m.sender, reason, confidence });
   }
-  // 3. Reclasificar solo si es desconocido.
+  // 3. Reclassify only if unknown.
   const before = [...request.missing];
   let beforeForCompleted: FieldName[] = before;
   if (request.type === 'unknown') {
     const fresh = classify(r.messagesOf(request.id).map(textOf).join('\n'));
     if (fresh !== 'unknown') {
-      // Los faltantes del tipo recién fijado, con los datos que había antes de este mensaje.
+      // The missing fields of the newly set type, with the data there was before this message.
       beforeForCompleted = [...before, ...missingFields(fresh, request.fields, attachmentCountBefore)];
       request.type = fresh;
     }
   }
-  // 4. Campos nuevos, sin pisar.
+  // 4. New fields, without overwriting.
   const extracted = extractFields(textOf(m));
   for (const k of Object.keys(extracted) as ExtractableField[]) {
     const value = extracted[k];
     if (value !== undefined && request.fields[k] === undefined) (request.fields as Fields)[k] = value;
   }
-  // 5. Revalidar.
+  // 5. Revalidate.
   request.missing = missingFields(request.type, request.fields, request.attachments.length);
   const completed = beforeForCompleted.filter((f, i, a) => a.indexOf(f) === i && !request.missing.includes(f));
   if (completed.length > 0) emit(r, m, request.id, 'data_completed', { sourceId: m.sourceId, reason, fields: completed });
-  // 6. Estado, derivación y avisos.
+  // 6. Status, referral and notices.
   if (request.missing.length === 0) {
     request.status = 'received';
     refer(r, m, request);
@@ -126,7 +126,7 @@ export type MessageStep =
   | { kind: 'processed'; sourceId: string; requestId: string }
   | { kind: 'already_processed'; sourceId: string };
 
-// Procesa una tanda contra lo que ya está en la base. Cada mensaje ve lo que dejaron los anteriores de la misma tanda.
+// Processes a batch against what is already in the database. Each message sees what the earlier ones in the same batch left.
 export function advance(r: Repo, messages: readonly IncomingMessage[]): MessageStep[] {
   const steps: MessageStep[] = [];
   for (const m of [...messages].sort(compare)) {
@@ -150,7 +150,7 @@ export function advance(r: Repo, messages: readonly IncomingMessage[]): MessageS
   return steps;
 }
 
-// La bandeja de demo usa el mismo motor, con una base en memoria que se descarta al terminar.
+// The demo inbox uses the same engine, with an in-memory database that is discarded at the end.
 export function processInbox(messages: readonly IncomingMessage[]): IntakeResult {
   const db = openBaseInMemory();
   try {

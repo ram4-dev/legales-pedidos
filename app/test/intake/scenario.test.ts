@@ -6,23 +6,23 @@ import { evaluate } from '../../src/intake/evaluate.ts';
 import { processInbox } from '../../src/intake/intake.ts';
 import type { FieldName } from '../../src/intake/types.ts';
 
-// E2E de disco: la bandeja de demo leída, procesada y evaluada (CA-1 a CA-21 y CA-23, 04 «Bandeja de demo»).
+// Disk E2E: the demo inbox read, processed and evaluated (CA-1 to CA-21 and CA-23, 04 "Demo inbox").
 
 
 async function run() {
   const { messages, errors, expected } = await readInbox(DEMO);
   const result = processInbox(messages);
-  assert.ok(expected, 'la demo trae esperado.json');
+  assert.ok(expected, 'the demo has expected.json');
   return { messages, errors, expected, result, evaluation: evaluate(result, errors, expected) };
 }
 
-test('CA-1…CA-5: lee 19 mensajes y 1 error (c08 autor_desconocido); m03 y c03 con el mismo sha256; m05, m10 y c06 con hiloOrigen', async () => {
+test('CA-1…CA-5: reads 19 messages and 1 error (c08 unknown_author); m03 and c03 with the same sha256; m05, m10 and c06 with sourceThread', async () => {
   const { messages, errors } = await readInbox(DEMO);
   assert.equal(messages.length, 19);
   assert.deepEqual(errors, [{ file: 'chat/c08.json', reason: 'unknown_author' }]);
   const by = (id: string) => {
     const m = messages.find((x) => x.sourceId === id);
-    assert.ok(m, `falta ${id}`);
+    assert.ok(m, `missing ${id}`);
     return m;
   };
   assert.equal(by('m03@empresa.test').attachments[0]?.sha256, by('chat:c03').attachments[0]?.sha256);
@@ -38,7 +38,7 @@ test('CA-1…CA-5: lee 19 mensajes y 1 error (c08 autor_desconocido); m03 y c03 
   assert.ok(messages.every((m) => m.sender.endsWith('@empresa.test')));
 });
 
-test('CA-7…CA-21: 11 pedidos P-0001..P-0011; fusiones 4 duplicado (m11 incluido), 3 hilo, 1 id_en_asunto; 1 posible duplicado; 9 derivaciones; 6 con faltantes al ingresar; incompletos P-0009 y P-0011', async () => {
+test('CA-7…CA-21: 11 requests P-0001..P-0011; merges 4 duplicate (m11 included), 3 thread, 1 id_in_subject; 1 possible duplicate; 9 referrals; 6 with missing fields at entry; incomplete P-0009 and P-0011', async () => {
   const { result: r } = await run();
   assert.deepEqual(r.requests.map((p) => p.id), Array.from({ length: 11 }, (_, i) => `P-${String(i + 1).padStart(4, '0')}`));
   assert.deepEqual(r.requests.map((p) => p.messages[0]), [
@@ -66,7 +66,7 @@ test('CA-7…CA-21: 11 pedidos P-0001..P-0011; fusiones 4 duplicado (m11 incluid
   const incomplete = r.events.filter((e) => e.action === 'incomplete_request');
   assert.deepEqual(incomplete.map((e) => e.requestId), Object.keys(withMissing));
   for (const e of incomplete) assert.deepEqual(e.detail.fields, withMissing[e.requestId], e.requestId);
-  assert.ok(!('notices' in r));   // los pedidos de datos los redacta Notificaciones
+  assert.ok(!('notices' in r));   // Notifications writes the data requests
 
   assert.equal(r.referrals.length, 9);
   assert.equal(new Set(r.referrals.map((d) => d.requestId)).size, 9);
@@ -76,7 +76,7 @@ test('CA-7…CA-21: 11 pedidos P-0001..P-0011; fusiones 4 duplicado (m11 incluid
   assert.equal(r.requests.find((p) => p.id === 'P-0011')?.type, 'unknown');
 });
 
-test('CA-23: evaluación con precisión y recall de duplicados y faltantes = 1, sin diferencias, errores coinciden; dos corridas dan el mismo JSON', async () => {
+test('CA-23: evaluation with duplicate and missing-field precision and recall = 1, no differences, errors match; two runs give the same JSON', async () => {
   const a = await run();
   const ev = a.evaluation;
   assert.deepEqual(ev.requests.differences, []);

@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label.tsx';
 import { cn } from '@/lib/utils.ts';
 import { STATUSES } from '@/texts.ts';
 
-// Tono por estado; el texto siempre va escrito, nunca solo el color.
+// Tone per status; the text is always written out, never just the color.
 const TONES: Readonly<Record<string, string>> = {
   incomplete: 'bg-amber-soft text-amber border-amber/25',
   received: 'bg-muted text-muted-foreground border-border',
@@ -26,7 +26,7 @@ export function StatusBadge({ status, className }: { status: string | undefined;
   );
 }
 
-// Select nativo con el estilo de los componentes: accesible con teclado y lector, y fácil de automatizar.
+// Native select styled like the components: works with keyboard and screen reader, and is easy to automate.
 export function NativeSelect({ className, children, ...props }: React.ComponentProps<'select'>): React.ReactElement {
   return (
     <div className={cn('relative', className)}>
@@ -51,8 +51,8 @@ export function Field({ id, label, helper, children, className }: { id: string; 
   );
 }
 
-// El botón queda deshabilitado hasta que termina la acción y conserva su texto.
-// El spinner aparece recién a los 150 ms, para que una respuesta rápida no parpadee.
+// The button stays disabled until the action finishes and keeps its text.
+// The spinner only shows after 150 ms, so a fast response does not flicker.
 export function ActionButton({ onAction, children, disabled, type = 'button', ...props }: Omit<React.ComponentProps<typeof Button>, 'onClick'> & { onAction: () => Promise<void> }): React.ReactElement {
   const [busy, setBusy] = React.useState(false);
   const [spinning, setSpinning] = React.useState(false);
@@ -100,14 +100,14 @@ export function Data({ label, children, field }: { label: string; children: Reac
   );
 }
 
-// Fechas en el idioma del navegador, con la ISO completa como dato de la etiqueta <time>.
+// Dates in the browser's language, with the full ISO as the <time> tag's data.
 const DATE_FORMAT = new Intl.DateTimeFormat(navigator.languages as string[], { dateStyle: 'short', timeStyle: 'short' });
 export function DateTime({ iso, className }: { iso: string; className?: string }): React.ReactElement {
   const d = new Date(iso);
   return <time dateTime={iso} title={iso} className={className}>{Number.isNaN(d.getTime()) ? iso : DATE_FORMAT.format(d)}</time>;
 }
 
-// Número y unidad nunca quedan en renglones distintos.
+// Number and unit never end up on different lines.
 export const withUnit = (n: number, unit: string): string => `${n.toLocaleString(navigator.languages as string[])}\u00a0${unit}`;
 
 export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

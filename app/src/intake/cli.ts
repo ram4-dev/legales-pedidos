@@ -49,7 +49,7 @@ async function main(argv: string[]): Promise<void> {
       await writeFile(resolve(args.output), JSON.stringify(report, null, 2) + '\n');
     } catch (e) {
       const code = e instanceof Error && 'code' in e ? String(e.code) : 'unknown';
-      console.error(`No se pudo escribir ${args.output}: ${code}`);
+      console.error(`Could not write ${args.output}: ${code}`);
       process.exitCode = 1;
     }
   }

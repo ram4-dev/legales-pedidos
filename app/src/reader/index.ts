@@ -30,7 +30,7 @@ function validAction(source: Source, action: unknown): boolean {
   }
 }
 
-// Valida lo que el módulo necesita para ordenar y deduplicar: origen, id, fecha y acción. No mira los demás campos.
+// Validates what the module needs to sort and deduplicate: source, id, date and action. Ignores the other fields.
 function isValid(source: Source, event: unknown): boolean {
   if (typeof event !== 'object' || event === null) return false;
   const h = event as Record<string, unknown>;

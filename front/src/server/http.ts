@@ -6,7 +6,7 @@ import { resend } from './proxy.ts';
 
 export interface ServerOptions {
   readonly port: number;
-  readonly app: string;          // origen del servicio app (/api/* y /pedidos/*)
+  readonly app: string;          // origin of the app service (/api/* and /requests/*)
   readonly proxyTimeMs?: number;
   readonly notify?: (line: string) => void;
 }
@@ -21,7 +21,7 @@ function json(res: ServerResponse, status: number, body: Buffer): void {
 const BODY_404 = Buffer.from(JSON.stringify({ error: 'not found' }));
 const BODY_500 = Buffer.from(JSON.stringify({ error: 'internal error' }));
 
-// El front no conoce rutas: /api/* y /pedidos/* van a app, y sirve la interfaz compilada. La API de permisos es interna.
+// The front knows no routes: /api/* and /requests/* go to app, and it serves the built interface. The permissions API is internal.
 async function reply(req: IncomingMessage, res: ServerResponse, o: ServerOptions, notify: (line: string) => void): Promise<void> {
   try {
     const path = (req.url ?? '').split('?', 1)[0] ?? '';

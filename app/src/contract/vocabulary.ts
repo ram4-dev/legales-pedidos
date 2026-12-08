@@ -6,7 +6,7 @@ export type Channel = (typeof CHANNELS)[number];
 export const REQUEST_TYPES = ['nda', 'supplier', 'document_review', 'unknown'] as const;
 export type RequestType = (typeof REQUEST_TYPES)[number];
 export type KnownType = Exclude<RequestType, 'unknown'>;
-export const MERGE_REASONS = ['thread', 'id_in_subject', 'duplicate'] as const;   // id_en_asunto cubre asunto o texto
+export const MERGE_REASONS = ['thread', 'id_in_subject', 'duplicate'] as const;   // id_in_subject covers subject or text
 export type MergeReason = (typeof MERGE_REASONS)[number];
 export const INTAKE_ACTIONS = [
   'request_created', 'message_associated', 'requester_added', 'incomplete_request',
@@ -27,7 +27,7 @@ export function isStatusInTrack(e: ManagerStatus): e is StatusInTrack {
   return (STATUSES_IN_TRACK as readonly ManagerStatus[]).includes(e);
 }
 
-// Sin repetidos y en el orden de NOMBRES_CAMPO. Devuelve un array nuevo.
+// No duplicates, in FIELD_NAMES order. Returns a new array.
 export function normalizeMissing(xs: readonly Missing[]): readonly Missing[] {
   return FIELD_NAMES.filter((n) => xs.includes(n));
 }

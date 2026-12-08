@@ -40,7 +40,7 @@ function eventOf(c: ManagerCommand, to: ManagerStatus, at: string): ManagerEvent
   }
 }
 
-// Mock sin estado: cada respuesta sale del input o de datos ficticios fijos.
+// Stateless mock: every response comes from the input or from fixed fictitious data.
 export function createManager(o: { readonly now?: () => string } = {}): Manager & StatusRead {
   const now = o.now ?? (() => FIXED_NOW);
   return {

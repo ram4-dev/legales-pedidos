@@ -7,8 +7,8 @@ import type { Request } from './helpers.ts';
 const SECRET = 'secret-internal-5e1c';
 const NOT_FOUND = '{"error":"not found"}';
 
-// app no atiende nada interno: le pregunta a la API de permisos, que nunca le pide datos a app.
-test('app no atiende /interno/*: las viejas rutas de ficha y detalle y las de permisos dan el 404 único, firmadas o no', async () => {
+// app serves nothing internal: it asks the permissions API, which never asks app for data.
+test('app does not serve /internal/*: the old summary and detail routes and the permissions routes give the single 404, signed or not', async () => {
   const s = await launch();
   try {
     const a = await send(s.port, 'laura', { channel: 'chat', body: T_INC });
@@ -18,12 +18,12 @@ test('app no atiende /interno/*: las viejas rutas de ficha y detalle y las de pe
     const bytes = new TextEncoder().encode(JSON.stringify(body));
     const cases: [string, Request][] = [];
     for (const path of [`/internal/requests/${id}/summary`, `/internal/requests/${id}/detail`, EVENTS_PATH]) {
-      cases.push([`${path} sin firma`, { path, xUser: 'carla' }]);
-      cases.push([`${path} firmada`, { path, headers: { [SIGNATURE_HEADER]: await signRequest(SECRET, 'GET', path) } }]);
+      cases.push([`${path} unsigned`, { path, xUser: 'carla' }]);
+      cases.push([`${path} signed`, { path, headers: { [SIGNATURE_HEADER]: await signRequest(SECRET, 'GET', path) } }]);
     }
     for (const path of [VISIBLE_PATH, ACCESS_PATH, FIELDS_PATH]) {
-      cases.push([`${path} sin firma`, { method: 'POST', path, body }]);
-      cases.push([`${path} firmada`, { method: 'POST', path, body, headers: { [SIGNATURE_HEADER]: await signWithBody(SECRET, 'POST', path, bytes) } }]);
+      cases.push([`${path} unsigned`, { method: 'POST', path, body }]);
+      cases.push([`${path} signed`, { method: 'POST', path, body, headers: { [SIGNATURE_HEADER]: await signWithBody(SECRET, 'POST', path, bytes) } }]);
     }
     for (const [name, p] of cases) {
       const r = await request(s.port, p);

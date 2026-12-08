@@ -1,6 +1,6 @@
 import type { Fields, FieldName, RequestType } from './types.ts';
 
-// Campos mínimos por tipo (Q2, supuesto a validar con Legales). El orden importa.
+// Minimum fields per type (Q2, an assumption to validate with Legal). Order matters.
 export const MIN_FIELDS: Readonly<Record<RequestType, readonly FieldName[]>> = {
   nda: ['counterparty', 'purpose'],
   supplier: ['counterparty', 'purpose', 'service_scope', 'term'],

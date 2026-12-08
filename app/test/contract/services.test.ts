@@ -55,7 +55,7 @@ async function closedPort(): Promise<string> {
   return url;
 }
 
-test('CA-H1: servicios.ts exporta el header de firma, la ventana, la variable, el tiempo máximo y las rutas internas de permisos, con el cursor codificado', () => {
+test('CA-H1: services.ts exports the signature header, the window, the variable, the max time and the internal permissions paths, with the cursor encoded', () => {
   assert.equal(SIGNATURE_HEADER, 'x-service-signature');
   assert.equal(SIGNATURE_WINDOW_S, 60);
   assert.equal(SECRET_ENV, 'SERVICES_SECRET');
@@ -66,13 +66,13 @@ test('CA-H1: servicios.ts exporta el header de firma, la ventana, la variable, e
   assert.equal(eventsPath('permissions:3'), '/internal/permissions/events?since=permissions%3A3');
 });
 
-test('CA-H2: un 404 del otro servicio es rechazado, nunca una respuesta', async () => {
+test('CA-H2: a 404 from the other service is rejected, never a response', async () => {
   await withServer(json(404, { error: 'not found' }), async (s) => {
     assert.deepEqual(await callInternal({ url: s.url, secret: SECRET }, EVENTS_PATH), { kind: 'failure', failure: 'rejected' });
   });
 });
 
-test('CA-H5: lecturaHechosPermisos acepta ok y cursor_invalido y rechaza hechos con otra forma o una clave de más', () => {
+test('CA-H5: permissionsEventRead accepts ok and invalid_cursor and rejects events with another shape or an extra key', () => {
   assert.deepEqual(permissionsEventRead({ kind: 'invalid_cursor' }), { kind: 'invalid_cursor' });
   const ok = { kind: 'ok', events: [EVENT, { ...EVENT, id: 'permissions:2', user: null, action: 'access_denied' }], cursor: 'permissions:2' };
   const r = permissionsEventRead(ok);
@@ -81,18 +81,18 @@ test('CA-H5: lecturaHechosPermisos acepta ok y cursor_invalido y rechaza hechos 
   assert.deepEqual(permissionsEventRead({ kind: 'ok', events: [], cursor: null }), { kind: 'ok', events: [], cursor: null });
   const withIt = (c: Record<string, unknown>): unknown => ({ kind: 'ok', events: [{ ...EVENT, ...c }], cursor: 'permissions:1' });
   const cases: readonly (readonly [string, unknown])[] = [
-    ['no es objeto', null], ['clase desconocida', { kind: 'x' }], ['hechos no es lista', { kind: 'ok', events: {}, cursor: null }],
-    ['cursor numérico', { kind: 'ok', events: [], cursor: 3 }], ['cursor ausente', { kind: 'ok', events: [] }],
-    ['séptima clave', withIt({ body: TRAP })], ['falta una clave', { kind: 'ok', events: [{ id: 'permissions:1', source: 'permissions', at: EVENT.at, requestId: 'P-1', user: null }], cursor: null }],
-    ['id de otro origen', withIt({ id: 'intake:1' })], ['id mal formado', withIt({ id: 'permissions:0' })], ['id numérico', withIt({ id: 1 })],
-    ['origen distinto', withIt({ source: 'manager' })], ['en no es fecha', withIt({ at: 'yesterday' })], ['en numérico', withIt({ at: 5 })],
-    ['pedidoId numérico', withIt({ requestId: 4 })], ['pedidoId vacío', withIt({ requestId: '' })], ['pedidoId fuera de formato', withIt({ requestId: 'P-1' })], ['usuario numérico', withIt({ user: 4 })], ['accion desconocida', withIt({ action: 'deleted' })],
-    ['hecho no es objeto', { kind: 'ok', events: ['x'], cursor: null }],
+    ['not an object', null], ['unknown kind', { kind: 'x' }], ['events is not a list', { kind: 'ok', events: {}, cursor: null }],
+    ['numeric cursor', { kind: 'ok', events: [], cursor: 3 }], ['missing cursor', { kind: 'ok', events: [] }],
+    ['seventh key', withIt({ body: TRAP })], ['a key is missing', { kind: 'ok', events: [{ id: 'permissions:1', source: 'permissions', at: EVENT.at, requestId: 'P-1', user: null }], cursor: null }],
+    ['id from another source', withIt({ id: 'intake:1' })], ['malformed id', withIt({ id: 'permissions:0' })], ['numeric id', withIt({ id: 1 })],
+    ['different source', withIt({ source: 'manager' })], ['at is not a date', withIt({ at: 'yesterday' })], ['numeric at', withIt({ at: 5 })],
+    ['numeric requestId', withIt({ requestId: 4 })], ['empty requestId', withIt({ requestId: '' })], ['malformed requestId', withIt({ requestId: 'P-1' })], ['numeric user', withIt({ user: 4 })], ['unknown action', withIt({ action: 'deleted' })],
+    ['event is not an object', { kind: 'ok', events: ['x'], cursor: null }],
   ];
   for (const [d, e] of cases) assert.equal(permissionsEventRead(e), undefined, d);
 });
 
-test('CA-H6: llamarInterno hace GET firmado y clasifica puerto cerrado, silencio, cuerpo colgado, 404, 500, JSON inválido y secreto vacío sin rechazar', async () => {
+test('CA-H6: callInternal sends a signed GET and classifies closed port, silence, hanging body, 404, 500, invalid JSON and empty secret without rejecting', async () => {
   await withServer(json(200, { to: 1 }), async (s) => {
     assert.deepEqual(await callInternal({ url: s.url, secret: SECRET }, '/x?y=1'), { kind: 'ok', body: { to: 1 } });
     assert.equal(s.received.length, 1);
@@ -102,8 +102,8 @@ test('CA-H6: llamarInterno hace GET firmado y clasifica puerto cerrado, silencio
   });
   assert.deepEqual(await callInternal({ url: await closedPort(), secret: SECRET }, '/x'), { kind: 'failure', failure: 'no_response' });
   const slow: readonly (readonly [string, Handler])[] = [
-    ['silence', () => { /* nunca contesta */ }],
-    ['cuerpo colgado', (_req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.write('{"a":'); }],
+    ['silence', () => { /* never answers */ }],
+    ['hanging body', (_req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.write('{"a":'); }],
   ];
   for (const [d, m] of slow) {
     await withServer(m, async (s) => {
@@ -117,7 +117,7 @@ test('CA-H6: llamarInterno hace GET firmado y clasifica puerto cerrado, silencio
       assert.deepEqual(await callInternal({ url: s.url, secret: SECRET }, '/x'), { kind: 'failure', failure: 'rejected' }, String(status));
     });
   }
-  await withServer((_req, res) => { res.writeHead(200); res.end('no es json'); }, async (s) => {
+  await withServer((_req, res) => { res.writeHead(200); res.end('not json'); }, async (s) => {
     assert.deepEqual(await callInternal({ url: s.url, secret: SECRET }, '/x'), { kind: 'failure', failure: 'outside_contract' });
   });
   await withServer(json(200, {}), async (s) => {
@@ -126,7 +126,7 @@ test('CA-H6: llamarInterno hace GET firmado y clasifica puerto cerrado, silencio
   });
 });
 
-test('CA-H7: llamarInterno no sigue un 302 y el segundo servidor no recibe nada', async () => {
+test('CA-H7: callInternal does not follow a 302 and the second server receives nothing', async () => {
   await withServer(json(200, { kind: 'not_exists' }), async (destination) => {
     await withServer((_req, res) => { res.writeHead(302, { location: `${destination.url}/stolen` }); res.end(); }, async (source) => {
       assert.deepEqual(await callInternal({ url: source.url, secret: SECRET }, '/x'), { kind: 'failure', failure: 'no_response' });
@@ -136,7 +136,7 @@ test('CA-H7: llamarInterno no sigue un 302 y el segundo servidor no recibe nada'
   });
 });
 
-test('CA-H8: fuenteHechosHttp pide los hechos con el cursor en la query, devuelve la lectura validada y rechaza con permisos: <falla>', async () => {
+test('CA-H8: httpEventSource asks for events with the cursor in the query, returns the validated read and rejects with permissions: <failure>', async () => {
   const read = { kind: 'ok', events: [EVENT], cursor: 'permissions:1' };
   await withServer(json(200, read), async (s) => {
     const f = httpEventSource({ url: s.url, secret: SECRET });
@@ -156,7 +156,7 @@ test('CA-H8: fuenteHechosHttp pide los hechos con el cursor en la query, devuelv
   });
   const f = (url: string, timeMs?: number): EventSource<PermissionsEvent> => httpEventSource(timeMs === undefined ? { url, secret: SECRET } : { url, secret: SECRET, timeMs });
   await assert.rejects(f(await closedPort()).readSince(null), { message: 'permissions: no_response' });
-  await withServer(() => { /* silencio */ }, async (s) => {
+  await withServer(() => { /* silence */ }, async (s) => {
     await assert.rejects(f(s.url, 200).readSince(null), { message: 'permissions: timed_out' });
   });
   await withServer(json(404, { error: 'not found' }), async (s) => {
@@ -167,22 +167,22 @@ test('CA-H8: fuenteHechosHttp pide los hechos con el cursor en la query, devuelv
   });
 });
 
-test('CA-H8: fuenteHechosHttp cumple FuenteHechos<HechoPermisos> (typecheck)', () => {
+test('CA-H8: httpEventSource satisfies EventSource<PermissionsEvent> (typecheck)', () => {
   const source: EventSource<PermissionsEvent> = httpEventSource({ url: 'http://127.0.0.1:1', secret: SECRET });
   assert.equal(typeof source.readSince, 'function');
 });
 
-test('CA-H20: ni la falla de llamarInterno ni el error de fuenteHechosHttp contienen el secreto, la firma ni la URL', async () => {
+test('CA-H20: neither the callInternal failure nor the httpEventSource error contains the secret, the signature or the URL', async () => {
   const destinations: RunningServer[] = [];
   const urls: string[] = [await closedPort()];
-  const handlers: Handler[] = [json(404, {}), json(500, {}), (_q, r) => { r.writeHead(200); r.end('x'); }, () => { /* silencio */ }];
+  const handlers: Handler[] = [json(404, {}), json(500, {}), (_q, r) => { r.writeHead(200); r.end('x'); }, () => { /* silence */ }];
   const outputs: string[] = [];
   try {
     for (const m of handlers) { const s = await server(m); destinations.push(s); urls.push(s.url); }
     for (const url of urls) {
       const d = { url, secret: SECRET, timeMs: 200 };
       const l = await callInternal(d, EVENTS_PATH);
-      const e = await httpEventSource(d).readSince(null).then(() => 'sin error', (x: unknown) => (x instanceof Error ? x.message : String(x)));
+      const e = await httpEventSource(d).readSince(null).then(() => 'no error', (x: unknown) => (x instanceof Error ? x.message : String(x)));
       for (const output of [JSON.stringify(l), e]) {
         assert.ok(!output.includes(SECRET), output);
         assert.ok(!output.includes(url), output);
@@ -206,7 +206,7 @@ const T0 = 1765100000;
 const PATH_0 = '/internal/requests/P-0004/summary';
 const SIGNATURE_0 = 't=1765100000,f=f2be1fca2c30598596327ca02ccc760a73501feada01638425768a1a5512d22d';
 
-test('CA-H25: firmarPedido da t=<t>,f=<hex> igual a createHmac sobre v1, método, ruta y t, sin el secreto, y rechaza con secreto vacío', async () => {
+test('CA-H25: signRequest gives t=<t>,f=<hex> equal to createHmac over v1, method, path and t, without the secret, and rejects with an empty secret', async () => {
   assert.equal(await signRequest(SECRET, 'GET', PATH_0, T0), SIGNATURE_0);
   const expected = createHmac('sha256', SECRET).update(`v1\nGET\n${PATH_0}\n${T0}`).digest('hex');
   assert.equal(SIGNATURE_0, `t=${T0},f=${expected}`);
@@ -217,54 +217,54 @@ test('CA-H25: firmarPedido da t=<t>,f=<hex> igual a createHmac sobre v1, método
   await assert.rejects(signRequest('', 'GET', '/x', 1));
 });
 
-test('CA-H26: verificarFirma acepta solo el formato exacto del mismo pedido dentro de ±60 s y da invalida sin rechazar en cualquier otro caso', async () => {
+test('CA-H26: verifySignature accepts only the exact format of the same request within ±60 s and gives invalid without rejecting in any other case', async () => {
   const f = SIGNATURE_0.split('f=')[1] ?? '';
   const table: readonly (readonly [string, unknown, string, string, number, string, SignatureVerification])[] = [
-    ['válida en t', SIGNATURE_0, 'GET', PATH_0, T0, SECRET, 'valid'],
-    ['válida en t + 60', SIGNATURE_0, 'GET', PATH_0, T0 + 60, SECRET, 'valid'],
-    ['válida en t - 60', SIGNATURE_0, 'GET', PATH_0, T0 - 60, SECRET, 'valid'],
+    ['valid at t', SIGNATURE_0, 'GET', PATH_0, T0, SECRET, 'valid'],
+    ['valid at t + 60', SIGNATURE_0, 'GET', PATH_0, T0 + 60, SECRET, 'valid'],
+    ['valid at t - 60', SIGNATURE_0, 'GET', PATH_0, T0 - 60, SECRET, 'valid'],
     ['undefined', undefined, 'GET', PATH_0, T0, SECRET, 'invalid'],
     ['empty', '', 'GET', PATH_0, T0, SECRET, 'invalid'],
     ['list', [SIGNATURE_0], 'GET', PATH_0, T0, SECRET, 'invalid'],
     ['repeated', `${SIGNATURE_0}, ${SIGNATURE_0}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
-    ['espacio antes', ` ${SIGNATURE_0}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
-    ['espacio después', `${SIGNATURE_0} `, 'GET', PATH_0, T0, SECRET, 'invalid'],
-    ['todo en mayúsculas', SIGNATURE_0.toUpperCase(), 'GET', PATH_0, T0, SECRET, 'invalid'],
-    ['f en mayúsculas', `t=${T0},f=${f.toUpperCase()}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
-    ['orden f,t', `f=${f},t=${T0}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
-    ['campo de más', `${SIGNATURE_0},x=1`, 'GET', PATH_0, T0, SECRET, 'invalid'],
-    ['t negativo', `t=-${T0},f=${f}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
+    ['leading space', ` ${SIGNATURE_0}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
+    ['trailing space', `${SIGNATURE_0} `, 'GET', PATH_0, T0, SECRET, 'invalid'],
+    ['all uppercase', SIGNATURE_0.toUpperCase(), 'GET', PATH_0, T0, SECRET, 'invalid'],
+    ['uppercase f', `t=${T0},f=${f.toUpperCase()}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
+    ['order f,t', `f=${f},t=${T0}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
+    ['extra field', `${SIGNATURE_0},x=1`, 'GET', PATH_0, T0, SECRET, 'invalid'],
+    ['negative t', `t=-${T0},f=${f}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
     ['t decimal', `t=${T0}.0,f=${f}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
-    ['t científico', `t=1.7651e9,f=${f}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
-    ['t con ceros a la izquierda', `t=0${T0},f=${f}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
-    ['t con 13 dígitos', `t=1765100000000,f=${f}`, 'GET', PATH_0, 1765100000000, SECRET, 'invalid'],
-    ['f de 63', `t=${T0},f=${f.slice(0, -1)}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
-    ['f de 65', `t=${T0},f=${f}0`, 'GET', PATH_0, T0, SECRET, 'invalid'],
-    ['otro método', SIGNATURE_0, 'HEAD', PATH_0, T0, SECRET, 'invalid'],
-    ['otra ruta', SIGNATURE_0, 'GET', '/internal/requests/P-0004/detail', T0, SECRET, 'invalid'],
-    ['misma ruta con query', SIGNATURE_0, 'GET', `${PATH_0}?x=1`, T0, SECRET, 'invalid'],
-    ['t cambiado con el mismo f', `t=${T0 + 1},f=${f}`, 'GET', PATH_0, T0 + 1, SECRET, 'invalid'],
-    ['otro secreto', SIGNATURE_0, 'GET', PATH_0, T0, 'other-secret', 'invalid'],
-    ['ahora = t + 61', SIGNATURE_0, 'GET', PATH_0, T0 + 61, SECRET, 'invalid'],
-    ['ahora = t - 61', SIGNATURE_0, 'GET', PATH_0, T0 - 61, SECRET, 'invalid'],
-    ['secreto vacío', SIGNATURE_0, 'GET', PATH_0, T0, '', 'invalid'],
+    ['scientific t', `t=1.7651e9,f=${f}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
+    ['t with leading zeros', `t=0${T0},f=${f}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
+    ['t with 13 digits', `t=1765100000000,f=${f}`, 'GET', PATH_0, 1765100000000, SECRET, 'invalid'],
+    ['f of 63', `t=${T0},f=${f.slice(0, -1)}`, 'GET', PATH_0, T0, SECRET, 'invalid'],
+    ['f of 65', `t=${T0},f=${f}0`, 'GET', PATH_0, T0, SECRET, 'invalid'],
+    ['other method', SIGNATURE_0, 'HEAD', PATH_0, T0, SECRET, 'invalid'],
+    ['other path', SIGNATURE_0, 'GET', '/internal/requests/P-0004/detail', T0, SECRET, 'invalid'],
+    ['same path with query', SIGNATURE_0, 'GET', `${PATH_0}?x=1`, T0, SECRET, 'invalid'],
+    ['t changed with the same f', `t=${T0 + 1},f=${f}`, 'GET', PATH_0, T0 + 1, SECRET, 'invalid'],
+    ['other secret', SIGNATURE_0, 'GET', PATH_0, T0, 'other-secret', 'invalid'],
+    ['now = t + 61', SIGNATURE_0, 'GET', PATH_0, T0 + 61, SECRET, 'invalid'],
+    ['now = t - 61', SIGNATURE_0, 'GET', PATH_0, T0 - 61, SECRET, 'invalid'],
+    ['empty secret', SIGNATURE_0, 'GET', PATH_0, T0, '', 'invalid'],
   ];
   for (const [d, value, method, path, now, secret, expected] of table) {
     assert.equal(await verifySignature(value, secret, method, path, now), expected, d);
   }
 });
 
-test('CA-H27: llamarInterno firma la ruta tal como llega a req.url, también con barras codificadas, no ASCII, query y ..', async () => {
+test('CA-H27: callInternal signs the path exactly as it reaches req.url, also with encoded slashes, non-ASCII, query and ..', async () => {
   await withServer(json(200, {}), async (s) => {
     const paths = ['/internal/requests/P-0004/summary', '/internal/requests/a%2Fb/summary', `/internal/requests/${encodeURIComponent('ñ x')}/detail`, eventsPath('permissions:3'), '/internal/requests/../summary', `${EVENTS_PATH}?`, `${EVENTS_PATH}?#f`];
     for (const r of paths) assert.deepEqual(await callInternal({ url: s.url, secret: SECRET }, r), { kind: 'ok', body: {} }, r);
     assert.deepEqual(s.received.map((r) => r.verification), paths.map(() => 'valid'));
     assert.equal(s.received[4]?.url, '/internal/summary');
-    assert.equal(s.received[5]?.url, `${EVENTS_PATH}?`);   // query vacía: el ? viaja y tiene que estar firmado
+    assert.equal(s.received[5]?.url, `${EVENTS_PATH}?`);   // empty query: the ? travels and must be signed
   });
 });
 
-test('CA-H28: llamarInterno y fuenteHechosHttp no mandan el secreto en ningún header ni en la URL, y el contrato no menciona x-secreto-servicio', async () => {
+test('CA-H28: callInternal and httpEventSource do not send the secret in any header or in the URL, and the contract does not mention x-secret-service', async () => {
   await withServer(json(200, { kind: 'invalid_cursor' }), async (s) => {
     await callInternal({ url: s.url, secret: SECRET }, EVENTS_PATH);
     await httpEventSource({ url: s.url, secret: SECRET }).readSince('permissions:2');
@@ -283,7 +283,7 @@ test('CA-H28: llamarInterno y fuenteHechosHttp no mandan el secreto en ningún h
   }
 });
 
-test('CA-H19: verificarFirma usa crypto.subtle.verify y nunca calcula la firma esperada para compararla a mano', () => {
+test('CA-H19: verifySignature uses crypto.subtle.verify and never computes the expected signature to compare it by hand', () => {
   const source = readFileSync(new URL('../../../contract/src/services.ts', import.meta.url), 'utf8');
   const i = source.indexOf('export async function verifySignature');
   assert.notEqual(i, -1);
@@ -292,7 +292,7 @@ test('CA-H19: verificarFirma usa crypto.subtle.verify y nunca calcula la firma e
   for (const forbidden of ['crypto.subtle.sign(', 'hex(', '.includes(']) assert.ok(!body.includes(forbidden), forbidden);
 });
 
-test('CA-H19: la versión de Node compara HMAC en tiempo constante (24.15 o más en la 24, o 26 o más)', () => {
+test('CA-H19: the Node version compares HMAC in constant time (24.15 or later on 24, or 26 or later)', () => {
   const [major = 0, minor = 0] = process.versions.node.split('.').map(Number);
-  assert.ok(major >= 26 || (major === 24 && minor >= 15), 'subtle.verify de HMAC compara con memcmp en esta versión de Node; usar 26 o superior');
+  assert.ok(major >= 26 || (major === 24 && minor >= 15), 'HMAC subtle.verify compares with memcmp on this Node version; use 26 or later');
 });

@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-// Cada ancho levanta sus tres servicios (app, permisos y front) con el estado vacío y puertos propios.
-// Solo el Chromium de Playwright: nada de navegadores personales.
+// Each width starts its own three services (app, permissions and front) with empty state and their own ports.
+// Only Playwright's Chromium: no personal browsers.
 const services = (front: number, app: number, permissions: number) => ({
   command: 'node src/launch.ts',
   env: { PORT: String(front), APP_PORT: String(app), PERMISSIONS_PORT: String(permissions), APP_URL: `http://127.0.0.1:${app}`, PERMISSIONS_URL: `http://127.0.0.1:${permissions}` },

@@ -2,13 +2,13 @@ import { cursorNumber } from '../../src/contract/index.ts';
 import type { Cursor, EventSource, Event, ManagerEvent, IntakeEvent, PermissionsEvent, EventRead, Source } from '../../src/contract/index.ts';
 
 export interface FictitiousSource<H extends Event> extends EventSource<H> {
-  add(...events: readonly H[]): void;    // los agrega al final sin validar nada (los tests de hecho_invalido los necesitan)
-  empty(): void;                            // la fuente pierde lo que tenía: un cursor guardado queda posterior al último
-  readonly calls: (Cursor | null)[];      // los `desde` recibidos, en orden
-  failure: Error | null;                       // si no es null, leerDesde rechaza con este error
+  add(...events: readonly H[]): void;    // appends them without any validation (the invalid_event tests need this)
+  empty(): void;                            // the source loses what it had: a saved cursor ends up past the last event
+  readonly calls: (Cursor | null)[];      // the `since` values received, in order
+  failure: Error | null;                       // if not null, readSince rejects with this error
 }
 
-// Misma semántica que Store.leerDesde del Intake: los id son contiguos desde 1 y el hecho n está en la posición n - 1.
+// Same semantics as the Intake's Store.readSince: ids are contiguous from 1 and event n is at position n - 1.
 export function fictitiousSource<H extends Event>(origin: Source, events: readonly H[] = []): FictitiousSource<H> {
   let saved: H[] = [...events];
   const calls: (Cursor | null)[] = [];

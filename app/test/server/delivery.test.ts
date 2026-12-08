@@ -7,7 +7,7 @@ const NOT_FOUND = '{"error":"not found"}';
 const delivery = (port: number, user: string | undefined, id: string) =>
   request(port, user === undefined ? { path: `/api/deliveries/${id}` } : { path: `/api/deliveries/${id}`, xUser: user });
 
-test('entrega: el solicitante descarga la versión vigente de su pedido completado, como adjunto', async () => {
+test('delivery: the requester downloads the current version of their completed request, as an attachment', async () => {
   const s = await launch();
   try {
     const id = await basicFlow(s.port);
@@ -20,7 +20,7 @@ test('entrega: el solicitante descarga la versión vigente de su pedido completa
   } finally { await s.close(); }
 });
 
-test('entrega: nadie más la recibe, ni el solicitante antes de completar; todos ven el 404 único', async () => {
+test('delivery: nobody else gets it, nor the requester before completion; everyone sees the single 404', async () => {
   const s = await launch();
   try {
     const a = await send(s.port, 'laura', { channel: 'chat', body: T_INC });
@@ -28,7 +28,7 @@ test('entrega: nadie más la recibe, ni el solicitante antes de completar; todos
     const id = a.json['requestId'] ?? '';
     await upload(s.port, 'carla', 'e-1', id, 'documento final');
     assert.equal((await action(s.port, 'carla', 'e-2', 'mark_ready', id)).status, 200);
-    // Listo para entrega no es entregado.
+    // Ready for delivery is not delivered.
     assert.equal((await delivery(s.port, 'laura', id)).text, NOT_FOUND);
     assert.equal((await action(s.port, 'carla', 'e-3', 'complete', id)).status, 200);
     assert.equal((await delivery(s.port, 'laura', id)).status, 200);

@@ -11,7 +11,7 @@ import { spawnProcess, request, freePort } from './helpers.ts';
 
 const LAUNCH = 'launch.ts';
 
-// true si algo acepta conexiones en host:puerto.
+// true if something accepts connections on host:port.
 const listens = (host: string, port: number): Promise<boolean> => new Promise((resolve) => {
   const s = connect({ host, port: port });
   s.once('connect', () => { s.destroy(); resolve(true); });
@@ -19,7 +19,7 @@ const listens = (host: string, port: number): Promise<boolean> => new Promise((r
 });
 const externalIp = Object.values(networkInterfaces()).flat().find((i) => i !== undefined && i.family === 'IPv4' && !i.internal)?.address;
 
-test('#33: un comando levanta app, permisos y front; el navegador ve las mismas rutas por el front y los tres escuchan solo en 127.0.0.1', async () => {
+test('#33: one command starts app, permissions and front; the browser sees the same routes through the front and all three listen only on 127.0.0.1', async () => {
   const [front, app, permissions] = [await freePort(), await freePort(), await freePort()];
   const p = spawnProcess(LAUNCH, { PORT: String(front), APP_PORT: String(app), PERMISSIONS_PORT: String(permissions), SERVICES_SECRET: undefined });
   let finished = false;
@@ -28,7 +28,7 @@ test('#33: un comando levanta app, permisos y front; el navegador ve las mismas 
     assert.deepEqual(output.split('\n').filter((l) => l !== '').sort(), [
       `app listening on http://127.0.0.1:${app}`, `front listening on http://127.0.0.1:${front}`, `permissions-api listening on http://127.0.0.1:${permissions}`,
     ]);
-    assert.match(output, new RegExp(`front listening on http://127\\.0\\.0\\.1:${front}\\n$`), 'el front arranca último');
+    assert.match(output, new RegExp(`front listening on http://127\\.0\\.0\\.1:${front}\\n$`), 'the front starts last');
     assert.equal((await request(front, { path: '/' })).status, 200);
     const m = await request(front, { method: 'POST', path: '/api/simulator/messages', xUser: 'laura', body: { channel: 'chat', body: 'Necesito un NDA' } });
     assert.equal(m.text, '{"requestId":"P-0001","message":"m-1"}');
@@ -42,12 +42,12 @@ test('#33: un comando levanta app, permisos y front; el navegador ve las mismas 
     finished = true;
     assert.equal(end.code, 0);
     assert.equal(end.stdout.split('\n').filter((l) => l !== '').length, 3);
-    assert.doesNotMatch(end.stdout + end.stderr, /[0-9a-f]{64}/, 'el secreto generado no se imprime');
-    for (const port of [front, app, permissions]) assert.equal(await listens('127.0.0.1', port), false, `sigue escuchando ${port}`);
+    assert.doesNotMatch(end.stdout + end.stderr, /[0-9a-f]{64}/, 'the generated secret is not printed');
+    for (const port of [front, app, permissions]) assert.equal(await listens('127.0.0.1', port), false, `still listening on ${port}`);
   } finally { if (!finished) await p.finish(); }
 });
 
-test('#33: si un servicio termina, levantar baja a los demás y sale con código 1 y la línea fija', async () => {
+test('#33: if a service exits, launch stops the others and exits with code 1 and the fixed line', async () => {
   const busy = createServer();
   await new Promise<void>((r) => busy.listen(0, '127.0.0.1', r));
   const app = (busy.address() as AddressInfo).port;
@@ -62,9 +62,9 @@ test('#33: si un servicio termina, levantar baja a los demás y sale con código
   } finally { await new Promise<void>((r) => busy.close(() => r())); }
 });
 
-test('#33: levantar funciona desde una carpeta con espacio y ñ en la ruta', async () => {
+test('#33: launch works from a folder with a space and ñ in the path', async () => {
   const root = fileURLToPath(new URL('../../', import.meta.url));
-  const copy = mkdtempSync(join(tmpdir(), 'ruta con espacio ñ '));
+  const copy = mkdtempSync(join(tmpdir(), 'path with space ñ '));
   for (const piece of ['app', 'permissions-api', 'front']) {
     for (const part of ['src', 'package.json']) cpSync(join(root, piece, part), join(copy, piece, part), { recursive: true });
     symlinkSync(join(root, piece, 'node_modules'), join(copy, piece, 'node_modules'));
@@ -84,7 +84,7 @@ test('#33: levantar funciona desde una carpeta con espacio y ñ en la ruta', asy
   }
 });
 
-test('#33: levantar le pasa al front APP_URL cuando viene en el entorno: /api/* y /pedidos/* van ahí', async () => {
+test('#33: launch passes APP_URL to the front when it is in the environment: /api/* and /requests/* go there', async () => {
   const fake = createHttpServer((req, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ fake: req.url })); });
   await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { LABELS, extractFields } from '../../src/intake/extract.ts';
 import type { ExtractableField } from '../../src/intake/types.ts';
 
-test('cada etiqueta de la tabla, incluida `Razón social:` con acento', () => {
+test('every label in the table, including `Razón social:` with an accent', () => {
   for (const field of Object.keys(LABELS) as ExtractableField[]) {
     for (const label of LABELS[field]) {
       const text = `${label.toUpperCase()}: valor de ejemplo`;
@@ -18,7 +18,7 @@ test('cada etiqueta de la tabla, incluida `Razón social:` con acento', () => {
   assert.deepEqual(extractFields('Para qué: validar la integración'), { purpose: 'validar la integración' });
 });
 
-test('etiquetas con viñetas, CRLF, primera línea gana y valor cortado a 200', () => {
+test('labels with bullets, CRLF, first line wins and value cut at 200', () => {
   assert.deepEqual(
     extractFields('- Cliente: Beta SRL\r\n* Plazo: 6 meses\r\nCliente: Otra S.A.'),
     { counterparty: 'Beta SRL', term: '6 meses' },
@@ -26,17 +26,17 @@ test('etiquetas con viñetas, CRLF, primera línea gana y valor cortado a 200', 
   assert.equal(extractFields(`Motivo: ${'x'.repeat(300)}`).purpose?.length, 200);
 });
 
-test('la etiqueta gana al patrón', () => {
+test('the label beats the pattern', () => {
   const fields = extractFields('Contraparte: Beta SRL\nHablar con Gamma Software S.A. para firmar el acuerdo');
   assert.equal(fields.counterparty, 'Beta SRL');
 });
 
-test('etiqueta vacía cae al patrón', () => {
+test('an empty label falls back to the pattern', () => {
   assert.deepEqual(extractFields('Plazo:\nvigencia 6 meses'), { term: '6 meses' });
   assert.deepEqual(extractFields('Plazo:   \nTenemos 10 días'), { term: '10 días' });
 });
 
-test('contraparte con sufijo y con `con`', () => {
+test('counterparty with suffix and with `con`', () => {
   assert.deepEqual(
     extractFields('Necesito un NDA con Acme Logística para evaluar la integración de envíos.'),
     { counterparty: 'Acme Logística', purpose: 'evaluar la integración de envíos' },
@@ -50,15 +50,15 @@ test('contraparte con sufijo y con `con`', () => {
     'Gamma Software S.A.',
   );
   assert.equal(extractFields('Acuerdo con Omega Datos S.A.').counterparty, 'Omega Datos S.A.');
-  // un punto final corta la corrida: no arrastra la oración siguiente
+  // a final period ends the run: it does not drag in the next sentence
   assert.equal(extractFields('Es un NDA con Acme. Necesito algo').counterparty, 'Acme');
-  // un salto de línea corta la corrida
+  // a line break ends the run
   assert.equal(extractFields('NDA con Acme\nLogística').counterparty, 'Acme');
-  // `con` sin mayúscula siguiente no cuenta
+  // `con` not followed by a capital does not count
   assert.equal(extractFields('NDA con acme').counterparty, undefined);
 });
 
-test('propósito, objeto y plazo por patrón', () => {
+test('purpose, service scope and term by pattern', () => {
   assert.deepEqual(
     extractFields('Queremos un servicio de limpieza de oficinas, para cuidar el edificio. Vigencia 18 semanas'),
     { purpose: 'cuidar el edificio', service_scope: 'limpieza de oficinas', term: '18 semanas' },
@@ -71,17 +71,17 @@ test('propósito, objeto y plazo por patrón', () => {
   assert.equal(extractFields('Es por 1 año').term, undefined);
 });
 
-test('sin datos → {}', () => {
+test('no data → {}', () => {
   assert.deepEqual(extractFields('Tengo que firmar algo'), {});
   assert.deepEqual(extractFields(''), {});
   assert.deepEqual(extractFields('Plazo:\nMotivo:   '), {});
 });
 
-test('el propósito por patrón descarta valores de menos de 8 caracteres tras recortar', () => {
+test('purpose by pattern drops values shorter than 8 characters after trimming', () => {
   assert.deepEqual(extractFields('para ' + ' '.repeat(1000) + 'x'), {});
 });
 
-test('la contraparte por patrón se corta al largo máximo', () => {
+test('counterparty by pattern is cut at the maximum length', () => {
   const fields = extractFields('con ' + 'A'.repeat(1000));
   assert.ok((fields.counterparty ?? '').length <= 200);
 });

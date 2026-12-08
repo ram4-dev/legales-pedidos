@@ -15,7 +15,7 @@ const LOOPBACK: readonly string[] = ['127.0.0.1', '[::1]', 'localhost'];
 
 const validPort = (p: string): boolean => /^\d{1,5}$/.test(p) && Number(p) <= 65535;
 
-// Un origen sin credenciales, path, query ni fragmento; http:// solo hacia la propia máquina. undefined si no lo es.
+// An origin with no credentials, path, query or fragment; http:// only to the local machine. undefined otherwise.
 function validSource(text: string): string | undefined {
   let url: URL;
   try {
@@ -28,7 +28,7 @@ function validSource(text: string): string | undefined {
   return url.origin;
 }
 
-// Orden: PUERTO, URL_PERMISOS, SECRETO_SERVICIOS. Ningún mensaje lleva el valor recibido.
+// Order: PORT, PERMISSIONS_URL, SERVICES_SECRET. No message includes the received value.
 export function readEnv(env: Readonly<Record<string, string | undefined>>): Env {
   const p = env['PORT'] ?? '8023';
   if (!validPort(p)) return error(PORT_ERROR);
@@ -36,6 +36,6 @@ export function readEnv(env: Readonly<Record<string, string | undefined>>): Env 
   if (url === undefined) return error(ERROR_URL);
   const s = env[SECRET_ENV];
   if (s === undefined || s === '') return error(SECRET_MISSING_ERROR);
-  if (!/^[\x21-\x7e]+$/.test(s)) return error(SECRET_ERROR);   // el mismo criterio que permissions-api: los dos derivan la clave HMAC del mismo texto
+  if (!/^[\x21-\x7e]+$/.test(s)) return error(SECRET_ERROR);   // same rule as permissions-api: both derive the HMAC key from the same text
   return { kind: 'ok', port: Number(p), permissions: { url, secret: s } };
 }

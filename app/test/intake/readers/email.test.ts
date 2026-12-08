@@ -25,13 +25,13 @@ async function reasonOf(promise: Promise<unknown>): Promise<string> {
   try {
     await promise;
   } catch (e) {
-    assert.ok(e instanceof ReadFailure, 'debe lanzar ErrorDeLectura');
+    assert.ok(e instanceof ReadFailure, 'must throw ReadFailure');
     return e.reason;
   }
-  assert.fail('no lanzó');
+  assert.fail('did not throw');
 }
 
-test('lee remitente, fecha, Message-ID, hilo, asunto, texto y adjunto con hash', async () => {
+test('reads sender, date, Message-ID, thread, subject, text and attachment with hash', async () => {
   const limit = 'LIMIT_01';
   const raw = [
     'From: "Laura Gómez" <Laura.Gomez@Empresa.TEST>',
@@ -73,52 +73,52 @@ test('lee remitente, fecha, Message-ID, hilo, asunto, texto y adjunto con hash',
   assert.equal('content' in (m.attachments[0] ?? {}), false);
 });
 
-test('acepta el contenido como bytes y como texto', async () => {
+test('accepts the content as bytes and as text', async () => {
   const raw = eml(BASE);
   const fromText = await readEmail('a.eml', raw);
   const fromBytes = await readEmail('a.eml', new TextEncoder().encode(raw));
   assert.deepEqual(fromBytes, fromText);
 });
 
-test('sin asunto no trae la clave asunto', async () => {
+test('without a subject there is no subject key', async () => {
   const m = await readEmail('a.eml', eml(BASE.filter((l) => !l.startsWith('Subject'))));
   assert.equal('subject' in m, false);
   assert.equal(m.body.trim(), 'Hola, necesito un NDA.');
 });
 
-test('sin Message-ID usa eml:<archivo>', async () => {
+test('without Message-ID it uses eml:<file>', async () => {
   const m = await readEmail('m07.eml', eml(BASE.filter((l) => !l.startsWith('Message-ID'))));
   assert.equal(m.sourceId, 'eml:m07.eml');
 });
 
-test('In-Reply-To con varios IDs y repetidos en References se deduplican', async () => {
+test('In-Reply-To with several IDs and repeats in References are deduplicated', async () => {
   const m = await readEmail('a.eml', eml([...BASE, 'In-Reply-To: <a@empresa.test> <b@empresa.test>', 'References: <b@empresa.test> <c@empresa.test>']));
   assert.deepEqual(m.sourceThread, ['a@empresa.test', 'b@empresa.test', 'c@empresa.test']);
 });
 
-test('sin From lanza sin_remitente', async () => {
+test('without From it throws no_sender', async () => {
   const reason = await reasonOf(readEmail('a.eml', eml(BASE.filter((l) => !l.startsWith('From')))));
   assert.equal(reason, 'no_sender');
 });
 
-test('From de grupo o sin dirección lanza sin_remitente', async () => {
+test('a group From or one without an address throws no_sender', async () => {
   const noFrom = BASE.filter((l) => !l.startsWith('From'));
   assert.equal(await reasonOf(readEmail('a.eml', eml(['From: Equipo: a@empresa.test, b@empresa.test;', ...noFrom]))), 'no_sender');
   assert.equal(await reasonOf(readEmail('a.eml', eml(['From: Laura', ...noFrom]))), 'no_sender');
 });
 
-test('sin Date lanza sin_fecha', async () => {
+test('without Date it throws no_date', async () => {
   const reason = await reasonOf(readEmail('a.eml', eml(BASE.filter((l) => !l.startsWith('Date')))));
   assert.equal(reason, 'no_date');
 });
 
-test('Date no parseable lanza sin_fecha', async () => {
+test('an unparseable Date throws no_date', async () => {
   const headers = BASE.map((l) => (l.startsWith('Date') ? 'Date: no es una fecha' : l));
   assert.equal(await reasonOf(readEmail('a.eml', eml(headers))), 'no_date');
 });
 
-test('un parser que falla lanza eml_invalido sin exponer el contenido', async () => {
-  // 300 niveles de multipart anidado superan el máximo de postal-mime (EMAXNESTINGDEPTH).
+test('a failing parser throws invalid_eml without exposing the content', async () => {
+  // 300 levels of nested multipart exceed the postal-mime maximum (EMAXNESTINGDEPTH).
   const levels = 300;
   const lines = ['From: laura.gomez@empresa.test', 'Date: Mon, 16 Nov 2026 10:00:00 -0300', 'MIME-Version: 1.0'];
   for (let i = 0; i < levels; i += 1) {
@@ -127,7 +127,7 @@ test('un parser que falla lanza eml_invalido sin exponer el contenido', async ()
   lines.push('Content-Type: text/plain', '', 'x');
   try {
     await readEmail('deep.eml', lines.join('\r\n'));
-    assert.fail('no lanzó');
+    assert.fail('did not throw');
   } catch (e) {
     assert.ok(e instanceof ReadFailure);
     assert.equal(e.reason, 'invalid_eml');
@@ -135,7 +135,7 @@ test('un parser que falla lanza eml_invalido sin exponer el contenido', async ()
   }
 });
 
-test('IDs separados por comas en In-Reply-To y References se parten', async () => {
+test('comma-separated IDs in In-Reply-To and References are split', async () => {
   const m = await readEmail('a.eml', eml([...BASE, 'In-Reply-To: <a@x>,<b@x>', 'References: <b@x>, <c@x>']));
   assert.deepEqual(m.sourceThread, ['a@x', 'b@x', 'c@x']);
 });

@@ -1,31 +1,31 @@
 import { test, expect } from '@playwright/test';
 import { asIdentity, send } from './helpers.ts';
 
-// Corre último (orden alfabético): sus pedidos no tienen que fusionarse con los de circuito.spec.
-// El solicitante no completa formularios: recibe un mensaje que pide lo que falta y lo responde en el mismo hilo.
-test('Martín manda un pedido sin tipo y lo completa respondiendo el mensaje desde «Mis pedidos»', async ({ page }) => {
+// Runs after circuit.spec (alphabetical order): its requests must not merge with circuit.spec's.
+// The requester fills in no forms: they get a message asking for what is missing and answer it in the same thread.
+test('Martín sends a request with no type and completes it by replying to the message from "My requests"', async ({ page }) => {
   await asIdentity(page, 'martin');
   const { requestId: id } = await send(page, { body: 'Hola, necesito ayuda con un contrato nuevo de Rosario' });
 
-  // La respuesta llega al chat: un mensaje que pregunta qué necesita.
+  // The reply arrives in the chat: a message asking what he needs.
   await page.getByTestId('inbox-chat').click();
-  await expect(page.getByTestId('chat-response').filter({ hasText: id }).locator('[data-field="message"]')).toContainText('NDA, contrato con proveedor o revisión de documento');
+  await expect(page.getByTestId('chat-response').filter({ hasText: id }).locator('[data-field="message"]')).toContainText('NDA, contrato con proveedor or revisión de documento');
 
-  // «Mis pedidos»: dice qué falta y deja responder el mensaje de Legales.
+  // "My requests": says what is missing and lets him reply to Legal's message.
   await page.getByTestId('nav-my-requests').click();
   const card = page.getByTestId(`request-${id}`);
-  await expect(card.getByTestId('request-notice')).toContainText('Legales necesita: tipo de pedido');
+  await expect(card.getByTestId('request-notice')).toContainText('Legal needs: request type');
   await card.getByTestId(`reply-${id}`).click();
   const dialog = page.getByTestId('reply-dialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByTestId('reply-message-legal')).toContainText('Qué es:');
+  await expect(dialog.getByTestId('reply-message-legal')).toContainText('Type:');
   await dialog.getByTestId('reply-text').fill('Es un NDA');
   await dialog.getByTestId('reply-send').click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByTestId('message-global')).toHaveText(`Respuesta enviada: ${id}`);
+  await expect(page.getByTestId('message-global')).toHaveText(`Reply sent: ${id}`);
 
-  // Con el tipo, el NDA pide contraparte y propósito: el borrador trae una línea por dato.
-  await expect(card.locator('[data-field="missing"]')).toHaveText('contraparte, propósito');
+  // With the type, the NDA asks for counterparty and purpose: the draft has one line per field.
+  await expect(card.locator('[data-field="missing"]')).toHaveText('counterparty, purpose');
   await card.getByTestId(`reply-${id}`).click();
   await expect(dialog.getByTestId('reply-message-legal')).toContainText('- Contraparte:');
   await expect(dialog.getByTestId('reply-text')).toHaveValue('Contraparte: \nPropósito: ');
@@ -33,43 +33,43 @@ test('Martín manda un pedido sin tipo y lo completa respondiendo el mensaje des
   await dialog.getByTestId('reply-send').click();
   await expect(dialog).toBeHidden();
 
-  await expect(card.locator('[data-field="status"]')).toHaveText('En plantilla');
-  await expect(card.locator('[data-field="missing"]')).toHaveText('Nada');
+  await expect(card.locator('[data-field="status"]')).toHaveText('In template');
+  await expect(card.locator('[data-field="missing"]')).toHaveText('Nothing');
   await expect(card.getByTestId('request-notice')).toHaveCount(0);
 
-  // En el chat quedan los dos pedidos de datos, y nada pendiente de responder.
+  // The chat keeps both data requests, and nothing is left to answer.
   await page.getByTestId('nav-simulator').click();
   await page.getByTestId('inbox-chat').click();
-  await expect(page.getByTestId('chat-response').filter({ hasText: 'nos falta' })).toHaveCount(2);
+  await expect(page.getByTestId('chat-response').filter({ hasText: 'we need' })).toHaveCount(2);
   await expect(page.getByTestId('chat-replying')).toHaveCount(0);
 });
 
-test('un pedido de datos sin responder sigue pendiente', async ({ page }) => {
+test('an unanswered data request stays pending', async ({ page }) => {
   await asIdentity(page, 'ana');
   const { requestId: id } = await send(page, { body: 'Necesito un acuerdo de confidencialidad, proyecto Faro' });
   await page.getByTestId('inbox-chat').click();
   await expect(page.getByTestId('chat-response').filter({ hasText: id })).toContainText('- Contraparte:');
-  // Sin responder, el chat queda listo para contestar ese pedido.
-  await expect(page.getByTestId('chat-replying')).toHaveText(`Respondiendo a ${id}`);
+  // While unanswered, the chat is ready to reply to that request.
+  await expect(page.getByTestId('chat-replying')).toHaveText(`Replying to ${id}`);
 });
 
-test('Sofía contesta en el mismo chat, sin entrar a «Mis pedidos», y el pedido se completa', async ({ page }) => {
+test('Sofía answers in the same chat, without opening "My requests", and the request is completed', async ({ page }) => {
   await asIdentity(page, 'sofia');
   const { requestId: id } = await send(page, { body: 'Necesito un acuerdo de confidencialidad, proyecto Norte' });
   await page.getByTestId('inbox-chat').click();
-  await expect(page.getByTestId('chat-replying')).toHaveText(`Respondiendo a ${id}`);
+  await expect(page.getByTestId('chat-replying')).toHaveText(`Replying to ${id}`);
   await page.getByTestId('chat-text').fill('Contraparte: Delta SA\nPropósito: compartir planos del proyecto Norte');
   await page.getByTestId('chat-text-send').click();
   await expect(page.getByTestId('chat-sent')).toHaveCount(2);
   await expect(page.getByTestId('chat-sent').last()).toContainText('Contraparte: Delta SA');
-  // Ya no falta nada: no queda nada por responder y Legales avisa que lo tomó.
+  // Nothing is missing now: nothing is left to answer and Legal says it took the request.
   await expect(page.getByTestId('chat-replying')).toHaveCount(0);
-  await expect(page.getByTestId('chat-response').last()).toContainText(`${id} está en plantilla.`);
+  await expect(page.getByTestId('chat-response').last()).toContainText(`${id} is in template.`);
   await page.getByTestId('nav-my-requests').click();
-  await expect(page.getByTestId(`request-${id}`).locator('[data-field="status"]')).toHaveText('En plantilla');
+  await expect(page.getByTestId(`request-${id}`).locator('[data-field="status"]')).toHaveText('In template');
 });
 
-test('Diego pide por correo, recibe la respuesta en ese hilo y la contesta desde el mismo correo', async ({ page }) => {
+test('Diego asks by email, gets the reply in that thread and answers from the same email', async ({ page }) => {
   await asIdentity(page, 'diego');
   const { requestId: id } = await send(page, { channel: 'email', subject: 'Contrato limpieza', body: 'Necesito un contrato de servicio de limpieza de oficinas' });
   const thread = page.getByTestId(`email-thread-${id}`);
@@ -77,11 +77,11 @@ test('Diego pide por correo, recibe la respuesta en ese hilo y la contesta desde
   await expect(thread).toHaveAttribute('aria-current', 'true');
   const open = page.getByTestId('email-open');
   await expect(open.getByTestId('email-sent')).toContainText('limpieza de oficinas');
-  await expect(open.getByTestId('email-response')).toContainText('Legales <legales@empresa.test>');
-  await expect(open.getByTestId('email-response')).toContainText('nos falta');
+  await expect(open.getByTestId('email-response')).toContainText('Legal <legales@empresa.test>');
+  await expect(open.getByTestId('email-response')).toContainText('we need');
   await page.getByTestId('email-text').fill('Contraparte: Limpiezas Oeste SRL\nObjeto del servicio: limpieza semanal\nPlazo: 12 meses\nPropósito: mantener las oficinas');
   await page.getByTestId('email-text-send').click();
   await expect(open.getByTestId('email-sent')).toHaveCount(2);
   await page.getByTestId('nav-my-requests').click();
-  await expect(page.getByTestId(`request-${id}`).locator('[data-field="missing"]')).toHaveText('Nada');
+  await expect(page.getByTestId(`request-${id}`).locator('[data-field="missing"]')).toHaveText('Nothing');
 });

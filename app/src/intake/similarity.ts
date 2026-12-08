@@ -9,9 +9,9 @@ export const ATTACHMENT_WEIGHT = 0.2;
 export const MERGE_THRESHOLD = 0.5;
 export const REVIEW_THRESHOLD = 0.35;
 
-// La base solo devuelve pedidos con alguna palabra o adjunto en común. Sin ninguno de los dos,
-// la confianza llega a lo sumo a PESO_CONTRAPARTE; si eso alcanzara la revisión, habría que comparar contra todos.
-if (COUNTERPARTY_WEIGHT >= REVIEW_THRESHOLD) throw new Error('COUNTERPARTY_WEIGHT tiene que ser menor que REVIEW_THRESHOLD');
+// The database only returns requests that share some word or attachment. With neither,
+// confidence reaches at most COUNTERPARTY_WEIGHT; if that reached review, we would have to compare against all.
+if (COUNTERPARTY_WEIGHT >= REVIEW_THRESHOLD) throw new Error('COUNTERPARTY_WEIGHT must be lower than REVIEW_THRESHOLD');
 
 export interface Candidate {
   type: RequestType; counterparty?: string;
@@ -40,12 +40,12 @@ export function candidateOf(m: IncomingMessage): Candidate {
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
-// La confianza más alta posible con ese texto y ese adjunto, antes de conocer el tipo y la contraparte del pedido.
+// The highest possible confidence for that text and attachment, before knowing the request's type and counterparty.
 export function confidenceBound(text: number, attachment: boolean): number {
   return round(Math.min(1, TEXT_WEIGHT * text + COUNTERPARTY_WEIGHT + ATTACHMENT_WEIGHT * (attachment ? 1 : 0)));
 }
 
-// texto: el mayor Jaccard contra los mensajes del pedido; adjunto: comparten algún sha256.
+// text: the highest Jaccard against the request's messages; attachment: they share some sha256.
 export function duplicateConfidence(c: Candidate, p: Comparable, text: number, attachment: boolean): number {
   if (c.type !== 'unknown' && p.type !== 'unknown' && c.type !== p.type) return 0;
   const both = c.counterparty !== undefined && p.counterparty !== undefined;

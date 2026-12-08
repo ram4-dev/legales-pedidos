@@ -35,13 +35,13 @@ function rejects(fn: () => unknown, ...parts: string[]): string {
   assert.throws(fn, (err: unknown) => {
     assert.ok(err instanceof InvalidCredentials);
     message = err.message;
-    for (const p of parts) assert.ok(message.includes(p), `«${message}» no contiene «${p}»`);
+    for (const p of parts) assert.ok(message.includes(p), `"${message}" does not contain "${p}"`);
     return true;
   });
   return message;
 }
 
-test('CA-G5: cada valor sale de su variable y, si falta, del archivo de --credentials o GMAIL_CREDENTIALS; sin ruta ni variables lanza CredencialesInvalidas', () => {
+test('CA-G5: each value comes from its variable and, if missing, from the --credentials or GMAIL_CREDENTIALS file; with no path and no variables it throws InvalidCredentials', () => {
   withTmp((tmp) => {
     assert.deepEqual(readCredentials(join(tmp, 'not-exists.json'), THREE_ENV), THREE);
 
@@ -54,16 +54,16 @@ test('CA-G5: cada valor sale de su variable y, si falta, del archivo de --creden
 
     assert.equal(readCredentials(complete, { ...THREE_ENV, GMAIL_CLIENT_ID: '' }).clientId, 'file-id');
 
-    rejects(() => readCredentials(undefined, {}), 'GMAIL_CLIENT_ID', 'GMAIL_CLIENT_SECRET', 'GMAIL_REFRESH_TOKEN', 'sin archivo');
+    rejects(() => readCredentials(undefined, {}), 'GMAIL_CLIENT_ID', 'GMAIL_CLIENT_SECRET', 'GMAIL_REFRESH_TOKEN', 'no file');
 
-    const noRefresh = file(tmp, 'sin-refresh.json', { clientId: ID, clientSecret: SECRET });
+    const noRefresh = file(tmp, 'no-refresh.json', { clientId: ID, clientSecret: SECRET });
     const m = rejects(() => readCredentials(noRefresh, {}), 'GMAIL_REFRESH_TOKEN', noRefresh);
     assert.ok(!m.includes(SECRET));
     assert.ok(!m.includes('GMAIL_CLIENT_ID'));
   });
 });
 
-test('CA-G5: leerCliente acepta un archivo inexistente si las variables alcanzan', () => {
+test('CA-G5: readClient accepts a nonexistent file if the variables are enough', () => {
   withTmp((tmp) => {
     const nonexistent = join(tmp, 'gmail.json');
     assert.deepEqual(readClient(nonexistent, { GMAIL_CLIENT_ID: ID, GMAIL_CLIENT_SECRET: SECRET }), { clientId: ID, clientSecret: SECRET });
@@ -72,35 +72,35 @@ test('CA-G5: leerCliente acepta un archivo inexistente si las variables alcanzan
   });
 });
 
-test('CA-G6: un archivo dentro del repo, que no es regular, con permisos abiertos o con JSON inválido se rechaza sin mostrar su contenido', () => {
+test('CA-G6: a file inside the repo, not regular, with open permissions or with invalid JSON is rejected without showing its content', () => {
   withTmp((tmp) => {
-    rejects(() => readCredentials(INSIDE, {}), INSIDE, 'queda dentro del repo');
+    rejects(() => readCredentials(INSIDE, {}), INSIDE, 'is inside the repo');
     assert.equal(existsSync(INSIDE), false);
 
     const link = join(tmp, 'link.json');
     symlinkSync(fileURLToPath(new URL('../../package.json', import.meta.url)), link);
-    const mLink = rejects(() => readCredentials(link, {}), link, 'queda dentro del repo');
+    const mLink = rejects(() => readCredentials(link, {}), link, 'is inside the repo');
     assert.ok(!mLink.includes('postal-mime'));
 
     const folder = join(tmp, 'folder.json');
     mkdirSync(folder);
-    rejects(() => readCredentials(folder, {}), folder, 'no es un archivo regular');
+    rejects(() => readCredentials(folder, {}), folder, 'is not a regular file');
 
     const open = file(tmp, 'open.json', THREE);
     chmodSync(open, 0o644);
-    const mOpen = rejects(() => readCredentials(open, {}), open, 'permisos demasiado abiertos', '0644', 'chmod 600');
+    const mOpen = rejects(() => readCredentials(open, {}), open, 'permissions that are too open', '0644', 'chmod 600');
     assert.ok(!mOpen.includes(SECRET));
 
     const broken = file(tmp, 'broken.json', `{"clientId": "${SECRET}",`);
-    const mBroken = rejects(() => readCredentials(broken, {}), broken, 'no es un JSON válido');
+    const mBroken = rejects(() => readCredentials(broken, {}), broken, 'is not valid JSON');
     assert.ok(!mBroken.includes(SECRET));
 
-    rejects(() => readCredentials(file(tmp, 'list.json', '[]'), {}), 'no es un JSON válido');
-    rejects(() => readCredentials(file(tmp, 'number.json', '{"clientId": 5}'), {}), 'no es un JSON válido');
+    rejects(() => readCredentials(file(tmp, 'list.json', '[]'), {}), 'is not valid JSON');
+    rejects(() => readCredentials(file(tmp, 'number.json', '{"clientId": 5}'), {}), 'is not valid JSON');
   });
 });
 
-test('CA-G7: guardarCredenciales escribe 0600 por temporal y rename, reemplaza el anterior y rechaza destinos dentro del repo o en carpetas inexistentes', () => {
+test('CA-G7: saveCredentials writes 0600 via temp file and rename, replaces the previous one and rejects destinations inside the repo or in nonexistent folders', () => {
   withTmp((tmp) => {
     const dir = join(tmp, 'destination');
     mkdirSync(dir);
@@ -116,7 +116,7 @@ test('CA-G7: guardarCredenciales escribe 0600 por temporal y rename, reemplaza e
     assert.equal(statSync(path).mode & 0o777, 0o600);
     assert.deepEqual(readdirSync(dir), ['gmail.json']);
 
-    rejects(() => saveCredentials(INSIDE, THREE), INSIDE, 'queda dentro del repo');
+    rejects(() => saveCredentials(INSIDE, THREE), INSIDE, 'is inside the repo');
     assert.equal(existsSync(INSIDE), false);
 
     const before = readdirSync(tmp);
@@ -124,6 +124,6 @@ test('CA-G7: guardarCredenciales escribe 0600 por temporal y rename, reemplaza e
     rejects(() => saveCredentials(noFolder, THREE), noFolder, 'ENOENT');
     assert.deepEqual(readdirSync(tmp), before);
 
-    rejects(() => checkDestination(dir), dir, 'no es un archivo regular');
+    rejects(() => checkDestination(dir), dir, 'is not a regular file');
   });
 });

@@ -6,19 +6,19 @@ import { createMetrics } from '../../src/metrics/index.ts';
 import { createNotifications } from '../../src/notifications/index.ts';
 import { fictitiousSources } from '../helpers/source.ts';
 
-// Punta a punta: los tres módulos leen los hechos de ejemplo de P-0004 por la fuente ficticia, cada uno con su cursor.
-// Los resultados esperados están calculados a mano a partir de HECHOS_EJEMPLO (11 hechos: intake:1-5, gestor:1-4, permisos:1-2).
-test('E2E: los tres módulos sobre HECHOS_EJEMPLO dan bandeja sin contenido, auditoría filtrable y métricas calculadas a mano', async () => {
+// End to end: the three modules read the example events of P-0004 from the fictitious source, each with its own cursor.
+// The expected results are computed by hand from EXAMPLE_EVENTS (11 events: intake:1-5, manager:1-4, permissions:1-2).
+test('E2E: the three modules over EXAMPLE_EVENTS give an inbox without content, a filterable audit and hand-computed metrics', async () => {
   const f = fictitiousSources(EXAMPLE_EVENTS);
   const notifications = createNotifications({ intake: f.intake, manager: f.manager });
   const audit = createAudit(f);
   const metrics = createMetrics(f);
 
-  assert.deepEqual(await notifications.sync(), { kind: 'ok', fresh: 9 });   // 5 del Intake y 4 del Gestor, todos con destinatario
+  assert.deepEqual(await notifications.sync(), { kind: 'ok', fresh: 9 });   // 5 from the Intake and 4 from the Manager, all with a recipient
   assert.deepEqual(await audit.sync(), { kind: 'ok', fresh: 11 });
   assert.deepEqual(await metrics.sync(), { kind: 'ok', fresh: 11 });
 
-  // Bandeja: el único pedido_incompleto (intake:2) avisa a laura, la única solicitante hasta ahí; el tomado (gestor:3) avisa a laura y sofia.
+  // Inbox: the only incomplete_request (intake:2) notifies laura, the only requester so far; the taken (manager:3) notifies laura and sofia.
   const inbox = notifications.inbox();
   assert.deepEqual(inbox, [
     { eventId: 'intake:2', requestId: 'P-0004', to: 'laura.gomez@empresa.test', at: '2026-12-01T09:01:00.000Z', reason: 'missing_data', status: 'incomplete', missing: ['counterparty'] },
@@ -27,10 +27,10 @@ test('E2E: los tres módulos sobre HECHOS_EJEMPLO dan bandeja sin contenido, aud
   ]);
   const inboxText = JSON.stringify(inbox);
   for (const forbidden of ['subject', 'body', 'fields', 'attachments', 'commandId', 'candidate', 'confidence', 'carla']) {
-    assert.ok(!inboxText.includes(forbidden), `la bandeja no debe contener «${forbidden}»`);
+    assert.ok(!inboxText.includes(forbidden), `the inbox must not contain «${forbidden}»`);
   }
 
-  // Auditoría: los 11 hechos en el orden de la vida de P-0004, y el filtro por P-0004 los devuelve todos.
+  // Audit: the 11 events in the order of P-0004's life, and the filter by P-0004 returns all of them.
   const entries = audit.entries();
   assert.deepEqual(entries.map((e) => e.id), EXAMPLE_EVENTS.map((h) => h.id));
   assert.deepEqual(audit.entries({ requestId: 'P-0004' }), entries);
@@ -48,12 +48,12 @@ test('E2E: los tres módulos sobre HECHOS_EJEMPLO dan bandeja sin contenido, aud
   });
   const entryText = JSON.stringify(entries);
   for (const forbidden of ['@', 'empresa.test', 'missing', 'counterparty', 'commandId', 'triage-0004', 'candidate', 'confidence']) {
-    // 'triage' aparece solo como módulo, nunca el requestId 'triage-0004'
-    assert.ok(!entryText.includes(forbidden), `la auditoría no debe contener «${forbidden}»`);
+    // 'triage' appears only as a module, never the commandId 'triage-0004'
+    assert.ok(!entryText.includes(forbidden), `the audit must not contain «${forbidden}»`);
   }
 
-  // Métricas: la cola de plantilla va de ruta_asignada (09:06) al primer tomado (09:07) = 60 000 ms; nadie completó nada;
-  // P-0004 se creó e incompleto = 1 de 1; pasó por plantilla y no se escaló = 0 de 1; un acceso permitido y uno denegado = 1 de 2.
+  // Metrics: the template queue goes from track_assigned (09:06) to the first taken (09:07) = 60 000 ms; nobody completed anything;
+  // P-0004 was created incomplete = 1 of 1; it went through template and was not escalated = 0 of 1; one access allowed and one denied = 1 of 2.
   const empty = { n: 0, medianMs: null, p90Ms: null };
   assert.deepEqual(metrics.compute(), {
     completedByPersonWeek: [],
@@ -66,7 +66,7 @@ test('E2E: los tres módulos sobre HECHOS_EJEMPLO dan bandeja sin contenido, aud
     deniedAccesses: { numerator: 1, denominator: 2, percentage: 50 },
   });
 
-  // Releer no cambia nada: ni nuevos, ni bandeja, ni entradas, ni indicadores.
+  // Reading again changes nothing: no fresh events, inbox, entries or indicators.
   const before = { b: inbox, e: entries, i: metrics.compute() };
   assert.deepEqual(await notifications.sync(), { kind: 'ok', fresh: 0 });
   assert.deepEqual(await audit.sync(), { kind: 'ok', fresh: 0 });

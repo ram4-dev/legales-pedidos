@@ -10,12 +10,12 @@ import type { Fake, Received } from './helpers.ts';
 const BODY_502 = '{"error":"service unavailable"}';
 const BINARY = randomBytes(4096);
 
-// Un app falso que contesta con su nombre; /bin devuelve bytes con cabeceras de descarga. Detrás del front no hay otro servicio.
+// A fake app that answers with its name; /bin returns bytes with download headers. There is no other service behind the front.
 async function withFake<T>(f: (port: number, app: Fake, notices: string[]) => Promise<T>): Promise<T> {
   const reply = (name: string) => (r: Received, res: ServerResponse): void => {
     if (r.path.includes('/bin')) {
       res.writeHead(200, {
-        'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="contrato-ñ.bin"',
+        'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="contract-ñ.bin"',
         'content-length': String(BINARY.length), 'x-content-type-options': 'nosniff', 'cache-control': 'no-store',
       });
       res.end(BINARY);
@@ -35,7 +35,7 @@ async function withFake<T>(f: (port: number, app: Fake, notices: string[]) => Pr
 
 const xUsers = (raw: readonly string[]): string[] => raw.flatMap((v, i) => (i % 2 === 0 && v.toLowerCase() === 'x-user' ? [raw[i + 1] ?? ''] : []));
 
-test('#33: /api/* y /pedidos/* van a app con método, ruta cruda, query y cada copia de X-User; vuelven status, cabeceras y cuerpo', async () => {
+test('#33: /api/* and /requests/* go to app with method, raw path, query and every copy of X-User; status, headers and body come back', async () => {
   await withFake(async (port, app, notices) => {
     const r = await request(port, { path: '/api/audit?requestId=P-0001&x=%2e%2e', xUser: ['irene', 'laura'] });
     assert.equal(r.status, 207);
@@ -48,13 +48,13 @@ test('#33: /api/* y /pedidos/* van a app con método, ruta cruda, query y cada c
     const e = await request(port, { path: '/requests/P-0001/status', xUser: 'laura' });
     assert.equal(JSON.parse(e.text).service, 'app');
     const f = await request(port, { path: '/requests/missing', xUser: 'beto' });
-    assert.equal(f.status, 404, 'un 404 del servicio vuelve tal cual');
+    assert.equal(f.status, 404, 'a 404 from the service comes back as is');
     assert.deepEqual(app.received.slice(1).map((x) => [x.path, xUsers(x.raw)]), [['/requests/P-0001/status', ['laura']], ['/requests/missing', ['beto']]]);
     assert.deepEqual(notices, []);
   });
 });
 
-test('#33: la ruta viaja sin normalizar: .., %2e y barras dobles llegan iguales a app', async () => {
+test('#33: the path travels unnormalized: .., %2e and double slashes reach app unchanged', async () => {
   await withFake(async (port, app) => {
     for (const path of ['/api/../requests/P-0001', '/api/%2e%2e/x', '/api//double']) await request(port, { path, xUser: 'laura' });
     await request(port, { path: '/requests/../api/users', xUser: 'laura' });
@@ -62,7 +62,7 @@ test('#33: la ruta viaja sin normalizar: .., %2e y barras dobles llegan iguales 
   });
 });
 
-test('#33: el cuerpo y su content-type llegan iguales; sin X-User no se inventa ninguno; otras cabeceras del navegador no pasan', async () => {
+test('#33: the body and its content-type arrive unchanged; without X-User none is made up; other browser headers do not pass', async () => {
   await withFake(async (port, app) => {
     const body = { channel: 'chat', body: 'Necesito un NDA ñ', attachments: [{ name: 'a.txt', base64: BINARY.toString('base64') }] };
     const r = await request(port, { method: 'POST', path: '/api/simulator/messages', body });
@@ -83,19 +83,19 @@ test('#33: el cuerpo y su content-type llegan iguales; sin X-User no se inventa 
   });
 });
 
-test('#33: una descarga binaria vuelve byte a byte con sus cabeceras', async () => {
+test('#33: a binary download comes back byte for byte with its headers', async () => {
   await withFake(async (port) => {
     const r = await request(port, { path: '/api/attachments/P-0001/0/bin', xUser: 'carla' });
     assert.equal(r.status, 200);
     assert.ok(r.body.equals(BINARY));
     assert.equal(r.headers['content-type'], 'application/octet-stream');
-    assert.equal(r.headers['content-disposition'], 'attachment; filename="contrato-ñ.bin"');
+    assert.equal(r.headers['content-disposition'], 'attachment; filename="contract-ñ.bin"');
     assert.equal(r.headers['content-length'], String(BINARY.length));
     assert.equal(r.headers['x-content-type-options'], 'nosniff');
   });
 });
 
-test('#33: si app no acepta la conexión, 502 fijo sin detalles y una línea fija', async () => {
+test('#33: if app refuses the connection, a fixed 502 with no details and a fixed line', async () => {
   const closed = `http://127.0.0.1:${await freePort()}`;
   const s = await launch(closed);
   try {
@@ -110,7 +110,7 @@ test('#33: si app no acepta la conexión, 502 fijo sin detalles y una línea fij
   } finally { await s.close(); }
 });
 
-test('#33: si el servicio no manda cabeceras a tiempo, el mismo 502; si corta a mitad del cuerpo, se corta la respuesta', async () => {
+test('#33: if the service sends no headers in time, the same 502; if it cuts off mid-body, the response is cut', async () => {
   const hung = await fakeService((r, res) => {
     if (r.path === '/api/cut') {
       res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': '1000' });
@@ -128,24 +128,24 @@ test('#33: si el servicio no manda cabeceras a tiempo, el mismo 502; si corta a 
   } finally { await s.close(); await hung.close(); }
 });
 
-test('#33: si el cliente corta a mitad del cuerpo, el front no escribe ninguna línea ni culpa al servicio', async () => {
+test('#33: if the client cuts off mid-body, the front writes no line and does not blame the service', async () => {
   const arrived = Promise.withResolvers<void>();
   const app = await fakeService((_r, res) => { res.end('{}'); });
   const s = await launch(app.url, 200);
   try {
     const sock = connect(s.port, '127.0.0.1');
     sock.on('error', () => {});
-    sock.write('POST /api/simulador/mensajes HTTP/1.1\r\nhost: x\r\ncontent-type: application/json\r\ncontent-length: 100\r\n\r\nabc', () => { arrived.resolve(); });
+    sock.write('POST /api/simulator/messages HTTP/1.1\r\nhost: x\r\ncontent-type: application/json\r\ncontent-length: 100\r\n\r\nabc', () => { arrived.resolve(); });
     await arrived.promise;
     await new Promise((r) => setTimeout(r, 50));
     sock.destroy();
-    await new Promise((r) => setTimeout(r, 400));   // más que el tiempo del proxy
+    await new Promise((r) => setTimeout(r, 400));   // longer than the proxy timeout
     assert.deepEqual(s.notices, []);
-    assert.equal((await request(s.port, { path: '/api/x', xUser: 'laura' })).status, 200, 'el front sigue atendiendo');
+    assert.equal((await request(s.port, { path: '/api/x', xUser: 'laura' })).status, 200, 'the front keeps serving');
   } finally { await s.close(); await app.close(); }
 });
 
-test('#33: un cuerpo chunked llega enmarcado al servicio aunque el método sea GET: ningún pedido de más se cuela', async () => {
+test('#33: a chunked body reaches the service framed even with GET: no extra request slips through', async () => {
   const smuggled = 'GET /api/x-smuggled HTTP/1.1\r\nhost: x\r\nx-user: carla\r\n\r\n';
   const app = await fakeService((_r, res) => { res.end('{}'); });
   const s = await launch(app.url);
@@ -160,7 +160,7 @@ test('#33: un cuerpo chunked llega enmarcado al servicio aunque el método sea G
       assert.match(await response.promise, /^HTTP\/1\.1 200 /);
       sock.destroy();
     }
-    await new Promise((r) => setTimeout(r, 100));   // si algo se coló, ya llegó
+    await new Promise((r) => setTimeout(r, 100));   // if something slipped through, it has arrived by now
     assert.deepEqual(app.received.map((x) => [x.method, x.path, xUsers(x.raw), x.body.toString('latin1')]), [
       ['GET', '/api/users', ['laura'], smuggled],
       ['POST', '/api/users', ['laura'], smuggled],

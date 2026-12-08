@@ -1,6 +1,6 @@
 import type { UserId } from '../../../contract/src/index.ts';
 
-export type InternalLink = `internal:documents/${string}/v${number}`;   // un https:// no compila
+export type InternalLink = `internal:documents/${string}/v${number}`;   // an https:// does not compile
 export function internalLink(requestId: string, version: number): InternalLink {
   return `internal:documents/${requestId}/v${version}`;
 }
@@ -14,9 +14,9 @@ export type UploadResult =
   | { readonly kind: 'no_change'; readonly reason: 'repeated'; readonly version: DocumentVersion }
   | { readonly kind: 'error'; readonly error: 'empty_content' | 'command_id_reused' };
 
-export interface DocumentRepository {   // lo implementa #21 (ficticio, en memoria)
+export interface DocumentRepository {   // implemented by #21 (fictitious, in memory)
   uploadVersion(p: { readonly commandId: string; readonly requestId: string; readonly by: UserId; readonly content: Uint8Array }): Promise<UploadResult>;
-  current(requestId: string): Promise<DocumentVersion | undefined>;          // una sola vigente: la última
+  current(requestId: string): Promise<DocumentVersion | undefined>;          // only one is current: the last one
   history(requestId: string): Promise<readonly DocumentVersion[]>;
-  content(requestId: string, version: number): Promise<Uint8Array | undefined>;   // no autoriza: autoriza la API de permisos
+  content(requestId: string, version: number): Promise<Uint8Array | undefined>;   // does not authorize: the permissions API does
 }

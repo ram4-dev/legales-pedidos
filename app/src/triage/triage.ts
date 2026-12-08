@@ -5,7 +5,7 @@ export interface Criteria {
   readonly approvedTemplate: YesNo; readonly counterpartyChanges: YesNo; readonly specializedReview: YesNo;
 }
 
-// Supuesto a validar con Legales (docs/decisiones.md, «Falta validar»): cambiar acá cambia la ruta.
+// Assumption still to validate with Legal (docs/decisions.md, open questions section): changing it here changes the track.
 export const CRITERIA_BY_TYPE: Readonly<Record<KnownType, Criteria>> = {
   nda:                { approvedTemplate: 'yes', counterpartyChanges: 'no', specializedReview: 'no' },
   supplier:          { approvedTemplate: 'no', counterpartyChanges: 'no', specializedReview: 'no' },

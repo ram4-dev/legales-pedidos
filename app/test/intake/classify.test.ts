@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SIGNALS, classify } from '../../src/intake/classify.ts';
 
-test('reconoce nda, proveedor y revisión', () => {
+test('recognizes nda, supplier and review', () => {
   assert.equal(classify('Necesitamos un NDA con Acme Logística'), 'nda');
   assert.equal(classify('Acuerdo de confidencialidad con Beta'), 'nda');
   assert.equal(classify('Contrato de servicio con Limpiezas Sur S.R.L.'), 'supplier');
@@ -12,7 +12,7 @@ test('reconoce nda, proveedor y revisión', () => {
   assert.equal(classify('Nos enviaron un acuerdo, por favor revisen'), 'document_review');
 });
 
-test('mayúsculas y acentos no cambian el tipo', () => {
+test('case and accents do not change the type', () => {
   assert.equal(classify('NECESITAMOS UN NDA'), 'nda');
   assert.equal(classify('necesitamos un nda'), 'nda');
   assert.equal(classify('CONFIDENCIALIDAD'), 'nda');
@@ -21,23 +21,23 @@ test('mayúsculas y acentos no cambian el tipo', () => {
   assert.equal(classify('NOS MANDÓ UN BORRADOR'), 'document_review');
 });
 
-test('más señales de un tipo que de otro gana', () => {
+test('more signals for one type than another wins', () => {
   assert.equal(
     classify('Revisar el contrato de servicio con el proveedor Gamma'),
     'supplier',
   );
 });
 
-test('sin señales → desconocido', () => {
+test('no signals → unknown', () => {
   assert.equal(classify('Tengo que firmar algo'), 'unknown');
   assert.equal(classify(''), 'unknown');
 });
 
-test('empate → desconocido', () => {
+test('tie → unknown', () => {
   assert.equal(classify('Un NDA con el proveedor Acme'), 'unknown');
 });
 
-test('las señales no usan flags g ni y', () => {
+test('signals do not use the g or y flags', () => {
   for (const signals of Object.values(SIGNALS)) {
     for (const signal of signals) assert.doesNotMatch(signal.flags, /[gy]/);
   }

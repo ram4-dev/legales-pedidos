@@ -1,70 +1,70 @@
-# API de permisos (obligatoria)
+# Permissions API (mandatory)
 
-Servicio aparte e interno, gestionado por 021, que decide en el servidor qué puede ver cada usuario de cada pedido. app le pregunta; el navegador nunca le habla directo. Está hecho con `node:http`, sin dependencias de runtime, e importa solo el contrato neutro de la raíz (`../../contract/src/index.ts`): no importa nada de app. Las reglas de permisos (`src/rules.ts`) y el registro de personas y roles (`src/people.ts`) viven solo acá.
+A separate internal service, run by 021, that decides on the server what each user can see of each request. app asks it; the browser never talks to it directly. It is built with `node:http`, has no runtime dependencies, and imports only the neutral contract at the root (`../../contract/src/index.ts`): it imports nothing from app. The permission rules (`src/rules.ts`) and the registry of people and roles (`src/people.ts`) live only here.
 
-## Comandos
+## Commands
 
-Desde `permissions-api/`:
+From `permissions-api/`:
 
 - `npm ci`
 - `npm run typecheck`
 - `npm test`
-- `npm start`: escucha en `http://127.0.0.1:8022` (otro puerto con la variable `PORT`). Necesita `SERVICES_SECRET` (ver «Levantarla»). No tiene rutas públicas: el navegador y el `curl` de las pruebas le hablan a app, y app le pregunta a esta API.
+- `npm start`: listens on `http://127.0.0.1:8022` (another port with the `PORT` variable). It needs `SERVICES_SECRET` (see «Running it»). It has no public routes: the browser and the `curl` of the tests talk to app, and app asks this API.
 
-## Levantarla
+## Running it
 
 ```bash
-SERVICES_SECRET=<secreto> npm start
+SERVICES_SECRET=<secret> npm start
 ```
 
-- `SERVICES_SECRET`: el mismo valor en app y en la API. El secreto nunca viaja: cada pedido interno lleva el header `x-service-signature: t=<unix s>,f=<hex>`, donde `f` es el `HMAC-SHA-256` con el secreto como clave. Los `GET` firman `v1\n<MÉTODO>\n<ruta con query>\n<t>`; esa firma v1 es solo para los `GET`. Los `POST` usan la firma v2, que además cubre los bytes del cuerpo. Quien recibe acepta solo una firma de ese mismo pedido con `t` a `60 s` o menos de su hora, la verifica en tiempo constante y responde el 404 si no. Ni el secreto ni las firmas se escriben en logs ni en respuestas. Si los relojes de app y de la API difieren en más de 60 s, la API rechaza las consultas y app niega (`app: permissions did not decide, denying`). Una firma reusada dentro de esos 60 s se acepta: en un `GET` no cambia nada, pero repetir un `POST` dentro de los 60 s duplica el hecho. Se necesita Node 26 o superior (`engines`). Usá un valor de ejemplo ficticio en las pruebas locales.
-- Si falta algo, el proceso termina con código 1 y una línea: `permissions-api: invalid PORT`, `permissions-api: missing SERVICES_SECRET` o `permissions-api: invalid SERVICES_SECRET` (el secreto solo admite caracteres ASCII imprimibles, sin espacios).
-- La API no llama a ningún servicio: no necesita la dirección de app. Toda la información para decidir le llega en la consulta.
+- `SERVICES_SECRET`: the same value in app and in the API. The secret never travels: every internal request carries the header `x-service-signature: t=<unix s>,f=<hex>`, where `f` is the `HMAC-SHA-256` keyed with the secret. `GET`s sign `v1\n<METHOD>\n<path with query>\n<t>`; that v1 signature is only for `GET`s. `POST`s use the v2 signature, which also covers the body bytes. The receiver accepts only a signature of that same request with `t` within `60 s` of its own clock, verifies it in constant time and answers the 404 otherwise. Neither the secret nor the signatures are written to logs or responses. If the clocks of app and the API differ by more than 60 s, the API rejects the queries and app denies (`app: permissions did not decide, denying`). A signature reused within those 60 s is accepted: for a `GET` it changes nothing, but repeating a `POST` within 60 s duplicates the event. Node 26 or newer is required (`engines`). Use a fictitious sample value in local tests.
+- If something is missing, the process exits with code 1 and one line: `permissions-api: invalid PORT`, `permissions-api: missing SERVICES_SECRET` or `permissions-api: invalid SERVICES_SECRET` (the secret only allows printable ASCII characters, no spaces).
+- The API calls no service: it does not need app's address. Everything it needs to decide comes in the query.
 
-Lo que app pide a la API: `GET /internal/permissions/events?since=<cursor>` con la firma v1, que devuelve `EventRead<PermissionsEvent>`; `GET /internal/permissions/people` con la firma v1, que devuelve el registro de personas y roles (`{"kind":"ok","people":[…]}`); y las tres consultas `POST /internal/permissions/visible`, `POST /internal/permissions/access` y `POST /internal/permissions/fields` con la firma v2 (ver abajo). Sin firma válida, la respuesta es el 404 igual a cualquier otro. App lee los hechos con `httpEventSource`, las personas con `readPeople` y pregunta con `httpDecider`, los tres del cliente de app (`app/src/contract/permissions-client.ts`), que firman por dentro.
+What app asks the API: `GET /internal/permissions/events?since=<cursor>` with the v1 signature, which returns `EventRead<PermissionsEvent>`; `GET /internal/permissions/people` with the v1 signature, which returns the registry of people and roles (`{"kind":"ok","people":[…]}`); and the three queries `POST /internal/permissions/visible`, `POST /internal/permissions/access` and `POST /internal/permissions/fields` with the v2 signature (see below). Without a valid signature, the answer is the same 404 as any other. app reads the events with `httpEventSource`, the people with `readPeople` and asks with `httpDecider`, all three from app's client (`app/src/contract/permissions-client.ts`), which sign internally.
 
-## Consultas internas de app
+## Internal queries from app
 
-app le manda las fichas en la pregunta y la API responde solo la decisión.
+app sends the request summaries in the question and the API answers only the decision.
 
-- `POST /internal/permissions/visible` (por lote, una por carga de pantalla). Cuerpo: `{"user":"carla","summaries":[…]}`. Respuesta: `{"kind":"ok","visible":[{"id":"P-0004","role":"legal_assignee","fields":[…]}]}`, solo con los pedidos que ese usuario puede ver y los campos que ve de cada uno.
-- `POST /internal/permissions/access` (puntual, para adjuntos y entrega). Cuerpo: `{"access":"delivery","user":"ana","summary":{…}}`. Respuesta: `{"kind":"allowed"}` o `{"kind":"denied"}`.
-- `POST /internal/permissions/fields` (un pedido consultado por ID: `GET /requests/{id}/status` y `GET /requests/{id}` en app). Cuerpo: `{"user":"ana","commandId":"P-0003","summary":{…}}`, con `"summary":null` si el Gestor no tiene ese pedido: igual se pregunta, para que quede el hecho y la respuesta tarde lo mismo. Respuesta: `{"kind":"ok","fields":["status","assignee","missing"]}`; `fields` vacío quiere decir que no ve nada y app responde el 404.
-- Tope de cuerpo: `1 MiB`. Con más, la respuesta es el 404.
-- Firma v2: el texto firmado es `v2\n<MÉTODO>\n<ruta>\n<t>\n<sha256 del cuerpo>`, con el mismo `HMAC-SHA-256` y la misma ventana de `60 s`. v1 es para los `GET` y v2 para los `POST`; la versión la elige la ruta, no la cabecera. La firma se verifica antes de leer el JSON.
-- Sin firma válida, con el cuerpo pasado del tope, con una consulta inválida o con otro método, la respuesta es el 404 igual a cualquier otro. Una consulta inválida escribe en stderr `permissions-api: internal query outside the contract`.
+- `POST /internal/permissions/visible` (batch, one per screen load). Body: `{"user":"carla","summaries":[…]}`. Response: `{"kind":"ok","visible":[{"id":"P-0004","role":"legal_assignee","fields":[…]}]}`, only with the requests that user can see and the fields they see of each one.
+- `POST /internal/permissions/access` (single, for attachments and delivery). Body: `{"access":"delivery","user":"ana","summary":{…}}`. Response: `{"kind":"allowed"}` or `{"kind":"denied"}`.
+- `POST /internal/permissions/fields` (one request queried by ID: `GET /requests/{id}/status` and `GET /requests/{id}` in app). Body: `{"user":"ana","requestId":"P-0003","summary":{…}}`, with `"summary":null` if the Manager does not have that request: the question is still asked, so the event is recorded and the answer takes the same time. Response: `{"kind":"ok","fields":["status","assignee","missing"]}`; an empty `fields` means they see nothing and app answers the 404.
+- Body cap: `1 MiB`. Beyond that, the answer is the 404.
+- v2 signature: the signed text is `v2\n<METHOD>\n<path>\n<t>\n<sha256 of the body>`, with the same `HMAC-SHA-256` and the same `60 s` window. v1 is for `GET`s and v2 for `POST`s; the route picks the version, not the header. The signature is verified before reading the JSON.
+- Without a valid signature, with the body over the cap, with an invalid query or with another method, the answer is the same 404 as any other. An invalid query writes `permissions-api: internal query outside the contract` to stderr.
 
-## Reglas
+## Rules
 
-- La identidad la resuelve app desde el header `X-User` (ids del registro de personas, comparación exacta) y llega como `user`; `null` si falta o no es un usuario. La API vuelve a buscar ese id en su propio registro.
-- Se niega por defecto: sin una regla que lo permita, no ve nada.
-- `visibleFields` (en `src/rules.ts`) dice qué ve cada rol de un pedido:
+- app resolves the identity from the `X-User` header (ids from the people registry, exact match) and it arrives as `user`; `null` if it is missing or not a user. The API looks that id up again in its own registry.
+- Deny by default: without a rule that allows it, the user sees nothing.
+- `visibleFields` (in `src/rules.ts`) says what each role sees of a request:
 
-| Rol sobre el pedido | Ejemplo | Campos |
+| Role on the request | Example | Fields |
 |---|---|---|
-| requester | `ana` en `P-0003` | `status, assignee, missing` |
-| legal_assignee | `carla` en `P-0004` | `status, assignee, missing, content, attachments` |
-| legal_other | `julia` en `P-0004` | `status, assignee, missing` |
-| other_employee (también el admin) | `beto` en `P-0003` | ninguno |
+| requester | `ana` on `P-0003` | `status, assignee, missing` |
+| legal_assignee | `carla` on `P-0004` | `status, assignee, missing, content, attachments` |
+| legal_other | `julia` on `P-0004` | `status, assignee, missing` |
+| other_employee (the admin too) | `beto` on `P-0003` | none |
 
-Con lo que decide la API, app responde `GET /requests/{id}/status` (nunca contenido ni adjuntos) y `GET /requests/{id}` (contenido y adjuntos solo para el responsable). Las respuestas, el 404 único y las pruebas A y B están en [`app/README.md`](../app/README.md#consulta-de-un-pedido).
+With what the API decides, app answers `GET /requests/{id}/status` (never content or attachments) and `GET /requests/{id}` (content and attachments only for the assignee). The responses, the single 404 and tests A and B are in [`app/README.md`](../app/README.md#querying-a-request).
 
-## Personas y roles
+## People and roles
 
-Supuesto: la empresa no tiene LDAP ni directorio de roles, así que el registro de personas lo maneja esta API (`src/people.ts`). Cada persona tiene `id`, `email`, `name` y `role` (`requester` o `employee` con su `area`, `legal` con su `task`, o `admin`). Hoy es la lista fija del mock (11 personas); falta el alta y la baja desde una pantalla del front, con cada cambio en auditoría. app lee el registro por `GET /internal/permissions/people` antes de atender cada pedido y, si la API no contesta, sigue con la última copia que leyó (sin ninguna copia, no reconoce a nadie y niega). Leer el registro no deja hecho.
+Assumption: the company has no LDAP or role directory, so this API keeps the people registry (`src/people.ts`). Each person has `id`, `email`, `name` and `role` (`requester` or `employee` with their `area`, `legal` with their `task`, or `admin`). Today it is the fixed mock list (11 people); adding and removing people from a front screen, with every change in the audit, is still missing. app reads the registry through `GET /internal/permissions/people` before serving each request and, if the API does not answer, keeps using the last copy it read (with no copy at all, it recognizes nobody and denies). Reading the registry records no event.
 
-## Auditoría
+## Audit
 
-Cada consulta de un pedido por ID (`fields`) y cada consulta puntual (`access`) deja un hecho `permissions:<n>` (`user`, `commandId`, `accion: access_allowed | access_denied` y `en`), sin contenido; también si el pedido no existe. Una consulta por lote deja un solo hecho `listing` (`user`, `count` y `en`, sin `commandId`). El `user` es `null` si no es un usuario conocido. `AccessLog` cumple `EventSource<PermissionsEvent>`: se lee con `readSince(cursor)`. Guarda solo en memoria, así que después de un reinicio un cursor viejo da `invalid_cursor`. Si falla el registro, la respuesta es el 404 y app niega.
+Every query of a request by ID (`fields`) and every single query (`access`) records a `permissions:<n>` event (`user`, `requestId`, `action: access_allowed | access_denied` and `at`), without content; also when the request does not exist. A batch query records a single `listing` event (`user`, `count` and `at`, without `requestId`). `user` is `null` if it is not a known user. `AccessLog` implements `EventSource<PermissionsEvent>`: it is read with `readSince(cursor)`. It keeps events only in memory, so after a restart an old cursor gives `invalid_cursor`. If recording fails, the answer is the 404 and app denies.
 
-## Seguridad
+## Security
 
-La API escucha solo en `127.0.0.1` y solo atiende rutas internas firmadas. Los avisos de stderr son textos fijos, sin datos de la request.
+The API listens only on `127.0.0.1` and serves only signed internal routes. The stderr notices are fixed texts, with no request data.
 
-## Pruebas que tiene que pasar
+## Tests it must pass
 
-Las pruebas A y B de la consigna se hacen contra la consulta pública, que atiende app y decide esta API: ver [`app/README.md`](../app/README.md#consulta-de-un-pedido).
+Tests A and B from the assignment run against the public query, which app serves and this API decides: see [`app/README.md`](../app/README.md#querying-a-request).
 
-## Fuera de la v1
+## Out of v1
 
-Escritura, login, base de datos, despliegue, persistencia de hechos y rotación del secreto.
+Writes, login, database, deployment, event persistence and secret rotation.

@@ -10,10 +10,10 @@ import {
 } from '../../src/intake/normalize.ts';
 
 const MODULES = ['normalize', 'classify', 'extract', 'validate'];
-// Grupo con cuantificador adentro seguido de un cuantificador afuera.
+// A group with a quantifier inside followed by a quantifier outside.
 const NESTED = /\((?:\?:)?[^()]*[*+}][^()]*\)[*+{]/g;
 
-test('sin grupos cuantificados con cuantificador adentro (escaneo de `src/`)', () => {
+test('no quantified groups with a quantifier inside (scan of `src/`)', () => {
   for (const module of MODULES) {
     const source = readFileSync(join(SRC_INTAKE, `${module}.ts`), 'utf8');
     const matches = [...source.matchAll(NESTED)].map((m) => m[0]);
@@ -21,7 +21,7 @@ test('sin grupos cuantificados con cuantificador adentro (escaneo de `src/`)', (
   }
 });
 
-test('la heurística detecta una regex anidada de ejemplo', () => {
+test('the heuristic detects a sample nested regex', () => {
   const example = String.raw`/^(?:[A-Z]+\s+)+$/`;
   assert.equal([...example.matchAll(NESTED)].length, 1);
 });
@@ -30,10 +30,10 @@ const HOSTILE: readonly [string, string][] = [
   ['Aaaa x20000', 'Aaaa '.repeat(20000)],
   ['con Aaaa x20000', 'con Aaaa '.repeat(20000)],
   ['para x20000', 'para '.repeat(20000)],
-  ['espacios + para', ' '.repeat(100000) + 'para'],
+  ['spaces + para', ' '.repeat(100000) + 'para'],
 ];
 
-test('entradas hostiles de 100 000 caracteres terminan en menos de 500 ms', () => {
+test('hostile inputs of 100,000 characters finish in under 500 ms', () => {
   const functions: [string, (t: string) => unknown][] = [
     ['extractFields', extractFields],
     ['classify', classify],
@@ -49,7 +49,7 @@ test('entradas hostiles de 100 000 caracteres terminan en menos de 500 ms', () =
       const start = performance.now();
       fn(entry);
       const ms = performance.now() - start;
-      assert.ok(ms < 500, `${functionName} con ${entryName}: ${Math.round(ms)} ms`);
+      assert.ok(ms < 500, `${functionName} with ${entryName}: ${Math.round(ms)} ms`);
     }
   }
 });

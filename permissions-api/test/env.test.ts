@@ -10,14 +10,14 @@ const error = (env: Record<string, string | undefined>): string => {
   return r.kind === 'error' ? r.message : '';
 };
 
-test('CA-H14: sin entorno válido, leerEntorno da el mensaje fijo en el orden PUERTO, SECRETO_SERVICIOS y sin repetir el valor', () => {
+test('CA-H14: without a valid environment, readEnv gives the fixed message in the order PORT, SERVICES_SECRET without echoing the value', () => {
   for (const p of ['abc', '65536', '-1', '']) {
     assert.equal(error({ SERVICES_SECRET: 's', PORT: p }), 'permissions-api: invalid PORT', p);
     assert.equal(error({ PORT: p }), 'permissions-api: invalid PORT', p);
   }
   assert.equal(error({}), 'permissions-api: missing SERVICES_SECRET');
   assert.equal(error({ SERVICES_SECRET: '' }), 'permissions-api: missing SERVICES_SECRET');
-  for (const s of [' s', 's ', 'a b', '\t', 'sécreto', 'ñ', 's\n', '\u0000x', '日本']) {
+  for (const s of [' s', 's ', 'a b', '\t', 'sécret', 'ñ', 's\n', '\u0000x', '日本']) {
     const m = error({ SERVICES_SECRET: s });
     assert.equal(m, 'permissions-api: invalid SERVICES_SECRET', JSON.stringify(s));
     assert.ok(!m.includes(s), JSON.stringify(s));
@@ -25,7 +25,7 @@ test('CA-H14: sin entorno válido, leerEntorno da el mensaje fijo en el orden PU
   assert.equal(error({ PORT: 'abc', SERVICES_SECRET: ' s' }), 'permissions-api: invalid PORT');
 });
 
-test('CA-H14: node src/main.ts sin entorno válido termina con código 1, stdout vacío y la línea fija', () => {
+test('CA-H14: node src/main.ts without a valid environment exits with code 1, empty stdout and the fixed line', () => {
   const cases: readonly (readonly [Record<string, string>, string])[] = [
     [{ PORT: 'abc' }, 'permissions-api: invalid PORT'],
     [{}, 'permissions-api: missing SERVICES_SECRET'],
@@ -42,7 +42,7 @@ test('CA-H14: node src/main.ts sin entorno válido termina con código 1, stdout
   }
 });
 
-test('CA-H15: con cualquier secreto ASCII imprimible arranca en 8022 por defecto; APP_URL ya no se pide ni se lee', () => {
+test('CA-H15: with any printable ASCII secret it starts on 8022 by default; APP_URL is no longer required or read', () => {
   assert.deepEqual(readEnv({ SERVICES_SECRET: 's' }), { kind: 'ok', port: 8022, secret: 's' });
-  assert.deepEqual(readEnv({ PORT: '0', SERVICES_SECRET: 'other', APP_URL: 'no-es-url' }), { kind: 'ok', port: 0, secret: 'other' });
+  assert.deepEqual(readEnv({ PORT: '0', SERVICES_SECRET: 'other', APP_URL: 'not-a-url' }), { kind: 'ok', port: 0, secret: 'other' });
 });

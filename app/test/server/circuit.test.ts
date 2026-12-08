@@ -8,7 +8,7 @@ async function status(port: number, id: string, user: string): Promise<unknown> 
   return JSON.parse(r.text);
 }
 
-test('CA-F11: T-INC deja el pedido incompleto con falta contraparte y proposito', async () => {
+test('CA-F11: T-INC leaves the request incomplete, missing counterparty and purpose', async () => {
   const s = await launchWithPermissions();
   try {
     const a = await send(s.port, 'laura', { channel: 'chat', body: T_INC });
@@ -18,7 +18,7 @@ test('CA-F11: T-INC deja el pedido incompleto con falta contraparte y proposito'
   } finally { await s.close(); }
 });
 
-test('CA-F12: T-RESP en el hilo lo deja en_plantilla, asignado por el despacho a Carla y sin faltantes (el Triage lo recibió)', async () => {
+test('CA-F12: T-RESP in the thread leaves it in_template, assigned by dispatch to Carla, with nothing missing (Triage received it)', async () => {
   const s = await launchWithPermissions();
   try {
     const a = await send(s.port, 'laura', { channel: 'chat', body: T_INC });
@@ -27,7 +27,7 @@ test('CA-F12: T-RESP en el hilo lo deja en_plantilla, asignado por el despacho a
   } finally { await s.close(); }
 });
 
-test('CA-F12: un pedido completo entra a su cola al llegar, también por correo', async () => {
+test('CA-F12: a complete request enters its queue on arrival, also by email', async () => {
   const s = await launchWithPermissions();
   try {
     await send(s.port, 'diego', { channel: 'email', subject: 'NDA Beta SRL', body: 'Necesito un NDA con Beta SRL para evaluar distribucion' });
@@ -35,7 +35,7 @@ test('CA-F12: un pedido completo entra a su cola al llegar, también por correo'
   } finally { await s.close(); }
 });
 
-test('CA-F8: peticiones simultáneas se atienden en serie y cada pedido recibe su ID', async () => {
+test('CA-F8: simultaneous requests are served in series and each request gets its ID', async () => {
   const s = await launch();
   try {
     const rs = await Promise.all(['Zeta', 'Alfa', 'Beta', 'Gama'].map((n, i) =>
@@ -46,7 +46,7 @@ test('CA-F8: peticiones simultáneas se atienden en serie y cada pedido recibe s
   } finally { await s.close(); }
 });
 
-test('CA-F31: las trampas del asunto y el cuerpo no salen por ninguna respuesta de /estado ni /mis-pedidos', async () => {
+test('CA-F31: the subject and body traps do not come out in any /status or /my-requests response', async () => {
   const s = await launchWithPermissions();
   try {
     await send(s.port, 'laura', { channel: 'email', subject: TRAPS.subject, body: `Necesito un NDA ${TRAPS.body}` });
@@ -56,6 +56,6 @@ test('CA-F31: las trampas del asunto y el cuerpo no salen por ninguna respuesta 
       (await request(s.port, { path: '/api/my-requests', xUser: 'laura' })).text,
       (await request(s.port, { path: '/api/simulator/sent', xUser: 'laura' })).text,
     ];
-    for (const t of texts) assert.doesNotMatch(t, /trampa/);
+    for (const t of texts) assert.doesNotMatch(t, /trap-7f3a/);
   } finally { await s.close(); }
 });

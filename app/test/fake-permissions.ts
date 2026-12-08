@@ -1,5 +1,5 @@
-// La API de permisos en proceso, para los tests de app: sus reglas y su registro de personas, sin HTTP.
-// Solo los tests importan de api-permisos; app/src nunca (lo verifica test/modulos/independencia.test.ts).
+// The permissions API in process, for the app tests: its rules and its people registry, without HTTP.
+// Only the tests import from permissions-api; app/src never does (checked by test/modules/independence.test.ts).
 import { PEOPLE, personById } from '../../permissions-api/src/people.ts';
 import type { Context } from '../src/contract/index.ts';
 import { fixedDirectory } from '../src/server/directory.ts';

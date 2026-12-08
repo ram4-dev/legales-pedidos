@@ -7,9 +7,9 @@ import type {
 
 export interface ManagerInMemory extends Manager {
   request(id: string): Promise<ManagerRequest | undefined>;
-  requests(): Promise<readonly ManagerRequest[]>;            // en orden de ingreso
+  requests(): Promise<readonly ManagerRequest[]>;            // in order of entry
 }
-// usuario: busca en la copia del registro de personas de la API de permisos (quién es de Legales y con qué tarea).
+// user: looks up the copy of the permissions API people registry (who is in Legal and with which task).
 export interface ManagerOptions { readonly now?: () => string; readonly user: (id: UserId) => User | undefined }
 
 const realNow = (): string => new Date().toISOString();
@@ -46,7 +46,7 @@ export function createRepositoryInMemory(o: { readonly now?: () => string } = {}
   const now = o.now ?? realNow;
   const versions = new Map<string, DocumentVersion[]>();
   const bytes = new Map<string, Uint8Array>();
-  // Clave pedidoId + requestId: el requestId se revisa por pedido, igual que en el Gestor.
+  // Key requestId + commandId: the commandId is checked per request, as in the Manager.
   const used = new Map<string, { readonly sha256: string; readonly version: DocumentVersion }>();
   const keyOf = (requestId: string, commandId: string): string => JSON.stringify([requestId, commandId]);
   return {

@@ -11,7 +11,7 @@ const ID = 'P-0004';
 let n = 0;
 const rid = (): string => `req-${(n += 1)}`;
 
-// Un pedido en cada estado, con su responsable. Solo las de ruta tienen la cola vacía de responsable si se pide.
+// A request in each status, with its assignee. Only track statuses can have no assignee (in the queue) when asked.
 function requestIn(status: ManagerStatus, assignee: string | null = null): ManagerRequest {
   const base = { id: ID, type: 'nda', missing: [], applied: [] } as const;
   switch (status) {
@@ -30,7 +30,7 @@ const own = (status: ManagerStatus): ManagerRequest => requestIn(status, OWNER[s
 
 function applied(d: Decision): Extract<Decision, { kind: 'applied' }> {
   assert.equal(d.kind, 'applied', JSON.stringify(d));
-  if (d.kind !== 'applied') throw new Error('no aplicado');
+  if (d.kind !== 'applied') throw new Error('not applied');
   return d;
 }
 type SimpleCommand = Extract<ManagerCommand, { readonly type: 'take' | 'escalate' | 'mark_ready' | 'complete' }>;
@@ -43,24 +43,24 @@ interface Row {
   readonly from: ManagerStatus | null; readonly actor: 'manager' | 'triage' | string;
 }
 const ROWS: readonly Row[] = [
-  { name: '(no existe) + ingresar → in_triage', before: undefined, command: { type: 'enter', commandId: rid(), requestId: ID, requestType: 'nda' },
+  { name: '(does not exist) + enter → in_triage', before: undefined, command: { type: 'enter', commandId: rid(), requestId: ID, requestType: 'nda' },
     status: 'in_triage', from: null, actor: 'manager' },
-  { name: 'in_triage + asignar_ruta plantilla → en_plantilla', before: requestIn('in_triage'), command: { type: 'assign_track', commandId: rid(), requestId: ID, track: 'template' },
+  { name: 'in_triage + assign_track template → in_template', before: requestIn('in_triage'), command: { type: 'assign_track', commandId: rid(), requestId: ID, track: 'template' },
     status: 'in_template', assignee: null, from: 'in_triage', actor: 'triage' },
-  { name: 'in_triage + asignar_ruta redaccion → en_redaccion', before: requestIn('in_triage'), command: { type: 'assign_track', commandId: rid(), requestId: ID, track: 'drafting' },
+  { name: 'in_triage + assign_track drafting → in_drafting', before: requestIn('in_triage'), command: { type: 'assign_track', commandId: rid(), requestId: ID, track: 'drafting' },
     status: 'in_drafting', assignee: null, from: 'in_triage', actor: 'triage' },
-  { name: 'in_triage + asignar_ruta revision_especializada → en_revision_especializada', before: requestIn('in_triage'),
+  { name: 'in_triage + assign_track specialized_review → in_specialized_review', before: requestIn('in_triage'),
     command: { type: 'assign_track', commandId: rid(), requestId: ID, track: 'specialized_review' },
     status: 'in_specialized_review', assignee: null, from: 'in_triage', actor: 'triage' },
-  { name: 'en_plantilla + escalar → en_revision_especializada', before: own('in_template'), command: cmd('escalate', 'carla'),
+  { name: 'in_template + escalate → in_specialized_review', before: own('in_template'), command: cmd('escalate', 'carla'),
     status: 'in_specialized_review', assignee: null, from: 'in_template', actor: 'carla' },
-  { name: 'en_plantilla + marcar_listo → listo_para_entrega', before: own('in_template'), command: cmd('mark_ready', 'carla'),
+  { name: 'in_template + mark_ready → ready_for_delivery', before: own('in_template'), command: cmd('mark_ready', 'carla'),
     status: 'ready_for_delivery', assignee: 'carla', track: 'template', from: 'in_template', actor: 'carla' },
-  { name: 'en_redaccion + marcar_listo → listo_para_entrega', before: own('in_drafting'), command: cmd('mark_ready', 'julia'),
+  { name: 'in_drafting + mark_ready → ready_for_delivery', before: own('in_drafting'), command: cmd('mark_ready', 'julia'),
     status: 'ready_for_delivery', assignee: 'julia', track: 'drafting', from: 'in_drafting', actor: 'julia' },
-  { name: 'en_revision_especializada + marcar_listo → listo_para_entrega', before: own('in_specialized_review'), command: cmd('mark_ready', 'tomas'),
+  { name: 'in_specialized_review + mark_ready → ready_for_delivery', before: own('in_specialized_review'), command: cmd('mark_ready', 'tomas'),
     status: 'ready_for_delivery', assignee: 'tomas', track: 'specialized_review', from: 'in_specialized_review', actor: 'tomas' },
-  { name: 'listo_para_entrega + completar → completado', before: own('ready_for_delivery'), command: cmd('complete', 'carla'),
+  { name: 'ready_for_delivery + complete → completed', before: own('ready_for_delivery'), command: cmd('complete', 'carla'),
     status: 'completed', assignee: 'carla', track: 'template', from: 'ready_for_delivery', actor: 'carla' },
 ];
 for (const f of ROWS) {
@@ -83,7 +83,7 @@ for (const f of ROWS) {
 }
 
 // --- CA-C19 ---
-test('CA-C19: tomar, pedir_datos y subir_version no cambian el estado y el hecho tiene de === a', () => {
+test('CA-C19: take, request_data and upload_version do not change the status and the event has from === to', () => {
   const take = applied(decide(requestIn('in_template'), cmd('take', 'carla'), ctx));
   assert.equal(take.request.status, 'in_template');
   assert.equal('assignee' in take.request ? take.request.assignee : undefined, 'carla');
@@ -106,7 +106,7 @@ test('CA-C19: tomar, pedir_datos y subir_version no cambian el estado y el hecho
   assert.equal(upload.event.from, upload.event.to);
 });
 
-// --- CA-C20 (matriz literal, no derivada de ESTADOS_DONDE_VALE) ---
+// --- CA-C20 (literal matrix, not derived from the valid-statuses table) ---
 const INVALID: readonly (readonly [CommandType, readonly ManagerStatus[]])[] = [
   ['assign_track', ['in_template', 'in_drafting', 'in_specialized_review', 'ready_for_delivery', 'completed']],
   ['take', ['in_triage', 'ready_for_delivery', 'completed']],
@@ -128,7 +128,7 @@ function commandOf(type: CommandType, by: string): ManagerCommand {
 }
 for (const [command, statuses] of INVALID) {
   for (const status of statuses) {
-    test(`CA-C20: ${status} + ${command} da transicion_invalida`, () => {
+    test(`CA-C20: ${status} + ${command} gives invalid_transition`, () => {
       const d = decide(own(status), commandOf(command, OWNER[status]), ctx);
       assert.deepEqual(d, { kind: 'error', error: 'invalid_transition', status, command });
     });
@@ -136,7 +136,7 @@ for (const [command, statuses] of INVALID) {
 }
 
 // --- CA-C21 ---
-test('CA-C21: usuario_desconocido, no_es_de_legales, otra_tarea, ya_tomado y no_es_responsable', () => {
+test('CA-C21: unknown_user, not_legal, other_task, already_taken and not_assignee', () => {
   const inTemplate = own('in_template');
   const noOwner = requestIn('in_template');
   assert.deepEqual(decide(inTemplate, cmd('take', 'nobody'), ctx), { kind: 'error', error: 'unknown_user' });
@@ -147,17 +147,17 @@ test('CA-C21: usuario_desconocido, no_es_de_legales, otra_tarea, ya_tomado y no_
   assert.deepEqual(decide(inTemplate, cmd('take', 'pablo'), ctx), { kind: 'error', error: 'already_taken', assignee: 'carla' });
   for (const type of ['escalate', 'mark_ready'] as const) {
     assert.deepEqual(decide(inTemplate, cmd(type, 'pablo'), ctx), { kind: 'error', error: 'not_assignee' }, type);
-    assert.deepEqual(decide(noOwner, cmd(type, 'carla'), ctx), { kind: 'error', error: 'not_assignee' }, `${type} sin responsable`);
+    assert.deepEqual(decide(noOwner, cmd(type, 'carla'), ctx), { kind: 'error', error: 'not_assignee' }, `${type} without assignee`);
   }
   assert.deepEqual(decide(inTemplate, commandOf('request_data', 'pablo'), ctx), { kind: 'error', error: 'not_assignee' });
   assert.deepEqual(decide(inTemplate, commandOf('upload_version', 'pablo'), ctx), { kind: 'error', error: 'not_assignee' });
   for (const type of ['request_data', 'upload_version'] as const) {
-    assert.deepEqual(decide(noOwner, commandOf(type, 'carla'), ctx), { kind: 'error', error: 'not_assignee' }, `${type} sin responsable`);
+    assert.deepEqual(decide(noOwner, commandOf(type, 'carla'), ctx), { kind: 'error', error: 'not_assignee' }, `${type} without assignee`);
   }
   assert.deepEqual(decide(own('ready_for_delivery'), cmd('complete', 'pablo'), ctx), { kind: 'error', error: 'not_assignee' });
 });
 
-test('CA-C21: tomar lo propio e ingresar lo existente dan sin_cambio ya_estaba; lo inexistente da pedido_inexistente', () => {
+test('CA-C21: taking your own request and entering an existing one give no_change already_there; a nonexistent one gives nonexistent_request', () => {
   const inTemplate = own('in_template');
   assert.deepEqual(decide(inTemplate, cmd('take', 'carla'), ctx), { kind: 'no_change', reason: 'already_there', request: inTemplate });
   const existing = requestIn('in_triage');
@@ -168,7 +168,7 @@ test('CA-C21: tomar lo propio e ingresar lo existente dan sin_cambio ya_estaba; 
 });
 
 // --- CA-C22 ---
-test('CA-C22: escalar deja el pedido en la cola de revisión; carla no puede tomarlo y tomas sí', () => {
+test('CA-C22: escalate leaves the request in the review queue; carla cannot take it and tomas can', () => {
   const before: ManagerRequest = { ...own('in_template'), missing: ['term'] };
   const escalated = applied(decide(before, cmd('escalate', 'carla'), ctx)).request;
   assert.equal(escalated.status, 'in_specialized_review');
@@ -180,7 +180,7 @@ test('CA-C22: escalar deja el pedido en la cola de revisión; carla no puede tom
 });
 
 // --- CA-C23 ---
-test('CA-C23: pedir_datos normaliza, repetirlo da ya_estaba, [] borra y marcar_listo con falta da faltan_datos', () => {
+test('CA-C23: request_data normalizes, repeating it gives already_there, [] clears, and mark_ready with missing fields gives missing_data', () => {
   const request = (p: ManagerRequest, missing: readonly ('term' | 'counterparty')[]): Decision =>
     decide(p, { type: 'request_data', commandId: rid(), requestId: ID, by: 'carla', missing }, ctx);
   const r = applied(request(own('in_template'), ['term', 'counterparty', 'term']));
@@ -207,7 +207,7 @@ const REPEATED_CASES: readonly (readonly [string, ManagerRequest | undefined, Ma
   ['complete', own('ready_for_delivery'), { type: 'complete', commandId: 'r-com', requestId: ID, by: 'carla' }],
 ];
 for (const [name, before, command] of REPEATED_CASES) {
-  test(`CA-C24: ${name} repetido con el mismo requestId da sin_cambio repetido y el mismo pedido`, () => {
+  test(`CA-C24: ${name} repeated with the same commandId gives no_change repeated and the same request`, () => {
     const first = applied(decide(before, command, ctx));
     const second = decide(first.request, command, fictitiousContext(OTHER_NOW));
     assert.deepEqual(second, { kind: 'no_change', reason: 'repeated', request: first.request });
@@ -215,7 +215,7 @@ for (const [name, before, command] of REPEATED_CASES) {
   });
 }
 
-test('CA-C24: un requestId repetido después de que el pedido avanzó sigue siendo repetido', () => {
+test('CA-C24: a commandId repeated after the request moved on is still repeated', () => {
   const take = cmd('take', 'carla');
   const p1 = applied(decide(requestIn('in_template'), take, ctx)).request;
   const p2 = applied(decide(p1, cmd('mark_ready', 'carla'), ctx)).request;
@@ -223,7 +223,7 @@ test('CA-C24: un requestId repetido después de que el pedido avanzó sigue sien
   assert.deepEqual(decide(p2, take, ctx), { kind: 'no_change', reason: 'repeated', request: p2 });
 });
 
-test('CA-C24: el mismo requestId con otro contenido da request_id_reusado', () => {
+test('CA-C24: the same commandId with other content gives command_id_reused', () => {
   const reused = { kind: 'error', error: 'command_id_reused' };
   const take = cmd('take', 'carla');
   const p = applied(decide(requestIn('in_template'), take, ctx)).request;
@@ -232,11 +232,11 @@ test('CA-C24: el mismo requestId con otro contenido da request_id_reusado', () =
   assert.deepEqual(decide(track, { type: 'assign_track', commandId: 'rr', requestId: ID, track: 'drafting' }, ctx), reused);
   const request = applied(decide(own('in_template'), { type: 'request_data', commandId: 'rf', requestId: ID, by: 'carla', missing: ['term'] }, ctx)).request;
   assert.deepEqual(decide(request, { type: 'request_data', commandId: 'rf', requestId: ID, by: 'carla', missing: ['counterparty'] }, ctx), reused);
-  // otro tipo de comando con el mismo requestId también es otro contenido
+  // another command type with the same commandId is also other content
   assert.deepEqual(decide(p, { ...take, type: 'escalate' }, ctx), reused);
 });
 
-test('CA-C24: huellaDe ignora requestId y el orden de faltan', () => {
+test('CA-C24: fingerprintOf ignores commandId and the order of missing', () => {
   const a = cmd('take', 'carla');
   assert.equal(fingerprintOf(a), fingerprintOf({ ...a, commandId: 'other' }));
   assert.notEqual(fingerprintOf(a), fingerprintOf({ ...a, by: 'pablo' }));
@@ -255,7 +255,7 @@ function freeze<T>(x: T): T {
   }
   return x;
 }
-test('CA-C25: decidir nunca lanza, no muta sus argumentos y es determinista en todo estado × comando × usuario', () => {
+test('CA-C25: decide never throws, does not mutate its arguments and is deterministic for every status × command × user', () => {
   const statuses: readonly (ManagerStatus | 'not_exists')[] = [
     'not_exists', 'in_triage', 'in_template', 'in_drafting', 'in_specialized_review', 'ready_for_delivery', 'completed',
   ];
@@ -280,29 +280,29 @@ test('CA-C25: decidir nunca lanza, no muta sus argumentos y es determinista en t
 });
 
 // --- CA-C26 ---
-test('CA-C26: con varias reglas violadas devuelve el primer error del orden fijo', () => {
+test('CA-C26: with several broken rules it returns the first error in the fixed order', () => {
   const error = (e: string): object => ({ kind: 'error', error: e });
   const triage = requestIn('in_triage');
-  // usuario que no es de Legales antes que transición inválida
+  // non-Legal user before invalid transition
   assert.deepEqual(decide(triage, cmd('complete', 'beto'), ctx), error('not_legal'));
-  // usuario desconocido antes que transición inválida
+  // unknown user before invalid transition
   assert.deepEqual(decide(triage, cmd('complete', 'nobody'), ctx), error('unknown_user'));
-  // pedido inexistente antes que usuario
+  // nonexistent request before user
   assert.deepEqual(decide(undefined, cmd('take', 'nobody'), ctx), error('nonexistent_request'));
-  // requestId reusado antes que todo lo demás
+  // reused commandId before everything else
   const base = applied(decide(triage, { type: 'assign_track', commandId: 'reuse', requestId: ID, track: 'template' }, ctx)).request;
   assert.deepEqual(decide(base, { type: 'take', commandId: 'reuse', requestId: ID, by: 'beto' }, ctx), error('command_id_reused'));
-  // transición inválida antes que tarea
+  // invalid transition before task
   assert.deepEqual(decide(triage, cmd('take', 'julia'), ctx), { kind: 'error', error: 'invalid_transition', status: 'in_triage', command: 'take' });
-  // tarea antes que responsable
+  // task before assignee
   assert.deepEqual(decide(own('in_template'), cmd('take', 'julia'), ctx), { kind: 'error', error: 'other_task', task: 'drafting', track: 'template' });
-  // responsable antes que qué falta
+  // assignee before missing data
   const withMissing: ManagerRequest = { ...own('in_template'), missing: ['term'] };
   assert.deepEqual(decide(withMissing, cmd('mark_ready', 'pablo'), ctx), error('not_assignee'));
   assert.deepEqual(decide(withMissing, cmd('mark_ready', 'carla'), ctx), { kind: 'error', error: 'missing_data', missing: ['term'] });
 });
 
-test('CA-F5: decidir con por irene (admin) da no_es_de_legales', () => {
+test('CA-F5: decide with by irene (admin) gives not_legal', () => {
   const r = decide(requestIn('in_template', null), commandOf('take', 'irene'), ctx);
   assert.equal(r.kind, 'error');
   assert.equal(r.kind === 'error' ? r.error : '', 'not_legal');

@@ -24,7 +24,7 @@ function whoOf(actor: Actor): Who {
     : { kind: 'module', module: actor.module } as const);
 }
 
-// Campo por campo: nunca se copia el hecho entero.
+// Field by field: the whole event is never copied.
 function toEntry(h: Event): AuditEntry {
   switch (h.source) {
     case 'manager':

@@ -6,11 +6,11 @@ const read = (rel: string): string => readFileSync(new URL(rel, import.meta.url)
 
 const row = (md: string, key: string): string => {
   const f = md.split(/\r?\n/).find((l) => l.startsWith(`| ${key} |`));
-  assert.ok(f, `falta la fila «${key}»`);
+  assert.ok(f, `missing row «${key}»`);
   return f;
 };
 
-test('CA-P2: el perfil suma permissions-api a preparar, verificar y probar la PR sin cambiar los comandos de app', () => {
+test('CA-P2: the profile adds permissions-api to preparar, verificar and probar la PR without changing app\'s commands', () => {
   const md = read('../../docs/issue-workflow.md');
   const expected: [string, string[]][] = [
     ['preparar', ['`cd app && npm ci`', '`cd permissions-api && npm ci`']],
@@ -31,38 +31,38 @@ test('CA-P2: el perfil suma permissions-api a preparar, verificar y probar la PR
   ];
   for (const [key, blocks] of expected) {
     const f = row(md, key);
-    for (const b of blocks) assert.ok(f.includes(b), `falta ${b} en la fila ${key}`);
-    assert.equal(f.split('|').length, 4, `la fila ${key} debe tener dos columnas`);
+    for (const b of blocks) assert.ok(f.includes(b), `missing ${b} in the ${key} row`);
+    assert.equal(f.split('|').length, 4, `the ${key} row must have two columns`);
   }
 });
 
-test('CA-P3: el README de permissions-api documenta comandos, PORT, las reglas por rol, la auditoría y que escucha solo en 127.0.0.1', () => {
+test('CA-P3: the permissions-api README documents commands, PORT, the rules per role, the audit and that it listens only on 127.0.0.1', () => {
   const md = read('../README.md');
   for (const s of [
     '`npm ci`', '`npm run typecheck`', '`npm test`', '`npm start`', 'PORT', '8022', 'X-User', 'visibleFields',
-    'EventSource<PermissionsEvent>', 'readSince', 'invalid_cursor', '127.0.0.1', 'Se niega por defecto', 'solo en memoria',
-    'No tiene rutas públicas', '../app/README.md#consulta-de-un-pedido',
+    'EventSource<PermissionsEvent>', 'readSince', 'invalid_cursor', '127.0.0.1', 'Deny by default', 'only in memory',
+    'It has no public routes', '../app/README.md#querying-a-request',
   ]) {
-    assert.ok(md.includes(s), `falta «${s}»`);
+    assert.ok(md.includes(s), `missing «${s}»`);
   }
-  for (const [role, example] of [['requester', '`ana` en `P-0003`'], ['legal_assignee', '`carla` en `P-0004`'], ['legal_other', '`julia` en `P-0004`']]) {
-    assert.ok(md.includes(`| ${role} | ${example} |`), `falta la fila de ${role} en la tabla de campos por rol`);
+  for (const [role, example] of [['requester', '`ana` on `P-0003`'], ['legal_assignee', '`carla` on `P-0004`'], ['legal_other', '`julia` on `P-0004`']]) {
+    assert.ok(md.includes(`| ${role} | ${example} |`), `missing the ${role} row in the fields-per-role table`);
   }
-  assert.ok(md.includes('| other_employee (también el admin) | `beto` en `P-0003` | ninguno |'));
-  for (const old of ['http://127.0.0.1:8022/requests/', 'APP_URL', '/internal/requests/', '## Pendiente']) assert.ok(!md.includes(old), `sobra «${old}»`);
+  assert.ok(md.includes('| other_employee (the admin too) | `beto` on `P-0003` | none |'));
+  for (const old of ['http://127.0.0.1:8022/requests/', 'APP_URL', '/internal/requests/', '## Pending']) assert.ok(!md.includes(old), `leftover «${old}»`);
 });
 
-test('CA-H23: el README de permissions-api explica cómo levantarla, la firma, las rutas internas y los avisos', () => {
+test('CA-H23: the permissions-api README explains how to run it, the signature, the internal routes and the notices', () => {
   const md = read('../README.md');
   for (const s of [
-    '## Levantarla',
-    'SERVICES_SECRET=<secreto> npm start',
+    '## Running it',
+    'SERVICES_SECRET=<secret> npm start',
     'x-service-signature',
     't=<unix s>,f=<hex>',
     'HMAC-SHA-256',
-    'v1\\n<MÉTODO>\\n<ruta con query>\\n<t>',
+    'v1\\n<METHOD>\\n<path with query>\\n<t>',
     '60 s',
-    'nunca viaja',
+    'never travels',
     '/internal/permissions/events?since=<cursor>',
     '/internal/permissions/fields',
     '"summary":null',
@@ -71,32 +71,32 @@ test('CA-H23: el README de permissions-api explica cómo levantarla, la firma, l
     'permissions-api: invalid PORT',
     'permissions-api: missing SERVICES_SECRET',
     'permissions-api: invalid SERVICES_SECRET',
-    'no necesita la dirección de app',
+    'does not need app\'s address',
   ]) {
-    assert.ok(md.includes(s), `falta «${s}»`);
+    assert.ok(md.includes(s), `missing «${s}»`);
   }
-  assert.ok(!md.includes('usa los usuarios y las fichas ficticios del contrato'));
-  assert.ok(!md.includes('endpoint de auditoría'));
+  assert.ok(!md.includes('uses the contract\'s fictitious users and summaries'));
+  assert.ok(!md.includes('audit endpoint'));
   assert.ok(!md.includes('x-secret-service'));
-  assert.ok(!md.includes('permissions-api: app no responde'));
+  assert.ok(!md.includes('permissions-api: app is not responding'));
 });
 
-test('CA-P3: el README raíz marca la API de permisos como hecha con su comando', () => {
+test('CA-P3: the root README marks the permissions API as done, with its command', () => {
   const md = read('../../README.md');
-  const f = row(md, 'API de permisos');
+  const f = row(md, 'Permissions API');
   assert.ok(f.includes('cd permissions-api && npm start'));
-  assert.ok(!f.includes('pendiente'));
+  assert.ok(!f.includes('pending'));
 });
 
-test('CA-U32: el README de permissions-api documenta las consultas internas con ejemplos, el tope, la firma v2 y el hecho listado', () => {
+test('CA-U32: the permissions-api README documents the internal queries with examples, the cap, the v2 signature and the listing event', () => {
   const md = read('../README.md');
   for (const s of [
-    '## Consultas internas de app', 'POST /internal/permissions/visible', 'POST /internal/permissions/access',
+    '## Internal queries from app', 'POST /internal/permissions/visible', 'POST /internal/permissions/access',
     '{"kind":"ok","visible":[', '{"kind":"allowed"}', '{"kind":"denied"}', '1 MiB',
-    'v2\\n<MÉTODO>\\n<ruta>\\n<t>\\n<sha256 del cuerpo>', '`listing`', 'permissions-api: internal query outside the contract',
+    'v2\\n<METHOD>\\n<path>\\n<t>\\n<sha256 of the body>', '`listing`', 'permissions-api: internal query outside the contract',
   ]) {
-    assert.ok(md.includes(s), `falta «${s}»`);
+    assert.ok(md.includes(s), `missing «${s}»`);
   }
-  const outside = md.split('## Fuera de la v1')[1] ?? '';
-  assert.ok(outside.length > 0 && !outside.includes('consultas por lote'));
+  const outside = md.split('## Out of v1')[1] ?? '';
+  assert.ok(outside.length > 0 && !outside.includes('batch queries'));
 });

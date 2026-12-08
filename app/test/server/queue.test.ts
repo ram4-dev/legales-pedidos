@@ -8,11 +8,11 @@ import { T_INC, T_RESP, action, send, newSecret, request, fixedClock, upload } f
 import type { Response } from './helpers.ts';
 import { DIRECTORY } from '../fake-permissions.ts';
 
-// Algo que necesita la cola de app: si la operación que espera a permisos la tuviera tomada, esto esperaría hasta el tiempo máximo.
+// Something that needs app's queue: if the operation waiting on permissions held it, this would wait up to the maximum time.
 const useQueue = (port: number): Promise<Response> => request(port, { path: '/api/simulator/sent', xUser: 'laura' });
 
-// Una API de permisos falsa: antes de dar sus hechos, le pide a app algo que usa la cola.
-test('#33: una operación que espera a permisos no tiene tomada la cola: otro pedido a app sale sin esperar', async () => {
+// A fake permissions API: before returning its events, it asks app for something that uses the queue.
+test('#33: an operation waiting on permissions does not hold the queue: another call to app returns without waiting', async () => {
   const secret = newSecret();
   let appPort = 0;
   const summaries: { readonly call: Response; readonly ms: number }[] = [];
@@ -42,7 +42,7 @@ test('#33: una operación que espera a permisos no tiene tomada la cola: otro pe
       assert.ok(ms < MAX_TIME_MS / 2, `${path}: ${Math.round(ms)} ms`);
       assert.equal(summaries.length, before + 1, path);
       const f = summaries.at(-1);
-      assert.ok(f !== undefined && f.ms < MAX_TIME_MS / 2, `${path}: el otro pedido tardó ${Math.round(f?.ms ?? 0)} ms`);
+      assert.ok(f !== undefined && f.ms < MAX_TIME_MS / 2, `${path}: the other call took ${Math.round(f?.ms ?? 0)} ms`);
       assert.equal(f.call.status, 200, path);
     }
   } finally {
@@ -51,7 +51,7 @@ test('#33: una operación que espera a permisos no tiene tomada la cola: otro pe
   }
 });
 
-test('CA-U27: tablero, mis pedidos, adjunto, entrega y la consulta de un pedido esperan a permisos sin tener tomada la cola: otro pedido a app sale sin esperar', async () => {
+test('CA-U27: board, my requests, attachment, delivery and the request query wait on permissions without holding the queue: another call to app returns without waiting', async () => {
   const secret = newSecret();
   let appPort = 0;
   const summaries: { readonly call: Response; readonly ms: number }[] = [];
@@ -82,7 +82,7 @@ test('CA-U27: tablero, mis pedidos, adjunto, entrega y la consulta de un pedido 
     assert.equal((await upload(s.port, 'carla', 'queue-1', 'P-0001', 'draft')).status, 200);
     assert.equal((await action(s.port, 'carla', 'queue-2', 'mark_ready', 'P-0001')).status, 200);
     const screens: readonly (readonly [string, string, string])[] = [
-      ['board', '/api/legal/board', 'carla'], ['mis pedidos', '/api/my-requests', 'laura'],
+      ['board', '/api/legal/board', 'carla'], ['my requests', '/api/my-requests', 'laura'],
       ['attachment', '/api/attachments/P-0001/0', 'carla'], ['delivery', '/api/deliveries/P-0001', 'laura'],
       ['status', '/requests/P-0001/status', 'laura'], ['request', '/requests/P-0001', 'carla'],
     ];
@@ -95,7 +95,7 @@ test('CA-U27: tablero, mis pedidos, adjunto, entrega y la consulta de un pedido 
       assert.ok(ms < MAX_TIME_MS / 2, `${name}: ${Math.round(ms)} ms`);
       assert.equal(summaries.length, before + 1, name);
       const f = summaries.at(-1);
-      assert.ok(f !== undefined && f.ms < MAX_TIME_MS / 2, `${name}: el otro pedido tardó ${Math.round(f?.ms ?? 0)} ms`);
+      assert.ok(f !== undefined && f.ms < MAX_TIME_MS / 2, `${name}: the other call took ${Math.round(f?.ms ?? 0)} ms`);
       assert.equal(f.call.status, 200, name);
     }
   } finally {

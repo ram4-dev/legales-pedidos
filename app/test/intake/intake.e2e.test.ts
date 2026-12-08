@@ -8,8 +8,8 @@ import { MERGE_THRESHOLD } from '../../src/intake/similarity.ts';
 import { processInbox } from '../../src/intake/intake.ts';
 import { evaluate } from '../../src/intake/evaluate.ts';
 
-// E2E de módulo: las 19 filas de la bandeja de demo (sin c08) armadas en memoria, de punta a punta
-// por procesarBandeja y evaluar (CA-7 a CA-21 de la asociación y orquestación).
+// Module E2E: the 19 rows of the demo inbox (without c08) built in memory, end to end
+// through processInbox and evaluate (CA-7 to CA-21 for association and orchestration).
 
 const L = 'laura.gomez@empresa.test', MR = 'martin.ruiz@empresa.test', S = 'sofia.paz@empresa.test',
       D = 'diego.alvarez@empresa.test', A = 'ana.torres@empresa.test';
@@ -42,7 +42,7 @@ const chat = (n: string, sender: string, min: number, body: string, extra: Parti
 
 const M11_MIN = 10 * 14 * 24 * 6;
 
-// Orden de la tabla: filas 1 a 19.
+// Table order: rows 1 to 19.
 function inbox(): IncomingMessage[] {
   return [
     email('m01', L, 10 * 1, T_M01, { subject: 'NDA con Acme' }),
@@ -70,7 +70,7 @@ function inbox(): IncomingMessage[] {
   ];
 }
 
-// Como los entrega bandeja.ts: chats primero, después correos.
+// As inbox.ts delivers them: chats first, then emails.
 function mixed(): IncomingMessage[] {
   const b = inbox();
   return [...b.filter((m) => m.channel === 'chat').reverse(), ...b.filter((m) => m.channel === 'email').reverse()];
@@ -101,7 +101,7 @@ const EXPECTED: Expected = {
 
 const request = (r: IntakeResult, id: string): Request => {
   const p = r.requests.find((x) => x.id === id);
-  assert.ok(p, `falta ${id}`);
+  assert.ok(p, `missing ${id}`);
   return p;
 };
 const mergesBy = (r: IntakeResult, reason: string) =>
@@ -109,7 +109,7 @@ const mergesBy = (r: IntakeResult, reason: string) =>
 const missingAtEntry = (r: IntakeResult, id: string): FieldName[] | undefined =>
   r.events.find((e) => e.requestId === id && e.action === 'incomplete_request')?.detail.fields;
 
-test('CA-7: 11 pedidos P-0001..P-0011 en el orden de la tabla y dos corridas dan el mismo JSON', () => {
+test('CA-7: 11 requests P-0001..P-0011 in table order, and two runs give the same JSON', () => {
   const r = processInbox(mixed());
   assert.deepEqual(r.requests.map((p) => p.id), Array.from({ length: 11 }, (_, i) => `P-${String(i + 1).padStart(4, '0')}`));
   assert.deepEqual(r.requests.map((p) => p.messages[0]), [
@@ -120,7 +120,7 @@ test('CA-7: 11 pedidos P-0001..P-0011 en el orden de la tabla y dos corridas dan
   assert.equal(JSON.stringify(processInbox(inbox())), JSON.stringify(r));
 });
 
-test('CA-9, CA-11: 6 pedidos con faltantes al ingresar y un aviso por cada pedido_incompleto', () => {
+test('CA-9, CA-11: 6 requests with missing fields at entry and one notice per incomplete_request', () => {
   const r = processInbox(mixed());
   const expected: Record<string, FieldName[]> = {
     'P-0004': ['service_scope', 'term'], 'P-0005': ['counterparty', 'purpose'], 'P-0006': ['type'],
@@ -133,7 +133,7 @@ test('CA-9, CA-11: 6 pedidos con faltantes al ingresar y un aviso por cada pedid
   assert.equal(request(r, 'P-0006').missing.length, 0);
 });
 
-test('CA-12, CA-13: fusiones por hilo (m05, c06, m10) y por ID en el asunto (m06)', () => {
+test('CA-12, CA-13: merges by thread (m05, c06, m10) and by ID in the subject (m06)', () => {
   const r = processInbox(mixed());
   assert.deepEqual(mergesBy(r, 'thread').sort(), [
     ['chat:c06', 'P-0006'], ['m05@empresa.test', 'P-0004'], ['m10@empresa.test', 'P-0010'],
@@ -142,7 +142,7 @@ test('CA-12, CA-13: fusiones por hilo (m05, c06, m10) y por ID en el asunto (m06
   assert.ok(r.merges.filter((f) => f.reason !== 'duplicate').every((f) => f.confidence === 1));
 });
 
-test('CA-16, CA-17: fusiones por duplicado y solicitantes de P-0001, P-0002 y P-0003', () => {
+test('CA-16, CA-17: duplicate merges and requesters of P-0001, P-0002 and P-0003', () => {
   const r = processInbox(mixed());
   assert.deepEqual(mergesBy(r, 'duplicate').sort(), [
     ['chat:c01', 'P-0001'], ['chat:c02', 'P-0002'], ['chat:c03', 'P-0003'], ['m11@empresa.test', 'P-0002'],
@@ -155,7 +155,7 @@ test('CA-16, CA-17: fusiones por duplicado y solicitantes de P-0001, P-0002 y P-
   assert.ok(!added.some((e) => e.requestId === 'P-0001' || e.requestId === 'P-0003'));
 });
 
-test('CA-18: m07 crea P-0007 con posible duplicado de P-0001', () => {
+test('CA-18: m07 creates P-0007 as a possible duplicate of P-0001', () => {
   const r = processInbox(mixed());
   assert.equal(r.possibleDuplicates.length, 1);
   const p = r.possibleDuplicates[0];
@@ -165,7 +165,7 @@ test('CA-18: m07 crea P-0007 con posible duplicado de P-0001', () => {
   assert.deepEqual(request(r, 'P-0001').messages, ['m01@empresa.test', 'chat:c01']);
 });
 
-test('m11, el mismo pedido de m02 catorce días después, se fusiona con P-0002: la fecha no cuenta', () => {
+test('m11, the same request as m02 fourteen days later, merges into P-0002: the date does not count', () => {
   const r = processInbox(mixed());
   assert.deepEqual(request(r, 'P-0002').messages, ['m02@empresa.test', 'chat:c02', 'm11@empresa.test']);
   const f = r.merges.find((x) => x.sourceId === 'm11@empresa.test');
@@ -174,7 +174,7 @@ test('m11, el mismo pedido de m02 catorce días después, se fusiona con P-0002:
   assert.equal(r.referrals.filter((d) => d.requestId === 'P-0002').length, 1);
 });
 
-test('CA-19: m08 y c07 crean P-0008 y P-0009 sin fusión ni posible duplicado', () => {
+test('CA-19: m08 and c07 create P-0008 and P-0009 with no merge or possible duplicate', () => {
   const r = processInbox(mixed());
   for (const [id, mid] of [['P-0008', 'm08@empresa.test'], ['P-0009', 'chat:c07']] as const) {
     assert.deepEqual(request(r, id).messages, [mid], id);
@@ -183,7 +183,7 @@ test('CA-19: m08 y c07 crean P-0008 y P-0009 sin fusión ni posible duplicado', 
   }
 });
 
-test('CA-14b: P-0011 es desconocido y P-0001 conserva solo a Laura', () => {
+test('CA-14b: P-0011 is unknown and P-0001 keeps only Laura', () => {
   const r = processInbox(mixed());
   assert.equal(request(r, 'P-0011').type, 'unknown');
   assert.deepEqual(request(r, 'P-0011').requesters, [A]);
@@ -191,7 +191,7 @@ test('CA-14b: P-0011 es desconocido y P-0001 conserva solo a Laura', () => {
   assert.ok(!r.merges.some((f) => f.sourceId === 'm12@empresa.test'));
 });
 
-test('CA-15: P-0006 termina nda y recibido, con la contraparte de c05', () => {
+test('CA-15: P-0006 ends as nda and received, with the counterparty from c05', () => {
   const p = request(processInbox(mixed()), 'P-0006');
   assert.equal(p.type, 'nda');
   assert.equal(p.status, 'received');
@@ -199,7 +199,7 @@ test('CA-15: P-0006 termina nda y recibido, con la contraparte de c05', () => {
   assert.match(p.fields.counterparty ?? '', /Omega Datos/);
 });
 
-test('CA-20: 9 derivaciones con pedidoId distintos y dos incompletos finales', () => {
+test('CA-20: 9 referrals with distinct requestIds and two incomplete at the end', () => {
   const r = processInbox(mixed());
   assert.equal(r.referrals.length, 9);
   assert.equal(new Set(r.referrals.map((d) => d.requestId)).size, 9);
@@ -209,7 +209,7 @@ test('CA-20: 9 derivaciones con pedidoId distintos y dos incompletos finales', (
   assert.deepEqual(noRefer, ['P-0009', 'P-0011']);
 });
 
-test('CA-21: claves de detalle válidas, sin undefined y sin asuntos, cuerpos ni valores de campos', () => {
+test('CA-21: valid detail keys, no undefined, and no subjects, bodies or field values', () => {
   const entry = mixed();
   const r = processInbox(entry);
   const allowed: ReadonlySet<keyof EventDetail> = new Set<keyof EventDetail>([
@@ -218,10 +218,10 @@ test('CA-21: claves de detalle válidas, sin undefined y sin asuntos, cuerpos ni
   const hours = new Set(entry.map((m) => m.receivedAt));
   for (const e of r.events) {
     assert.equal(e.actor, 'intake');
-    assert.ok(hours.has(e.at), `${e.action} en ${e.at}`);
+    assert.ok(hours.has(e.at), `${e.action} at ${e.at}`);
     for (const [k, v] of Object.entries(e.detail)) {
-      assert.ok(allowed.has(k as keyof EventDetail), `clave ${k} en ${e.action}`);
-      assert.notEqual(v, undefined, `${k} undefined en ${e.action}`);
+      assert.ok(allowed.has(k as keyof EventDetail), `key ${k} in ${e.action}`);
+      assert.notEqual(v, undefined, `${k} undefined in ${e.action}`);
     }
   }
   const output = JSON.stringify(r.events);
@@ -231,10 +231,10 @@ test('CA-21: claves de detalle válidas, sin undefined y sin asuntos, cuerpos ni
     for (const line of m.body.split('\n')) if (line.length > 12) forbidden.add(line);
   }
   for (const p of r.requests) for (const v of Object.values(p.fields)) forbidden.add(v);
-  for (const s of forbidden) assert.ok(!output.includes(s), `filtra: ${s}`);
+  for (const s of forbidden) assert.ok(!output.includes(s), `leaks: ${s}`);
 });
 
-test('evaluar: duplicados y faltantes al ingresar con precisión y recall 1, sin diferencias de pedidos', () => {
+test('evaluate: duplicates and missing at entry with precision and recall 1, no request differences', () => {
   const ev = evaluate(processInbox(mixed()), [], EXPECTED);
   assert.deepEqual(ev.requests.differences, []);
   assert.equal(ev.requests.expected, 11);
@@ -248,7 +248,7 @@ test('evaluar: duplicados y faltantes al ingresar con precisión y recall 1, sin
   assert.deepEqual(ev.possibleDuplicates, { expected: 1, marked: 1, match: 1 });
 });
 
-test('CA-14a: Ana responde en el hilo de m01 y se suma a P-0001 por hilo, aun con el texto idéntico', () => {
+test('CA-14a: Ana replies in the m01 thread and is added to P-0001 by thread, even with identical text', () => {
   const base = () => [
     email('m01', L, 10, T_M01, { subject: 'NDA con Acme' }),
     chat('c01', L, 20, T_C01),
@@ -269,7 +269,7 @@ test('CA-14a: Ana responde en el hilo de m01 y se suma a P-0001 por hilo, aun co
   }
 });
 
-test('CA-14b: ID de P-0001 en el asunto de Ana no asocia por ID y sin parecido no la suma; con texto duplicado sí, por duplicado', () => {
+test('CA-14b: the P-0001 ID in Ana\'s subject does not associate by ID and, without similarity, does not add her; with duplicate text it does, as a duplicate', () => {
   const m01 = email('m01', L, 10, T_M01, { subject: 'NDA con Acme' });
   const noSimilar = processInbox([m01, email('a1', A, 20, T_M12, { subject: 'Consulta P-0001' })]);
   assert.equal(noSimilar.requests.length, 2);

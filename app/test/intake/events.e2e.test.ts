@@ -6,7 +6,7 @@ import { openStore } from '../../src/intake/store.ts';
 
 const { messages, errors } = await readInbox(DEMO);
 
-test('CA-C16: sobre la bandeja de demo hay un hecho por evento, en orden, y los derivado_a_triage coinciden con las derivaciones', async () => {
+test('CA-C16: on the demo inbox there is one fact per event, in order, and the referred_to_triage facts match the referrals', async () => {
   const s = openStore(':memory:');
   s.processNew({ messages, errors });
   const { events, referrals } = s.readResult();
@@ -28,7 +28,7 @@ test('CA-C16: sobre la bandeja de demo hay un hecho por evento, en orden, y los 
   assert.deepEqual(referred, referrals.map((d) => ({ requestId: d.requestId, type: d.type })));
 });
 
-test('CA-C13: sobre la bandeja de demo, leer en dos tandas da lo mismo que leer todo', async () => {
+test('CA-C13: on the demo inbox, reading in two batches gives the same as reading everything', async () => {
   const sorted = [...messages].sort((a, b) =>
     a.receivedAt !== b.receivedAt ? (a.receivedAt < b.receivedAt ? -1 : 1) : a.sourceId < b.sourceId ? -1 : a.sourceId > b.sourceId ? 1 : 0);
   const half = Math.floor(sorted.length / 2);

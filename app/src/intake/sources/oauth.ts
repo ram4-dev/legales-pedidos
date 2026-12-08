@@ -8,12 +8,12 @@ export type AuthorizationCode =
   | 'timed_out' | 'different_state' | 'rejected_consent' | 'google_error' | 'no_code'
   | 'network' | 'rejected_exchange' | 'no_refresh_token' | 'different_scope' | 'failed_profile' | 'different_account';
 
-// El mensaje es solo el código: nunca el code, el state, tokens ni la cuenta autorizada.
+// The message is only the code: never the OAuth code, the state, tokens or the authorized account.
 export class FailedAuthorization extends Error {
   override name = 'FailedAuthorization';
   code: AuthorizationCode;
   constructor(code: AuthorizationCode) {
-    super(`Autorización fallida: ${code}`);
+    super(`Authorization failed: ${code}`);
     this.code = code;
   }
 }
@@ -21,7 +21,7 @@ export class FailedAuthorization extends Error {
 const AUTHORIZE = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN = 'https://oauth2.googleapis.com/token';
 const PROFILE = 'https://gmail.googleapis.com/gmail/v1/users/me/profile';
-const PAGE = 'La autorización terminó. Podés cerrar esta ventana y volver a la terminal.';
+const PAGE = 'Authorization finished. You can close this window and go back to the terminal.';
 
 async function jsonBody(r: Response): Promise<Record<string, unknown>> {
   try {
@@ -32,8 +32,8 @@ async function jsonBody(r: Response): Promise<Record<string, unknown>> {
   }
 }
 
-// Flujo OAuth de app de escritorio con PKCE S256 en loopback (05 §4.4). Devuelve el refresh token;
-// no escribe archivos ni imprime nada: la URL sale solo por `mostrarUrl`.
+// Desktop-app OAuth flow with PKCE S256 on loopback (05 §4.4). Returns the refresh token;
+// it writes no files and prints nothing: the URL goes out only through `showUrl`.
 export async function authorize(o: {
   clientId: string; clientSecret: string; account: string;
   showUrl: (url: string) => void;
@@ -58,11 +58,11 @@ export async function authorize(o: {
       server.on('request', (req, res) => {
         const q = new URL(req.url ?? '/', redirect).searchParams;
         if (handled || !(q.has('state') || q.has('code') || q.has('error'))) {
-          res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('No encontrado');
+          res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Not found');
           return;
         }
         handled = true;
-        // Texto fijo: no repite ningún parámetro de la URL. Se sigue cuando la respuesta ya salió.
+        // Fixed text: it repeats no URL parameter. It continues once the response has gone out.
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', connection: 'close' }).end(PAGE, () => ok(q));
       });
     });

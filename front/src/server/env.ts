@@ -8,7 +8,7 @@ export type Env =
 const error = (message: string): Env => ({ kind: 'error', message });
 const LOOPBACK: readonly string[] = ['127.0.0.1', '[::1]', 'localhost'];
 
-// Un origen sin credenciales, path, query ni fragmento; en http, solo hacia la propia máquina. undefined si no lo es.
+// An origin with no credentials, path, query or fragment; over http, only to this machine. undefined otherwise.
 function validSource(text: string): string | undefined {
   let url: URL;
   try {
@@ -21,7 +21,7 @@ function validSource(text: string): string | undefined {
   return url.origin;
 }
 
-// Orden: PUERTO, APP_URL. Ningún mensaje lleva el valor recibido. El front no recibe el secreto entre servicios.
+// Order: PORT, APP_URL. No message includes the received value. The front does not get the services secret.
 export function readEnv(env: Readonly<Record<string, string | undefined>>): Env {
   const p = env['PORT'] ?? '8024';
   if (!/^\d{1,5}$/.test(p) || Number(p) > 65535) return error(PORT_ERROR);

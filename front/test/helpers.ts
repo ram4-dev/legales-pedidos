@@ -17,7 +17,7 @@ export interface Request {
   readonly body?: unknown;
 }
 
-// node:http y no fetch: permite repetir cabeceras y mandar rutas sin normalizar.
+// node:http and not fetch: it allows repeated headers and unnormalized paths.
 export function request(port: number, p: Request): Promise<Response> {
   return new Promise((resolve, reject) => {
     const headers: Record<string, string | string[]> = {};
@@ -46,11 +46,11 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
-// Lo que recibió un servicio falso: método, ruta cruda, rawHeaders y cuerpo.
+// What a fake service received: method, raw path, rawHeaders and body.
 export interface Received { readonly method: string; readonly path: string; readonly raw: readonly string[]; readonly body: Buffer }
 export interface Fake { readonly url: string; readonly received: Received[]; close(): Promise<void> }
 
-// Un servicio falso en 127.0.0.1 que registra cada pedido y contesta con `responder`.
+// A fake service on 127.0.0.1 that records each request and answers with `reply`.
 export async function fakeService(reply: (r: Received, res: ServerResponse) => void): Promise<Fake> {
   const received: Received[] = [];
   const server: Server = createServer((req: IncomingMessage, res) => {
@@ -70,7 +70,7 @@ export async function fakeService(reply: (r: Received, res: ServerResponse) => v
   };
 }
 
-// El front en este proceso, apuntado a `app`. `avisos` junta lo que escribiría en stderr.
+// The front in this process, pointed at `app`. `notices` collects what it would write to stderr.
 export async function launch(app: string, proxyTimeMs?: number): Promise<RunningServer & { readonly notices: string[] }> {
   const notices: string[] = [];
   const s = await start({ port: 0, app, notify: (l) => { notices.push(l); }, ...(proxyTimeMs === undefined ? {} : { proxyTimeMs }) });
@@ -80,8 +80,8 @@ export async function launch(app: string, proxyTimeMs?: number): Promise<Running
 export const CWD = fileURLToPath(new URL('../', import.meta.url));
 export interface Output { readonly code: number | null; readonly stdout: string; readonly stderr: string }
 
-// Lanza un .ts de front/src (o una ruta absoluta) sobre el entorno de este proceso (una variable en undefined se quita).
-// `lineas(n)` resuelve con stdout cuando llegó la n-ésima línea, o cuando el proceso terminó.
+// Runs a .ts from front/src (or an absolute path) on this process's environment (a variable set to undefined is removed).
+// `lines(n)` resolves with stdout once the n-th line arrives, or when the process exits.
 export function spawnProcess(file: string, env: Readonly<Record<string, string | undefined>>): {
   lines: (n: number) => Promise<string>; finish: (signal?: NodeJS.Signals | null) => Promise<Output>; pid: number | undefined;
 } {

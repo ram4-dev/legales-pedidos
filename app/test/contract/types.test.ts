@@ -11,61 +11,61 @@ import type {
 
 const noRepeated = (xs: readonly string[]): boolean => new Set(xs).size === xs.length;
 
-test('CA-C6: estados, rutas, roles, áreas, orígenes y faltantes rechazan valores fuera del conjunto (typecheck)', () => {
-  // @ts-expect-error ruta fuera del conjunto
+test('CA-C6: statuses, tracks, roles, areas, sources and missing fields reject values outside the set (typecheck)', () => {
+  // @ts-expect-error track outside the set
   const track: Track = 'other';
-  // @ts-expect-error estado de Gestor fuera del conjunto
+  // @ts-expect-error Manager status outside the set
   const manager: ManagerStatus = 'received';
-  // @ts-expect-error estado de pedido fuera del conjunto
+  // @ts-expect-error request status outside the set
   const request: RequestStatus = 'closed';
-  // @ts-expect-error área fuera del conjunto
+  // @ts-expect-error area outside the set
   const area: Area = 'legal';
-  // @ts-expect-error rol fuera del conjunto
+  // @ts-expect-error role outside the set
   const role: Role = 'superuser';
-  // @ts-expect-error faltante fuera del conjunto
+  // @ts-expect-error missing field outside the set
   const missing: Missing = 'phone';
-  // @ts-expect-error origen fuera del conjunto
+  // @ts-expect-error source outside the set
   const source: Source = 'front';
-  // @ts-expect-error la clase de LecturaHechos es cerrada
+  // @ts-expect-error the kind of EventRead is closed
   const read: EventRead<string> = { kind: 'error' };
-  // @ts-expect-error rol sobre el pedido fuera del conjunto
+  // @ts-expect-error role on the request outside the set
   const roleOn: RoleOnRequest = 'admin';
-  // @ts-expect-error campo visible fuera del conjunto
+  // @ts-expect-error visible field outside the set
   const field: VisibleField = 'comments';
-  // @ts-expect-error la clase de ResultadoSubida es cerrada
+  // @ts-expect-error the kind of UploadResult is closed
   const upload: UploadResult = { kind: 'failure' };
-  // @ts-expect-error el error de subida es cerrado
+  // @ts-expect-error the upload error is closed
   const uploadError: UploadResult = { kind: 'error', error: 'full_disk' };
   assert.ok(track && manager && request && area && role && missing && source && read && roleOn && field && upload && uploadError);
 });
 
-test('CA-C6: PedidoGestor y Usuario rechazan combinaciones inválidas (typecheck)', () => {
-  // @ts-expect-error una persona de Legales exige tarea
+test('CA-C6: ManagerRequest and User reject invalid combinations (typecheck)', () => {
+  // @ts-expect-error a Legal person requires a task
   const noTask: LegalPerson = { id: 'x', email: 'x@empresa.test', name: 'X', role: 'legal' };
   const otherRequester: User = {
     id: 'y', email: 'y@empresa.test', name: 'Y', role: 'requester',
-    // @ts-expect-error un solicitante no puede tener área otra
+    // @ts-expect-error a requester cannot have area other
     area: 'other',
   };
   const base = { id: 'P-0001', type: 'nda', missing: [], applied: [] } as const;
-  // @ts-expect-error completado exige responsable y ruta
+  // @ts-expect-error completed requires assignee and track
   const completedWithoutAssignee: ManagerRequest = { ...base, status: 'completed', track: 'template' };
-  // @ts-expect-error completado exige ruta
+  // @ts-expect-error completed requires a track
   const completedWithoutTrack: ManagerRequest = { ...base, status: 'completed', assignee: 'carla' };
-  // @ts-expect-error in_triage no tiene responsable
+  // @ts-expect-error in_triage has no assignee
   const triageWithAssignee: ManagerRequest = { ...base, status: 'in_triage', assignee: 'carla' };
-  // @ts-expect-error in_triage no tiene ruta
+  // @ts-expect-error in_triage has no track
   const triageWithTrack: ManagerRequest = { ...base, status: 'in_triage', track: 'template' };
-  // @ts-expect-error un pedido en ruta exige responsable (o null)
+  // @ts-expect-error a request in a track requires an assignee (or null)
   const inTrackWithoutAssignee: ManagerRequest = { ...base, status: 'in_template' };
-  // @ts-expect-error el Intake no es un estado del Gestor
+  // @ts-expect-error an Intake status is not a Manager status
   const intakeStatus: ManagerRequest = { ...base, status: 'received' };
   const inQueue: ManagerRequest = { ...base, status: 'in_template', assignee: null };
   assert.ok(noTask && otherRequester && inQueue);
   assert.ok(completedWithoutAssignee && completedWithoutTrack && triageWithAssignee && triageWithTrack && inTrackWithoutAssignee && intakeStatus);
 });
 
-test('CA-C7: las listas no tienen repetidos, ESTADOS_PEDIDO son 2 + 6 y RUTA_DE y ESTADO_DE son inversas', () => {
+test('CA-C7: the lists have no repeats, REQUEST_STATUSES are 2 + 6, and TRACK_OF and STATUS_OF are inverses', () => {
   for (const list of [TRACKS, STATUSES_IN_TRACK, MANAGER_STATUSES, REQUEST_STATUSES, FIELD_NAMES, AREAS, ROLES]) {
     assert.ok(noRepeated(list));
   }
@@ -79,7 +79,7 @@ test('CA-C7: las listas no tienen repetidos, ESTADOS_PEDIDO son 2 + 6 y RUTA_DE 
   assert.deepEqual(MANAGER_STATUSES.filter(isStatusInTrack), [...STATUSES_IN_TRACK]);
 });
 
-test('normalizarFaltantes quita repetidos, ordena como NOMBRES_CAMPO y devuelve un array nuevo', () => {
+test('normalizeMissing removes repeats, sorts like FIELD_NAMES and returns a new array', () => {
   const entry: readonly Missing[] = ['term', 'counterparty', 'term'];
   const r = normalizeMissing(entry);
   assert.deepEqual(r, ['counterparty', 'term']);
@@ -88,7 +88,7 @@ test('normalizarFaltantes quita repetidos, ordena como NOMBRES_CAMPO y devuelve 
   assert.deepEqual(normalizeMissing([]), []);
 });
 
-test('Admin es un Usuario válido y esAdmin lo distingue', () => {
+test('Admin is a valid User and isAdmin tells it apart', () => {
   const admin: User = { id: 'irene', email: 'irene.blanco@empresa.test', name: 'Irene', role: 'admin' };
   const legal: User = { id: 'carla', email: 'carla.rios@empresa.test', name: 'Carla', role: 'legal', task: 'template' };
   assert.equal(isAdmin(admin), true);
@@ -96,57 +96,57 @@ test('Admin es un Usuario válido y esAdmin lo distingue', () => {
   assert.deepEqual([...ROLES], ['requester', 'legal', 'employee', 'admin']);
 });
 
-test('esDeLegales distingue a Legales por rol', () => {
+test('isLegal tells Legal apart by role', () => {
   const legal: User = { id: 'carla', email: 'carla.rios@empresa.test', name: 'Carla', role: 'legal', task: 'template' };
   const employee: User = { id: 'beto', email: 'beto.sosa@empresa.test', name: 'Beto', role: 'employee', area: 'other' };
   assert.equal(isLegal(legal), true);
   assert.equal(isLegal(employee), false);
 });
 
-test('CA-C6: los hechos de los tres orígenes rechazan claves de contenido (typecheck)', () => {
+test('CA-C6: events from the three sources reject content keys (typecheck)', () => {
   const baseIntake = { id: 'intake:1', source: 'intake', at: '2026-12-01T09:00:00.000Z', requestId: 'P-0001' } as const;
   const intake: IntakeEvent = { ...baseIntake, action: 'referred_to_triage', type: 'nda' };
-  // @ts-expect-error el hecho del Intake no lleva cuerpo
+  // @ts-expect-error the Intake event carries no body
   const withBody: IntakeEvent = { ...intake, body: 'x' };
-  // @ts-expect-error ni asunto
+  // @ts-expect-error nor subject
   const withSubject: IntakeEvent = { ...intake, subject: 'x' };
-  // @ts-expect-error ni campos
+  // @ts-expect-error nor fields
   const withFields: IntakeEvent = { ...intake, fields: {} };
-  // @ts-expect-error ni adjuntos
+  // @ts-expect-error nor attachments
   const withAttachments: IntakeEvent = { ...intake, attachments: [] };
-  // @ts-expect-error ni texto
+  // @ts-expect-error nor text
   const withText: IntakeEvent = { ...intake, text: 'x' };
-  // @ts-expect-error ni idOrigen
+  // @ts-expect-error nor sourceId
   const withSourceId: IntakeEvent = { ...intake, sourceId: 'x' };
 
   const manager: ManagerEvent = {
     id: 'manager:1', source: 'manager', at: '2026-12-01T09:00:00.000Z', requestId: 'P-0001', commandId: 'r1',
     actor: { kind: 'module', module: 'manager' }, from: null, to: 'in_triage', action: 'entered', type: 'nda',
   };
-  // @ts-expect-error el hecho del Gestor no lleva cuerpo
+  // @ts-expect-error the Manager event carries no body
   const managerWithBody: ManagerEvent = { ...manager, body: 'x' };
-  // @ts-expect-error ni adjuntos
+  // @ts-expect-error nor attachments
   const managerWithAttachments: ManagerEvent = { ...manager, attachments: [] };
 
   const permissions: PermissionsEvent = {
     id: 'permissions:1', source: 'permissions', at: '2026-12-01T09:00:00.000Z', requestId: 'P-0001', user: 'laura', action: 'access_allowed',
   };
-  // @ts-expect-error el hecho de permisos no lleva texto
+  // @ts-expect-error the permissions event carries no text
   const permissionsWithText: PermissionsEvent = { ...permissions, text: 'x' };
-  // @ts-expect-error ni asunto
+  // @ts-expect-error nor subject
   const permissionsWithSubject: PermissionsEvent = { ...permissions, subject: 'x' };
 
   assert.ok(withBody && withSubject && withFields && withAttachments && withText && withSourceId);
   assert.ok(managerWithBody && managerWithAttachments && permissionsWithText && permissionsWithSubject);
 });
 
-test('CA-C30: RepositorioDocumentos tiene una vigente, link interno y resultados como valores (typecheck)', async () => {
+test('CA-C30: DocumentRepository has one current version, an internal link and results as values (typecheck)', async () => {
   const v: DocumentVersion = {
     requestId: 'P-0004', version: 1, sha256: 'a'.repeat(64), bytes: 3, uploadedBy: 'carla', at: '2026-12-01T09:00:00.000Z', link: internalLink('P-0004', 1),
   };
-  // @ts-expect-error un https:// no es un LinkInterno
+  // @ts-expect-error an https:// is not an InternalLink
   const publicDir: InternalLink = 'https://example.empresa.test/doc';
-  // @ts-expect-error ni siquiera dentro de una versión
+  // @ts-expect-error not even inside a version
   const withHttps: DocumentVersion = { ...v, link: 'https://example.empresa.test/doc' };
   const repo: DocumentRepository = {
     uploadVersion: async () => ({ kind: 'upload', version: v }),
@@ -154,7 +154,7 @@ test('CA-C30: RepositorioDocumentos tiene una vigente, link interno y resultados
     history: async () => [v],
     content: async () => new Uint8Array([1, 2, 3]),
   };
-  // la vigente es una sola versión, no una lista
+  // the current one is a single version, not a list
   const current: DocumentVersion | undefined = await repo.current('P-0004');
   assert.equal(current?.version, 1);
   const r = await repo.uploadVersion({ commandId: 'r1', requestId: 'P-0004', by: 'carla', content: new Uint8Array([1]) });
@@ -164,12 +164,12 @@ test('CA-C30: RepositorioDocumentos tiene una vigente, link interno y resultados
   assert.ok(publicDir && withHttps && empty && repeated);
 });
 
-test('CA-C30: linkInterno arma interno:documentos/<pedido>/v<n>', () => {
+test('CA-C30: internalLink builds internal:documents/<request>/v<n>', () => {
   assert.equal(internalLink('P-0001', 2), 'internal:documents/P-0001/v2');
   assert.equal(internalLink('P-0004', 10), 'internal:documents/P-0004/v10');
 });
 
-test('CA-C31: las interfaces entre módulos devuelven Promise y una LecturaEstado en memoria sobre FICHAS funciona', async () => {
+test('CA-C31: interfaces between modules return Promise and an in-memory StatusRead over SUMMARIES works', async () => {
   const read: StatusRead = {
     summary: async (id) => Object.values(SUMMARIES).find((f) => f.id === id),
   };
@@ -177,39 +177,39 @@ test('CA-C31: las interfaces entre módulos devuelven Promise y una LecturaEstad
   assert.ok(p instanceof Promise);
   assert.equal((await p)?.status, 'in_template');
   assert.equal(await read.summary('P-9999'), undefined);
-  // FichaEstado.estado acepta estados del Intake y del Gestor
+  // RequestSummary.status accepts Intake and Manager statuses
   const statuses: readonly RequestStatus[] = [SUMMARIES.received.status, SUMMARIES.completed.status];
   assert.equal(statuses.length, 2);
   const source: EventSource<string> = { readSince: async () => ({ kind: 'invalid_cursor' }) };
   assert.ok(source.readSince(null) instanceof Promise);
 });
 
-test('CA-C6: todo ComandoGestor exige requestId y los resultados son uniones por clase (typecheck)', () => {
-  // @ts-expect-error ingresar exige requestId
+test('CA-C6: every ManagerCommand requires requestId and results are unions by kind (typecheck)', () => {
+  // @ts-expect-error enter requires requestId
   const enter: ManagerCommand = { type: 'enter', requestId: 'P-1', requestType: 'nda' };
-  // @ts-expect-error asignar_ruta exige requestId
+  // @ts-expect-error assign_track requires requestId
   const assign: ManagerCommand = { type: 'assign_track', requestId: 'P-1', track: 'template' };
-  // @ts-expect-error tomar exige requestId
+  // @ts-expect-error take requires requestId
   const take: ManagerCommand = { type: 'take', requestId: 'P-1', by: 'carla' };
-  // @ts-expect-error pedir_datos exige requestId
+  // @ts-expect-error request_data requires requestId
   const request: ManagerCommand = { type: 'request_data', requestId: 'P-1', by: 'carla', missing: [] };
-  // @ts-expect-error subir_version exige requestId
+  // @ts-expect-error upload_version requires requestId
   const upload: ManagerCommand = { type: 'upload_version', requestId: 'P-1', by: 'carla', sha256: 'a', bytes: 1 };
-  // @ts-expect-error el tipo de comando es cerrado
+  // @ts-expect-error the command type is closed
   const other: ManagerCommand = { type: 'remove', commandId: 'r', requestId: 'P-1', by: 'carla' };
-  // @ts-expect-error la clase de Decision es cerrada
+  // @ts-expect-error the kind of Decision is closed
   const kind: Decision = { kind: 'failure' };
-  // @ts-expect-error el error de ErrorGestor es cerrado
+  // @ts-expect-error the error of ManagerError is closed
   const error: ManagerError = { error: 'unknown' };
-  // @ts-expect-error un error es de clase error y lleva su motivo
+  // @ts-expect-error an error has kind error and carries its reason
   const noError: Decision = { kind: 'error' };
   assert.ok(enter && assign && take && request && upload && other && kind && error && noError);
-  // una unión por clase se estrecha sin campos auxiliares
+  // a union by kind narrows without helper fields
   const describe = (d: Decision): string => (d.kind === 'applied' ? d.event.action : d.kind === 'no_change' ? d.reason : d.error);
   assert.equal(describe({ kind: 'error', error: 'not_assignee' }), 'not_assignee');
 });
 
-test('CA-C31: Gestor extiende FuenteHechos<HechoGestor> y devuelve Promise (typecheck)', async () => {
+test('CA-C31: Manager extends EventSource<ManagerEvent> and returns Promise (typecheck)', async () => {
   const manager: Manager = {
     readSince: async () => ({ kind: 'ok', events: [], cursor: null }),
     run: async () => ({ kind: 'error', error: 'nonexistent_request' }),

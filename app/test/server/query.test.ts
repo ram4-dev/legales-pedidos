@@ -6,8 +6,8 @@ import type { RequestDetail, RequestSummary, ContentRead, StatusRead } from '../
 import { queryStatus, queryRequest } from '../../src/server/query.ts';
 import type { QueryDeps, VisibleRequest } from '../../src/server/query.ts';
 
-// La consulta de un pedido en app: lee la ficha, le pregunta a permisos y arma la respuesta con lo que permisos dejó ver.
-// Acá permisos son las reglas del contrato en memoria; cada pregunta queda anotada.
+// The request query in app: it reads the summary, asks permissions and builds the response with what permissions allowed.
+// Here permissions are the contract rules in memory; each question is recorded.
 
 const DETAIL_P_0004: RequestDetail = {
   content: {
@@ -44,11 +44,11 @@ const FOUR = ['assignee', 'id', 'missing', 'status'];
 const SIX = ['assignee', 'attachments', 'content', 'id', 'missing', 'status'];
 const keys = (r: object | undefined): string[] | 'not_found' => (r === undefined ? 'not_found' : Object.keys(r).sort());
 
-test('estado: ana sobre P-0003 ve id, estado, responsable y falta de la ficha', async () => {
+test('status: ana on P-0003 sees the id, status, assignee and missing fields of the summary', async () => {
   assert.deepEqual(await queryStatus('P-0003', 'ana', deps().d), { id: 'P-0003', status: 'in_triage', assignee: null, missing: [] });
 });
 
-test('estado: los roles reciben exactamente sus claves; sin usuario, desconocido, otro empleado o pedido ajeno da el 404', async () => {
+test('status: roles get exactly their keys; no user, unknown, another employee or a foreign request gives the 404', async () => {
   const table = [
     ['ana', 'P-0003', FOUR], ['carla', 'P-0004', FOUR], ['julia', 'P-0004', FOUR], ['sofia', 'P-0004', FOUR],
     ['beto', 'P-0003', 'not_found'], ['ana', 'P-0004', 'not_found'], [null, 'P-0003', 'not_found'], ['zoe', 'P-0003', 'not_found'],
@@ -57,7 +57,7 @@ test('estado: los roles reciben exactamente sus claves; sin usuario, desconocido
   for (const [u, id, expected] of table) assert.deepEqual(keys(await queryStatus(id, u, deps().d)), expected, `${String(u)} ${id}`);
 });
 
-test('a permisos se le pregunta siempre, una vez, también sin usuario o por un pedido que no existe (ficha undefined)', async () => {
+test('permissions is always asked, once, also with no user or for a nonexistent request (summary undefined)', async () => {
   const { d, questions } = deps();
   await queryStatus('P-0003', null, d);
   await queryStatus('P-0003', 'beto', d);
@@ -66,34 +66,34 @@ test('a permisos se le pregunta siempre, una vez, también sin usuario o por un 
   assert.deepEqual(questions.map((p) => [p.user, p.requestId, p.summary?.id]), [[null, 'P-0003', 'P-0003'], ['beto', 'P-0003', 'P-0003'], ['beto', 'P-9999', undefined], ['carla', 'P-0004', 'P-0004']]);
 });
 
-test('si permisos no deja ver nada (o no contestó: el decisor da []), es el 404 aunque las reglas lo permitieran', async () => {
+test('if permissions allows nothing (or did not answer: the decider gives []), it is the 404 even if the rules would allow it', async () => {
   const { d } = deps({ fields: async () => [] });
   assert.equal(await queryStatus('P-0003', 'ana', d), undefined);
   assert.equal(await queryRequest('P-0004', 'carla', d), undefined);
 });
 
-test('la respuesta tiene solo los campos que permisos devolvió', async () => {
+test('the response has only the fields permissions returned', async () => {
   const { d } = deps({ fields: async () => ['status'] });
   assert.deepEqual(await queryStatus('P-0004', 'carla', d), { id: 'P-0004', status: 'in_template' });
 });
 
-test('/estado nunca trae contenido ni adjuntos, ni para el responsable, y no lee el detalle', async () => {
+test('/status never includes content or attachments, not even for the assignee, and does not read the detail', async () => {
   const { d, details } = deps();
   assert.deepEqual(keys(await queryStatus('P-0004', 'carla', d)), FOUR);
   assert.deepEqual(details, []);
 });
 
-test('pedido: claves exactas por rol, y el 404 para el resto', async () => {
+test('request: exact keys per role, and the 404 for everyone else', async () => {
   const table: readonly [string, string | null, string, string[] | 'not_found'][] = [
-    ['assignee', 'carla', 'P-0004', SIX], ['requester', 'laura', 'P-0004', FOUR], ['otra de Legales', 'pablo', 'P-0004', FOUR],
-    ['otro empleado', 'beto', 'P-0004', 'not_found'], ['solicitante de otro pedido', 'martin', 'P-0004', 'not_found'],
-    ['admin', 'irene', 'P-0004', 'not_found'], ['unknown', 'nobody', 'P-0004', 'not_found'], ['sin X-User', null, 'P-0004', 'not_found'],
+    ['assignee', 'carla', 'P-0004', SIX], ['requester', 'laura', 'P-0004', FOUR], ['another Legal person', 'pablo', 'P-0004', FOUR],
+    ['another employee', 'beto', 'P-0004', 'not_found'], ['requester of another request', 'martin', 'P-0004', 'not_found'],
+    ['admin', 'irene', 'P-0004', 'not_found'], ['unknown', 'nobody', 'P-0004', 'not_found'], ['no X-User', null, 'P-0004', 'not_found'],
     ['nonexistent', 'carla', 'P-9999', 'not_found'],
   ];
   for (const [name, u, id, expected] of table) assert.deepEqual(keys(await queryRequest(id, u, deps().d)), expected, name);
 });
 
-test('pedido: el responsable recibe campos, versiones y adjuntos en el orden id, estado, responsable, falta, contenido, adjuntos', async () => {
+test('request: the assignee gets fields, versions and attachments in the order id, status, assignee, missing, content, attachments', async () => {
   const r = await queryRequest('P-0004', 'carla', deps().d);
   assert.ok(r !== undefined);
   assert.deepEqual(Object.keys(r), ['id', 'status', 'assignee', 'missing', 'content', 'attachments']);
@@ -101,7 +101,7 @@ test('pedido: el responsable recibe campos, versiones y adjuntos en el orden id,
   assert.deepEqual(r.attachments, DETAIL_P_0004.attachments);
 });
 
-test('pedido: el detalle se lee solo para quien ve contenido; sin detalle para el ID, contenido y adjuntos vacíos', async () => {
+test('request: the detail is read only for whoever sees content; with no detail for the ID, content and attachments are empty', async () => {
   const { d, details } = deps();
   for (const u of ['laura', 'sofia', 'pablo', 'julia', 'beto', 'irene', 'martin', 'nobody', null]) await queryRequest('P-0004', u, d);
   await queryRequest('P-9999', 'carla', d);
@@ -113,7 +113,7 @@ test('pedido: el detalle se lee solo para quien ve contenido; sin detalle para e
   assert.deepEqual({ content: r?.content, attachments: r?.attachments }, { content: { fields: {}, versions: [] }, attachments: [] });
 });
 
-test('privacidad: una ficha o un detalle con claves extra no deja salir nada fuera de las claves de la respuesta', async () => {
+test('privacy: a summary or detail with extra keys lets nothing out beyond the response keys', async () => {
   const trapSummary = { ...SUMMARIES.in_template, content: TRAPS.content, body: TRAPS.body } as unknown as RequestSummary;
   const v = { ...DETAIL_P_0004.content.versions[0], content: TRAPS.content, text: TRAPS.text };
   const trapDetail = {

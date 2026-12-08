@@ -16,7 +16,7 @@ function requestedSummaries(c: unknown): string[] {
   return Array.isArray(summaries) ? summaries.map((f) => String((f as { id?: unknown }).id)) : [];
 }
 
-// Una API de permisos falsa, sin firma: guarda el JSON de cada cuerpo y responde según el modo.
+// A fake permissions API, without signatures: stores the JSON of each body and replies according to the mode.
 export async function launchFakePermissions(mode: PermissionsMode): Promise<FakePermissions> {
   const received: unknown[] = [];
   const server = createServer((req, res) => {
@@ -27,10 +27,10 @@ export async function launchFakePermissions(mode: PermissionsMode): Promise<Fake
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { body = undefined; }
       received.push(body);
       if (mode === 'error500') { reply(res, 500, '{}'); return; }
-      if (mode === 'garbage') { reply(res, 200, 'no es json'); return; }
+      if (mode === 'garbage') { reply(res, 200, 'not json'); return; }
       if (req.url === VISIBLE_PATH) {
         const ids = requestedSummaries(body);
-        // Con un solicitante la respuesta es la de un solicitante: si app la aceptara, «mis pedidos» no daría [].
+        // With a requester the reply is a requester's: if app accepted it, «my requests» would not be [].
         const role = (body as { user?: unknown } | null)?.user === 'laura' ? 'requester' : 'legal_assignee';
         const decision = (id: string): Record<string, unknown> => ({ id, role, fields: [...VISIBLE_FIELDS] });
         const visible = mode === 'empty' ? []

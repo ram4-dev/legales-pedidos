@@ -1,24 +1,26 @@
-# Flujo de issues
+# Issue workflow
 
-Este repo usa [rstack](https://github.com/ram4-dev/pstack/tree/main/rstack): `rstack:plan-issues` parte el trabajo en issues y `rstack:issue-worker` resuelve cada uno (research, diseño, specs, implementación, review, tests y PR). El plugin se activa solo al abrir el repo con Claude Code, por `.claude/settings.json`.
+This repo uses [rstack](https://github.com/ram4-dev/pstack/tree/main/rstack): `rstack:plan-issues` splits the work into issues and `rstack:issue-worker` solves each one (research, design, specs, implementation, review, tests and PR). The plugin is enabled automatically when the repo is opened with Claude Code, through `.claude/settings.json`.
 
-Cómo se trabaja:
+How we work:
 
-1. Cada issue dice de qué módulos y de qué estado es dueño, y de qué issues depende (`Depende de: #N`). Un issue no arranca hasta que sus dependencias estén cerradas.
-2. Para que un agente lo tome, el issue necesita `agent:ready` y un solo label de complejidad.
-3. El agente abre una PR y pone `agent:review`. El merge lo hace el dueño.
+1. Each issue says which modules and which state it owns, and which issues it depends on (`Depende de: #N`, the literal line the rstack dispatcher looks for; GitHub's native *blocked by* also works). An issue does not start until its dependencies are closed.
+2. For an agent to take it, the issue needs `agent:ready` and exactly one complexity label.
+3. The agent opens a PR and sets `agent:review`. The owner does the merge.
 
 ## Perfil rstack
+
+The rstack skills read this section by its Spanish heading and keys (`dueño`, `preparar`, `verificar`, `probar la PR`…), so those stay as they are; the values are in English.
 
 | Clave | Valor |
 |---|---|
 | dueño | `ram4-dev` |
 | labels | `agent:ready`, `agent:running`, `agent:question`, `agent:review`, `agent:failed` |
-| complejidad | `complexity:low` (un módulo, pocas reglas): Sonnet medium · `complexity:medium` (un módulo con varias reglas o formatos): Sonnet high · `complexity:high` (estado compartido, seguridad o permisos): Opus high |
-| preparar | `cd app && npm ci` y, desde la raíz, `cd permissions-api && npm ci` (en un paquete nuevo, `npm install` la primera vez para generar `package-lock.json`) y `cd front && npm ci` (el E2E usa el Chromium de `@playwright/test` 1.64.1; si falta, `cd front && npx playwright install chromium`). Los tests de `front` y de `app/test/server` levantan app y la API de permisos como procesos, así que necesitan los tres `npm ci` |
-| verificar | `cd app && npm run typecheck && npm test` y, desde la raíz, `cd permissions-api && npm run typecheck && npm test` y `cd front && npm run typecheck && npm test` (incluye el E2E en navegador, que levanta los tres servicios con `node src/launch.ts`) · de punta a punta: `cd app && npm run demo-intake` y el E2E de `front` |
-| probar la PR | `gh pr checkout <PR> && (cd app && npm ci && npm test && npm run demo-intake)` y luego `(cd permissions-api && npm ci && npm test)` y `(cd front && npm ci && npm test)` |
-| paquetes | `app/` (la aplicación de pedidos: contrato en `app/src/contract/`, un módulo por carpeta en `app/src/`, el Intake en `app/src/intake/`). Cada paquete nuevo (`permissions-api/`, `front/`) tiene `package.json` con `"type": "module"`, `package-lock.json`, `npm ci`, `npm run typecheck` y `npm test`, importa el contrato con `../../app/src/contract/index.ts` (salvo `front/`, que no importa nada de `app/` ni de `permissions-api/`: los lanza como procesos y les hace de proxy), y la PR que lo crea lo suma a `preparar`, `verificar` y `probar la PR`. Un módulo nuevo dentro de `app/src/` no toca el perfil |
-| merge | Nunca mergea el agente: lo hace el dueño después de revisar la PR |
-| prohibido | Usar datos reales (personas, empresas, correos o contratos): solo datos ficticios con el dominio `empresa.test` · mandar contenido de pedidos o contratos a servicios externos · pushear `.github/workflows/` |
-| riesgo alto | Permisos y autorización (`permissions-api/` y los endpoints internos de `app/src/server/`), el proxy del front (qué rutas y cabeceras reenvía), privacidad del contenido (eventos, avisos, logs), fusión de pedidos entre solicitantes |
+| complejidad | `complexity:low` (one module, few rules): Sonnet medium · `complexity:medium` (one module with several rules or formats): Sonnet high · `complexity:high` (shared state, security or permissions): Opus high |
+| preparar | `cd app && npm ci` and, from the root, `cd permissions-api && npm ci` (in a new package, `npm install` the first time to generate `package-lock.json`) and `cd front && npm ci` (the E2E uses the Chromium from `@playwright/test` 1.64.1; if it is missing, `cd front && npx playwright install chromium`). The `front` and `app/test/server` tests start app and the permissions API as processes, so they need all three `npm ci` |
+| verificar | `cd app && npm run typecheck && npm test` and, from the root, `cd permissions-api && npm run typecheck && npm test` and `cd front && npm run typecheck && npm test` (includes the browser E2E, which starts the three services with `node src/launch.ts`) · end to end: `cd app && npm run demo-intake` and the `front` E2E |
+| probar la PR | `gh pr checkout <PR> && (cd app && npm ci && npm test && npm run demo-intake)` and then `(cd permissions-api && npm ci && npm test)` and `(cd front && npm ci && npm test)` |
+| paquetes | `app/` (the request application: contract in `app/src/contract/`, one module per folder in `app/src/`, the Intake in `app/src/intake/`). Each new package (`permissions-api/`, `front/`) has a `package.json` with `"type": "module"`, `package-lock.json`, `npm ci`, `npm run typecheck` and `npm test`, imports only the neutral `contract/` package at the root with `../../contract/src/index.ts` (except `front/`, which imports nothing from `app/` or `permissions-api/`: it launches them as processes and proxies them), and the PR that creates it adds it to `preparar`, `verificar` and `probar la PR`. A new module inside `app/src/` does not change the profile |
+| merge | The agent never merges: the owner does it after reviewing the PR |
+| prohibido | Using real data (people, companies, emails or contracts): only fictitious data with the `empresa.test` domain · sending request or contract content to external services · pushing `.github/workflows/` |
+| riesgo alto | Permissions and authorization (`permissions-api/` and the internal endpoints of `app/src/server/`), the front proxy (which routes and headers it forwards), content privacy (events, notices, logs), merging requests across requesters |

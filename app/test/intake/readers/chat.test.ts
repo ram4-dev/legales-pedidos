@@ -22,13 +22,13 @@ function reasonOf(json: string, directory: Directory = DIRECTORY): string {
   try {
     readChat('c.json', json, directory);
   } catch (e) {
-    assert.ok(e instanceof ReadFailure, 'debe lanzar ErrorDeLectura');
+    assert.ok(e instanceof ReadFailure, 'must throw ReadFailure');
     return e.reason;
   }
-  return assert.fail('no lanzó');
+  return assert.fail('did not throw');
 }
 
-test('lee id, hilo, fecha y adjuntos con hash', () => {
+test('reads id, thread, date and attachments with hash', () => {
   const b64 = Buffer.from(CONTENT).toString('base64');
   const m = readChat('c06.json', chat({
     thread: 'c05',
@@ -52,7 +52,7 @@ test('lee id, hilo, fecha y adjuntos con hash', () => {
   assert.equal('subject' in m, false);
 });
 
-test('sin hilo ni adjuntos da []', () => {
+test('no thread and no attachments gives []', () => {
   for (const extra of [{}, { thread: null }, { thread: '' }]) {
     const m = readChat('c.json', chat(extra), DIRECTORY);
     assert.deepEqual(m.sourceThread, []);
@@ -60,33 +60,33 @@ test('sin hilo ni adjuntos da []', () => {
   }
 });
 
-test('texto vacío es válido', () => {
+test('empty text is valid', () => {
   assert.equal(readChat('c.json', chat({ text: '' }), DIRECTORY).body, '');
 });
 
-test('traduce el autor con el directorio y guarda el email en minúsculas', () => {
+test('maps the author through the directory and stores the email in lowercase', () => {
   assert.equal(readChat('c.json', chat(), DIRECTORY).sender, 'laura.gomez@empresa.test');
   assert.equal(readChat('c.json', chat(), { U01: 'Laura.Gomez@Empresa.TEST' }).sender, 'laura.gomez@empresa.test');
 });
 
-test('autor fuera del directorio lanza autor_desconocido', () => {
+test('an author missing from the directory throws unknown_author', () => {
   assert.equal(reasonOf(chat({ author: 'U99' })), 'unknown_author');
   assert.equal(reasonOf(chat({ author: 'constructor' })), 'unknown_author');
   assert.equal(reasonOf(chat({ author: '__proto__' })), 'unknown_author');
 });
 
-test('JSON roto o que no es un objeto lanza json_invalido', () => {
+test('broken JSON or JSON that is not an object throws invalid_json', () => {
   assert.equal(reasonOf('{ no es json'), 'invalid_json');
   assert.equal(reasonOf('[]'), 'invalid_json');
   assert.equal(reasonOf('null'), 'invalid_json');
   assert.equal(reasonOf('"text"'), 'invalid_json');
 });
 
-test('campos obligatorios ausentes o de tipo incorrecto lanzan campo_faltante', () => {
+test('required fields that are absent or of the wrong type throw missing_field', () => {
   for (const key of ['id', 'author', 'date', 'text']) {
     const data = JSON.parse(chat()) as Record<string, unknown>;
     delete data[key];
-    assert.equal(reasonOf(JSON.stringify(data)), 'missing_field', `sin ${key}`);
+    assert.equal(reasonOf(JSON.stringify(data)), 'missing_field', `without ${key}`);
   }
   assert.equal(reasonOf(chat({ id: '' })), 'missing_field');
   assert.equal(reasonOf(chat({ id: 7 })), 'missing_field');
@@ -95,7 +95,7 @@ test('campos obligatorios ausentes o de tipo incorrecto lanzan campo_faltante', 
   assert.equal(reasonOf(chat({ date: 1763300000000 })), 'missing_field');
 });
 
-test('hilo o adjuntos con tipo incorrecto lanzan campo_faltante', () => {
+test('thread or attachments of the wrong type throw missing_field', () => {
   assert.equal(reasonOf(chat({ thread: 5 })), 'missing_field');
   assert.equal(reasonOf(chat({ attachments: 'x' })), 'missing_field');
   assert.equal(reasonOf(chat({ attachments: [{ contentBase64: 'AA==' }] })), 'missing_field');
@@ -103,20 +103,20 @@ test('hilo o adjuntos con tipo incorrecto lanzan campo_faltante', () => {
   assert.equal(reasonOf(chat({ attachments: [null] })), 'missing_field');
 });
 
-test('un campo faltante se informa antes que un autor desconocido', () => {
+test('a missing field is reported before an unknown author', () => {
   assert.equal(reasonOf(chat({ author: 'U99', date: undefined })), 'missing_field');
 });
 
-test('adjunto sin tipoMime usa application/octet-stream', () => {
+test('an attachment without mimeType uses application/octet-stream', () => {
   const m = readChat('c.json', chat({ attachments: [{ name: 'a.bin', contentBase64: 'AAEC' }] }), DIRECTORY);
   assert.equal(m.attachments[0]?.mimeType, 'application/octet-stream');
   assert.equal(m.attachments[0]?.bytes, 3);
 });
 
-test('el mensaje del error no incluye contenido del archivo', () => {
+test('the error message does not include file content', () => {
   try {
     readChat('c.json', chat({ text: 'secret-fictitious', author: 'U99' }), DIRECTORY);
-    assert.fail('no lanzó');
+    assert.fail('did not throw');
   } catch (e) {
     assert.ok(e instanceof ReadFailure);
     assert.equal(e.message, 'unknown_author');

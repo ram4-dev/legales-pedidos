@@ -1,14 +1,14 @@
 import type { Association, AssociationQueries, IncomingMessage } from './types.ts';
 import { MERGE_THRESHOLD, REVIEW_THRESHOLD, candidateOf, duplicateConfidence, confidenceBound } from './similarity.ts';
 
-// Tiene `g`: usar solo con matchAll (no deja lastIndex sucio).
+// Has `g`: use only with matchAll (it leaves no dirty lastIndex).
 export const PATTERN_ID = /\bP-\d{4}\b/gi;
 
 export function associate(m: IncomingMessage, q: AssociationQueries): Association {
-  // 1. Hilo: no exige que el remitente sea solicitante (CA-14a).
+  // 1. Thread: the sender does not need to be a requester (CA-14a).
   const thread = q.threadRequest(m.sourceThread);
   if (thread !== undefined) return { kind: 'existing', requestId: thread, reason: 'thread', confidence: 1 };
-  // 2. ID en asunto o texto: exige ser solicitante (CA-13, CA-14b).
+  // 2. ID in subject or body: the sender must be a requester (CA-13, CA-14b).
   for (const text of [m.subject ?? '', m.body]) {
     for (const [id] of text.toUpperCase().matchAll(PATTERN_ID)) {
       const p = q.request(id);
@@ -17,12 +17,12 @@ export function associate(m: IncomingMessage, q: AssociationQueries): Associatio
       }
     }
   }
-  // 3. Duplicado, contra todos los pedidos sin importar la fecha: gana el mayor; en empate, el creado antes.
+  // 3. Duplicate, against all requests regardless of date: the highest wins; on a tie, the one created first.
   const c = candidateOf(m);
   let best: string | undefined;
   let conf = 0;
   for (const x of q.similar(c.words, c.hashes)) {
-    // Si ni en el mejor caso supera al actual, no hace falta leer el pedido.
+    // If even the best case cannot beat the current one, there is no need to read the request.
     if (confidenceBound(x.jaccard, x.attachment) <= conf) continue;
     const p = q.request(x.requestId);
     if (p === undefined) continue;

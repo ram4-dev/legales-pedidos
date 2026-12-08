@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { T_INC, T_RESP, action, assigned, basicFlow, json, launch, launchWithPermissions, send, request, upload, board } from './helpers.ts';
 
 const NOT_FOUND = '{"error":"not found"}';
-// Entradas de auditoría del Gestor sobre un pedido, vistas como Irene.
+// Manager audit entries for a request, as Irene sees them.
 async function fromManager(port: number, requestId: string): Promise<{ action: string; who: { id?: string } }[]> {
   const r = await request(port, { path: `/api/audit?requestId=${requestId}`, xUser: 'irene' });
   return (JSON.parse(r.text) as { source: string; action: string; who: { id?: string } }[]).filter((e) => e.source === 'manager');
@@ -17,14 +17,14 @@ async function requestInTemplate(port: number): Promise<string> {
   return r.json['requestId'] ?? '';
 }
 
-test('CA-F13: el tablero vacío tiene incompletos y asignados, sin colas', async () => {
+test('CA-F13: the empty board has incomplete and assigned, with no queues', async () => {
   const s = await launch();
   try {
     assert.deepEqual(await board(s.port, 'carla'), { incomplete: [], mine: [] });
   } finally { await s.close(); }
 });
 
-test('CA-F12: incompletos y asignados con filas de claves exactas, sin contenido ni adjuntos', async () => {
+test('CA-F12: incomplete and assigned with rows of exact keys, with no content or attachments', async () => {
   const s = await launch();
   try {
     const inc = (await send(s.port, 'laura', { channel: 'chat', body: T_INC })).json['requestId'];
@@ -33,8 +33,8 @@ test('CA-F12: incompletos y asignados con filas de claves exactas, sin contenido
     assert.deepEqual(t.incomplete, [{ id: inc, type: 'nda', status: 'incomplete', assignee: null, missing: ['counterparty', 'purpose'] }]);
     assert.deepEqual(t.mine, []);
     assert.deepEqual((await board(s.port, 'carla')).mine, [{ id: comp, type: 'nda', status: 'in_template', assignee: 'carla', missing: [] }]);
-    assert.doesNotMatch(JSON.stringify(t), /contenido|adjuntos|Zeta|campos/);
-    // Al completarse en el hilo, sale de «Incompletos» y el despacho se lo asigna a Pablo, que tiene menos carga.
+    assert.doesNotMatch(JSON.stringify(t), /content|attachments|Zeta|fields/);
+    // Once completed in the thread, it leaves «Incomplete» and dispatch assigns it to Pablo, who has less load.
     await send(s.port, 'laura', { channel: 'chat', body: T_RESP, repliesTo: 'm-1' });
     const t2 = await board(s.port, 'pablo');
     assert.deepEqual(t2.incomplete, []);
@@ -42,7 +42,7 @@ test('CA-F12: incompletos y asignados con filas de claves exactas, sin contenido
   } finally { await s.close(); }
 });
 
-test('CA-F14: el despacho asigna el pedido a Carla con un solo «tomado»; tomar ya no es una acción de Legales', async () => {
+test('CA-F14: dispatch assigns the request to Carla with a single «taken»; take is no longer a Legal action', async () => {
   const s = await launchWithPermissions();
   try {
     const id = await requestInTemplate(s.port);
@@ -52,7 +52,7 @@ test('CA-F14: el despacho asigna el pedido a Carla con un solo «tomado»; tomar
       assert.equal(r.status, 400, u);
       assert.deepEqual(json(r), { kind: 'error', error: 'invalid_json' });
     }
-    // Un solo «tomado», a nombre de Carla: lo pidió el despacho.
+    // A single «taken», under Carla's name: dispatch requested it.
     const taken = (await fromManager(s.port, id)).filter((e) => e.action === 'taken');
     assert.equal(taken.length, 1);
     assert.equal(taken[0]?.who.id, 'carla');
@@ -60,7 +60,7 @@ test('CA-F14: el despacho asigna el pedido a Carla con un solo «tomado»; tomar
   } finally { await s.close(); }
 });
 
-test('CA-F15: escalar lo pasa a revisión especializada y el despacho se lo asigna a Tomás; el mismo requestId no repite', async () => {
+test('CA-F15: escalate moves it to specialized review and dispatch assigns it to Tomás; the same commandId does not repeat', async () => {
   const s = await launchWithPermissions();
   try {
     const id = await requestInTemplate(s.port);
@@ -80,15 +80,15 @@ test('CA-F15: escalar lo pasa a revisión especializada y el despacho se lo asig
   } finally { await s.close(); }
 });
 
-test('CA-F16: versiones 1 y 2, vacío 400, más de 1 MiB 413, no responsable 409 y el repositorio no guarda de más', async () => {
+test('CA-F16: versions 1 and 2, empty 400, over 1 MiB 413, non-assignee 409 and the repository stores nothing extra', async () => {
   const s = await launchWithPermissions();
   try {
     const id = await requestInTemplate(s.port);
     const v1 = await upload(s.port, 'carla', 'v-1', id, 'one');
     assert.equal(v1.status, 200);
     assert.deepEqual(json(v1), { kind: 'applied', version: 1 });
-    assert.deepEqual(json(await upload(s.port, 'carla', 'v-2', id, 'dos dos')), { kind: 'applied', version: 2 });
-    assert.deepEqual(json(await upload(s.port, 'carla', 'v-2', id, 'dos dos')), { kind: 'no_change' });
+    assert.deepEqual(json(await upload(s.port, 'carla', 'v-2', id, 'two two')), { kind: 'applied', version: 2 });
+    assert.deepEqual(json(await upload(s.port, 'carla', 'v-2', id, 'two two')), { kind: 'no_change' });
 
     const empty = await upload(s.port, 'carla', 'v-3', id, '');
     assert.equal(empty.status, 400);
@@ -102,7 +102,7 @@ test('CA-F16: versiones 1 y 2, vacío 400, más de 1 MiB 413, no responsable 409
     const huge = await upload(s.port, 'carla', 'v-6', id, new Uint8Array(1_200_000).fill(65));
     assert.equal(huge.status, 413);
 
-    const foreign = await upload(s.port, 'pablo', 'v-7', id, 'de Pablo');
+    const foreign = await upload(s.port, 'pablo', 'v-7', id, 'from Pablo');
     assert.equal(foreign.status, 409);
     assert.equal(json(foreign)['error'], 'not_assignee');
 
@@ -112,7 +112,7 @@ test('CA-F16: versiones 1 y 2, vacío 400, más de 1 MiB 413, no responsable 409
   } finally { await s.close(); }
 });
 
-test('CA-F16: base64 inválido y cuerpo mal formado dan 400 json_invalido', async () => {
+test('CA-F16: invalid base64 and a malformed body give 400 invalid_json', async () => {
   const s = await launch();
   try {
     const id = await requestInTemplate(s.port);
@@ -131,7 +131,7 @@ test('CA-F16: base64 inválido y cuerpo mal formado dan 400 json_invalido', asyn
   } finally { await s.close(); }
 });
 
-test('CA-F17: completar antes de listo da transicion_invalida; otra persona de Legales da no_es_responsable', async () => {
+test('CA-F17: complete before ready gives invalid_transition; another Legal person gives not_assignee', async () => {
   const s = await launchWithPermissions();
   try {
     const id = await requestInTemplate(s.port);
@@ -141,7 +141,7 @@ test('CA-F17: completar antes de listo da transicion_invalida; otra persona de L
     const foreign = await action(s.port, 'pablo', 'l-2', 'mark_ready', id);
     assert.equal(foreign.status, 409);
     assert.equal(json(foreign)['error'], 'not_assignee');
-    // Sin versión no hay nada para entregar.
+    // Without a version there is nothing to deliver.
     const empty = await action(s.port, 'carla', 'l-2b', 'mark_ready', id);
     assert.equal(empty.status, 409);
     assert.deepEqual(json(empty), { kind: 'error', error: 'no_version' });
@@ -155,7 +155,7 @@ test('CA-F17: completar antes de listo da transicion_invalida; otra persona de L
   } finally { await s.close(); }
 });
 
-test('CA-F18: Laura, Beto e Irene reciben el 404 único en las tres rutas, con ID existente o inexistente, y nada cambia', async () => {
+test('CA-F18: Laura, Beto and Irene get the single 404 on the three routes, with an existing or nonexistent ID, and nothing changes', async () => {
   const s = await launchWithPermissions();
   try {
     const id = await requestInTemplate(s.port);
@@ -175,14 +175,14 @@ test('CA-F18: Laura, Beto e Irene reciben el 404 único en las tres rutas, con I
       }
     }
     assert.deepEqual((await board(s.port, 'carla')).mine.map((f) => [f.id, f.status]), [[id, 'in_template']]);
-    // Los 404 no sumaron entradas del Gestor: solo el ingreso, la ruta y la asignación del despacho.
+    // The 404s added no Manager entries: only the entry, the track and the dispatch assignment.
     assert.deepEqual((await fromManager(s.port, id)).map((e) => e.action), beforeManager);
     assert.deepEqual(beforeManager, ['entered', 'track_assigned', 'taken']);
     assert.equal(json(await request(s.port, { path: `/requests/${id}/status`, xUser: 'laura' }))['status'], 'in_template');
   } finally { await s.close(); }
 });
 
-test('CA-F22: GET /pedidos/{id} de Carla trae los campos y la versión subida; Pablo y Laura 4 claves', async () => {
+test('CA-F22: GET /requests/{id} by Carla returns the fields and the uploaded version; Pablo and Laura get 4 keys', async () => {
   const s = await launchWithPermissions();
   try {
     const id = await requestInTemplate(s.port);
@@ -206,7 +206,7 @@ test('CA-F22: GET /pedidos/{id} de Carla trae los campos y la versión subida; P
   } finally { await s.close(); }
 });
 
-test('CA-F20: tras el flujo, Laura ve completado y responsable carla por /estado, sin contenido', async () => {
+test('CA-F20: after the flow, Laura sees completed and assignee carla through /status, without content', async () => {
   const s = await launchWithPermissions();
   try {
     const id = await basicFlow(s.port);
@@ -216,7 +216,7 @@ test('CA-F20: tras el flujo, Laura ve completado y responsable carla por /estado
   } finally { await s.close(); }
 });
 
-test('CA-F13: otro método en las rutas de Legales da el 404 único', async () => {
+test('CA-F13: another method on the Legal routes gives the single 404', async () => {
   const s = await launch();
   try {
     for (const [method, path] of [['POST', '/api/legal/board'], ['GET', '/api/legal/actions'], ['GET', '/api/legal/versions'], ['PUT', '/api/legal/actions']] as const) {
@@ -227,12 +227,12 @@ test('CA-F13: otro método en las rutas de Legales da el 404 único', async () =
   } finally { await s.close(); }
 });
 
-test('CA-F16: tras cualquier respuesta, cada version_subida de la auditoría tiene su versión en el repositorio y viceversa', async () => {
+test('CA-F16: after any response, each version_uploaded in the audit has its version in the repository and vice versa', async () => {
   const s = await launchWithPermissions();
   try {
     const a = await requestInTemplate(s.port);
     const b = (await send(s.port, 'ana', { channel: 'chat', body: COMPLETE })).json['requestId'] ?? '';
-    // El despacho reparte: el primero a Carla y el segundo a Pablo.
+    // Dispatch splits them: the first to Carla and the second to Pablo.
     const assignee: Record<string, string> = { [a]: 'carla', [b]: 'pablo' };
     assert.deepEqual(await assigned(s.port), { carla: [a], pablo: [b], julia: [], tomas: [] });
 
@@ -245,16 +245,16 @@ test('CA-F16: tras cualquier respuesta, cada version_subida de la auditoría tie
       }
     };
     const steps: [string, string, string, string, number][] = [
-      // [descripción, usuario, requestId, pedido, status esperado]
-      ['R en el primero', 'carla', 'R', a, 200],
-      ['el mismo R en el segundo con otro contenido', 'pablo', 'R', b, 200],
-      ['R repetido en el segundo con otro contenido', 'pablo', 'R', b, 409],
-      ['un no responsable', 'pablo', 'R2', a, 409],
-      ['R repetido en el primero', 'carla', 'R', a, 200],
+      // [description, user, commandId, request, expected status]
+      ['R on the first', 'carla', 'R', a, 200],
+      ['the same R on the second with other content', 'pablo', 'R', b, 200],
+      ['R repeated on the second with other content', 'pablo', 'R', b, 409],
+      ['a non-assignee', 'pablo', 'R2', a, 409],
+      ['R repeated on the first', 'carla', 'R', a, 200],
     ];
     const contents: Record<string, string> = { [a]: 'one', [b]: 'two' };
     for (const [step, user, commandId, p, status] of steps) {
-      const body = step.includes('otro contenido') && status === 409 ? 'different' : (contents[p] ?? '');
+      const body = step.includes('other content') && status === 409 ? 'different' : (contents[p] ?? '');
       const r = await upload(s.port, user, commandId, p, body);
       assert.equal(r.status, status, `${step}: ${r.text}`);
       await consistent(step);

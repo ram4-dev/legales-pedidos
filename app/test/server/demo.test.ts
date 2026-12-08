@@ -7,7 +7,7 @@ const list = async (port: number, xUser = 'irene'): ReturnType<typeof request> =
 const load = (port: number, body: unknown, xUser = 'irene'): ReturnType<typeof request> =>
   request(port, { method: 'POST', path: '/api/simulator/demo', xUser, body });
 
-test('CA-F9: la lista tiene 20 archivos con canal, en orden, sin asuntos ni cuerpos', async () => {
+test('CA-F9: the list has 20 files with channel, in order, with no subjects or bodies', async () => {
   const s = await launch();
   try {
     const r = await list(s.port);
@@ -15,17 +15,17 @@ test('CA-F9: la lista tiene 20 archivos con canal, en orden, sin asuntos ni cuer
     const files = JSON.parse(r.text) as { file: string; channel: string; testCase: string }[];
     assert.equal(files.length, 20);
     for (const a of files) assert.deepEqual(Object.keys(a).sort(), ['channel', 'file', 'testCase']);
-    // Cada archivo dice qué caso prueba; nunca su asunto ni su texto.
+    // Each file says which case it tests; never its subject or its text.
     assert.equal(new Set(files.map((a) => a.testCase)).size, 20);
-    assert.deepEqual(files[0], { file: 'email/m01.eml', channel: 'email', testCase: 'NDA completo (Laura)' });
+    assert.deepEqual(files[0], { file: 'email/m01.eml', channel: 'email', testCase: 'Complete NDA (Laura)' });
     assert.equal(files[11]?.file, 'email/m12.eml');
     assert.deepEqual([files[12]?.file, files[12]?.channel], ['chat/c01.json', 'chat']);
     assert.equal(files[19]?.file, 'chat/c08.json');
-    assert.doesNotMatch(r.text, /@|asunto|cuerpo|Acme|Beta|Gamma|Delta|Omega/);
+    assert.doesNotMatch(r.text, /@|subject|body|Acme|Beta|Gamma|Delta|Omega/);
   } finally { await s.close(); }
 });
 
-test('CA-F9: sin identidad válida, la lista y la carga dan el 404 único', async () => {
+test('CA-F9: without a valid identity, the list and the load give the single 404', async () => {
   const s = await launch();
   try {
     const without = await request(s.port, { path: '/api/simulator/demo' });
@@ -37,13 +37,13 @@ test('CA-F9: sin identidad válida, la lista y la carga dan el 404 único', asyn
   } finally { await s.close(); }
 });
 
-test('CA-F9: un archivo se procesa con su remitente original y repetido da repetidos 1', async () => {
+test('CA-F9: a file is processed with its original sender and loading it again gives repeated 1', async () => {
   const s = await launch();
   try {
     const a = await load(s.port, { file: 'email/m01.eml' });
     assert.equal(a.status, 200);
     assert.deepEqual(json(a), { processed: 1, repeated: 0, errors: 0 });
-    // Lo manda Irene, pero queda a nombre de su remitente original.
+    // Irene sends it, but it is recorded under its original sender.
     assert.equal((await request(s.port, { path: '/api/simulator/sent', xUser: 'irene' })).text, '[]');
     let owners = 0;
     for (const u of ['laura', 'ana', 'sofia', 'martin', 'diego']) {
@@ -58,14 +58,14 @@ test('CA-F9: un archivo se procesa con su remitente original y repetido da repet
   } finally { await s.close(); }
 });
 
-test('CA-F9: el archivo con autor desconocido cuenta como error de lectura', async () => {
+test('CA-F9: the file with an unknown author counts as a read error', async () => {
   const s = await launch();
   try {
     assert.deepEqual(json(await load(s.port, { file: 'chat/c08.json' })), { processed: 0, repeated: 0, errors: 1 });
   } finally { await s.close(); }
 });
 
-test('CA-F9: archivos fuera de la lista dan el 404 único y no procesan nada', async () => {
+test('CA-F9: files outside the list give the single 404 and process nothing', async () => {
   const s = await launch();
   try {
     for (const file of ['../directory.json', '/etc/passwd', 'email/x.eml', 'email/../directory.json', 'directory.json', 'email/m01.eml/', 'EMAIL/m01.eml', '']) {
@@ -77,7 +77,7 @@ test('CA-F9: archivos fuera de la lista dan el 404 único y no procesan nada', a
   } finally { await s.close(); }
 });
 
-test('CA-F9: un archivo que no es texto o un cuerpo mal formado da 400 json_invalido', async () => {
+test('CA-F9: a file that is not text or a malformed body gives 400 invalid_json', async () => {
   const s = await launch();
   try {
     for (const body of [{ file: 5 }, [], 'x']) {
@@ -88,7 +88,7 @@ test('CA-F9: un archivo que no es texto o un cuerpo mal formado da 400 json_inva
   } finally { await s.close(); }
 });
 
-test('CA-F10: cargar todo da 19 procesados y 1 error, 11 pedidos y 9 asignados por el despacho; la segunda carga da 19 repetidos', async () => {
+test('CA-F10: loading everything gives 19 processed and 1 error, 11 requests and 9 assigned by dispatch; the second load gives 19 repeated', async () => {
   const s = await launch();
   try {
     const a = await load(s.port, {});
@@ -96,7 +96,7 @@ test('CA-F10: cargar todo da 19 procesados y 1 error, 11 pedidos y 9 asignados p
     assert.deepEqual(json(a), { processed: 19, repeated: 0, errors: 1 });
     const t = await board(s.port, 'carla');
     const byPerson = await assigned(s.port);
-    // Plantilla tiene 5 y dos personas: el despacho reparte 3 y 2. Redacción y revisión especializada tienen una cada una.
+    // Template has 5 and two people: dispatch splits them 3 and 2. Drafting and specialized review have one each.
     assert.deepEqual(Object.fromEntries(Object.entries(byPerson).map(([k, v]) => [k, v.length])), { carla: 3, pablo: 2, julia: 2, tomas: 2 });
     assert.equal(t.incomplete.length, 2);
     const ids = [...t.incomplete.map((f) => f.id), ...Object.values(byPerson).flat()].sort();
@@ -110,7 +110,7 @@ test('CA-F10: cargar todo da 19 procesados y 1 error, 11 pedidos y 9 asignados p
   } finally { await s.close(); }
 });
 
-test('CA-F10: los pedidos cargados son de su remitente: Laura los ve en «mis pedidos» y Beto no', async () => {
+test('CA-F10: loaded requests belong to their sender: Laura sees them in «my requests» and Beto does not', async () => {
   const s = await launch();
   try {
     await load(s.port, {});

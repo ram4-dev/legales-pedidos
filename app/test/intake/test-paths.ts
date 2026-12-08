@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Único dueño de las rutas de los tests del Intake (absolutas, sin barra final).
+// Sole owner of the Intake test paths (absolute, no trailing slash).
 export const APP = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 export const SRC_INTAKE = join(APP, 'src', 'intake');
 export const TEST_INTAKE = join(APP, 'test', 'intake');

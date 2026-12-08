@@ -29,27 +29,27 @@ const LISTING = { id: 'permissions:1', source: 'permissions', at: AT, user: 'car
 const ACCESS = { id: 'permissions:2', source: 'permissions', at: AT, requestId: 'P-0004', user: null, action: 'access_denied' };
 const read = (...events: readonly unknown[]): unknown => ({ kind: 'ok', events, cursor: 'permissions:2' });
 
-test('CA-U10: lecturaHechosPermisos acepta listado con seis claves exactas y rechaza listado con pedidoId, sin cantidad o con cantidad inválida, y acceso con cantidad', () => {
+test('CA-U10: permissionsEventRead accepts a listing with exactly six keys and rejects a listing with requestId, without count or with an invalid count, and an access with count', () => {
   const ok = read(LISTING, ACCESS, { ...LISTING, id: 'permissions:3', user: null, count: 0 });
   assert.deepEqual(permissionsEventRead(ok), ok);
   const rejected: readonly (readonly [string, unknown])[] = [
-    ['listado con pedidoId', { ...LISTING, requestId: 'P-0004' }],
-    ['listado sin cantidad y con pedidoId', { id: LISTING.id, source: 'permissions', at: AT, user: 'carla', action: 'listing', requestId: 'P-0004' }],
-    ['listado sin cantidad', { id: LISTING.id, source: 'permissions', at: AT, user: 'carla', action: 'listing' }],
-    ['cantidad negativa', { ...LISTING, count: -1 }],
-    ['cantidad decimal', { ...LISTING, count: 1.5 }],
-    ['cantidad de texto', { ...LISTING, count: '3' }],
-    ['cantidad no segura', { ...LISTING, count: Number.MAX_SAFE_INTEGER + 1 }],
-    ['séptima clave', { ...LISTING, body: 'TRAP' }],
-    ['acceso con cantidad', { ...ACCESS, count: 1 }],
-    ['acceso con cantidad en lugar de pedidoId', { id: ACCESS.id, source: 'permissions', at: AT, user: null, action: 'access_denied', count: 1 }],
-    ['acceso sin pedidoId', { id: ACCESS.id, source: 'permissions', at: AT, user: null, action: 'access_denied', extra: 1 }],
-    ['listado con usuario numérico', { ...LISTING, user: 4 }],
+    ['listing with requestId', { ...LISTING, requestId: 'P-0004' }],
+    ['listing without count and with requestId', { id: LISTING.id, source: 'permissions', at: AT, user: 'carla', action: 'listing', requestId: 'P-0004' }],
+    ['listing without count', { id: LISTING.id, source: 'permissions', at: AT, user: 'carla', action: 'listing' }],
+    ['negative count', { ...LISTING, count: -1 }],
+    ['decimal count', { ...LISTING, count: 1.5 }],
+    ['text count', { ...LISTING, count: '3' }],
+    ['unsafe count', { ...LISTING, count: Number.MAX_SAFE_INTEGER + 1 }],
+    ['seventh key', { ...LISTING, body: 'TRAP' }],
+    ['access with count', { ...ACCESS, count: 1 }],
+    ['access with count instead of requestId', { id: ACCESS.id, source: 'permissions', at: AT, user: null, action: 'access_denied', count: 1 }],
+    ['access without requestId', { id: ACCESS.id, source: 'permissions', at: AT, user: null, action: 'access_denied', extra: 1 }],
+    ['listing with numeric user', { ...LISTING, user: 4 }],
   ];
   for (const [d, h] of rejected) assert.equal(permissionsEventRead(read(LISTING, h)), undefined, d);
 });
 
-test('CA-U7: firmarConCuerpo da t=<t>,f=<hex> igual a createHmac sobre v2, método, ruta, t y el SHA-256 del cuerpo, y rechaza con secreto vacío', async () => {
+test('CA-U7: signWithBody gives t=<t>,f=<hex> equal to createHmac over v2, method, path, t and the body SHA-256, and rejects with an empty secret', async () => {
   assert.equal(await signWithBody(SECRET, 'POST', PATH_V, BODY_0, T0), reference(SECRET, PATH_V, T0, BODY_0));
   assert.equal(await signWithBody(SECRET, 'POST', PATH_A, new Uint8Array(0), T0), reference(SECRET, PATH_A, T0, new Uint8Array(0)));
   const now = Math.floor(Date.now() / 1000);
@@ -58,7 +58,7 @@ test('CA-U7: firmarConCuerpo da t=<t>,f=<hex> igual a createHmac sobre v2, méto
   await assert.rejects(signWithBody('', 'POST', PATH_V, BODY_0, T0));
 });
 
-test('CA-U7: verificarFirmaConCuerpo acepta solo el mismo método, ruta, cuerpo y secreto dentro de ±60 s y da invalida sin rechazar en cualquier otro caso', async () => {
+test('CA-U7: verifySignatureWithBody accepts only the same method, path, body and secret within ±60 s and gives invalid without rejecting in any other case', async () => {
   const F = reference(SECRET, PATH_V, T0, BODY_0);
   const f = F.split('f=')[1] ?? '';
   const altered = Uint8Array.from(BODY_0);
@@ -66,36 +66,36 @@ test('CA-U7: verificarFirmaConCuerpo acepta solo el mismo método, ruta, cuerpo 
   const otherRequest = toBytes({ user: 'carla', summaries: [{ id: 'P-0005' }] });
   const v1 = await signRequest(SECRET, 'POST', PATH_V, T0);
   const table: readonly (readonly [string, unknown, string, string, Uint8Array, number, string, SignatureVerification])[] = [
-    ['válida en t', F, 'POST', PATH_V, BODY_0, T0, SECRET, 'valid'],
-    ['válida en t + 60', F, 'POST', PATH_V, BODY_0, T0 + 60, SECRET, 'valid'],
-    ['válida en t - 60', F, 'POST', PATH_V, BODY_0, T0 - 60, SECRET, 'valid'],
-    ['cuerpo alterado en un byte', F, 'POST', PATH_V, altered, T0, SECRET, 'invalid'],
-    ['cuerpo de otra consulta', F, 'POST', PATH_V, otherRequest, T0, SECRET, 'invalid'],
-    ['cuerpo vacío', F, 'POST', PATH_V, new Uint8Array(0), T0, SECRET, 'invalid'],
-    ['método GET', F, 'GET', PATH_V, BODY_0, T0, SECRET, 'invalid'],
-    ['método PUT', F, 'PUT', PATH_V, BODY_0, T0, SECRET, 'invalid'],
-    ['la otra ruta', F, 'POST', PATH_A, BODY_0, T0, SECRET, 'invalid'],
-    ['ruta con query', F, 'POST', `${PATH_V}?x=1`, BODY_0, T0, SECRET, 'invalid'],
-    ['ruta con barra final', F, 'POST', `${PATH_V}/`, BODY_0, T0, SECRET, 'invalid'],
-    ['ahora = t + 61', F, 'POST', PATH_V, BODY_0, T0 + 61, SECRET, 'invalid'],
-    ['ahora = t - 61', F, 'POST', PATH_V, BODY_0, T0 - 61, SECRET, 'invalid'],
-    ['otro secreto', F, 'POST', PATH_V, BODY_0, T0, 'other-secret', 'invalid'],
-    ['secreto vacío', F, 'POST', PATH_V, BODY_0, T0, '', 'invalid'],
+    ['valid at t', F, 'POST', PATH_V, BODY_0, T0, SECRET, 'valid'],
+    ['valid at t + 60', F, 'POST', PATH_V, BODY_0, T0 + 60, SECRET, 'valid'],
+    ['valid at t - 60', F, 'POST', PATH_V, BODY_0, T0 - 60, SECRET, 'valid'],
+    ['body altered in one byte', F, 'POST', PATH_V, altered, T0, SECRET, 'invalid'],
+    ['body of another query', F, 'POST', PATH_V, otherRequest, T0, SECRET, 'invalid'],
+    ['empty body', F, 'POST', PATH_V, new Uint8Array(0), T0, SECRET, 'invalid'],
+    ['GET method', F, 'GET', PATH_V, BODY_0, T0, SECRET, 'invalid'],
+    ['PUT method', F, 'PUT', PATH_V, BODY_0, T0, SECRET, 'invalid'],
+    ['the other path', F, 'POST', PATH_A, BODY_0, T0, SECRET, 'invalid'],
+    ['path with query', F, 'POST', `${PATH_V}?x=1`, BODY_0, T0, SECRET, 'invalid'],
+    ['path with trailing slash', F, 'POST', `${PATH_V}/`, BODY_0, T0, SECRET, 'invalid'],
+    ['now = t + 61', F, 'POST', PATH_V, BODY_0, T0 + 61, SECRET, 'invalid'],
+    ['now = t - 61', F, 'POST', PATH_V, BODY_0, T0 - 61, SECRET, 'invalid'],
+    ['other secret', F, 'POST', PATH_V, BODY_0, T0, 'other-secret', 'invalid'],
+    ['empty secret', F, 'POST', PATH_V, BODY_0, T0, '', 'invalid'],
     ['undefined', undefined, 'POST', PATH_V, BODY_0, T0, SECRET, 'invalid'],
     ['list', [F], 'POST', PATH_V, BODY_0, T0, SECRET, 'invalid'],
     ['empty', '', 'POST', PATH_V, BODY_0, T0, SECRET, 'invalid'],
-    ['espacio después', `${F} `, 'POST', PATH_V, BODY_0, T0, SECRET, 'invalid'],
-    ['f en mayúsculas', `t=${T0},f=${f.toUpperCase()}`, 'POST', PATH_V, BODY_0, T0, SECRET, 'invalid'],
-    ['f de 63', `t=${T0},f=${f.slice(0, -1)}`, 'POST', PATH_V, BODY_0, T0, SECRET, 'invalid'],
-    ['t cambiado con el mismo f', `t=${T0 + 1},f=${f}`, 'POST', PATH_V, BODY_0, T0 + 1, SECRET, 'invalid'],
-    ['firma v1 de la misma ruta y método', v1, 'POST', PATH_V, BODY_0, Number(v1.split(',')[0]?.slice(2)), SECRET, 'invalid'],
+    ['trailing space', `${F} `, 'POST', PATH_V, BODY_0, T0, SECRET, 'invalid'],
+    ['uppercase f', `t=${T0},f=${f.toUpperCase()}`, 'POST', PATH_V, BODY_0, T0, SECRET, 'invalid'],
+    ['f of 63', `t=${T0},f=${f.slice(0, -1)}`, 'POST', PATH_V, BODY_0, T0, SECRET, 'invalid'],
+    ['t changed with the same f', `t=${T0 + 1},f=${f}`, 'POST', PATH_V, BODY_0, T0 + 1, SECRET, 'invalid'],
+    ['v1 signature of the same path and method', v1, 'POST', PATH_V, BODY_0, Number(v1.split(',')[0]?.slice(2)), SECRET, 'invalid'],
   ];
   for (const [d, value, method, path, body, now, secret, expected] of table) {
     assert.equal(await verifySignatureWithBody(value, secret, method, path, body, now), expected, d);
   }
 });
 
-test('CA-U7: una firma v1 no vale como v2 ni una v2 como v1, y verificarFirmaConCuerpo usa crypto.subtle.verify', async () => {
+test('CA-U7: a v1 signature is not valid as v2 nor a v2 as v1, and verifySignatureWithBody uses crypto.subtle.verify', async () => {
   const v1 = await signRequest(SECRET, 'POST', PATH_V, T0);
   const v2 = await signWithBody(SECRET, 'POST', PATH_V, BODY_0, T0);
   assert.equal(await verifySignature(v1, SECRET, 'POST', PATH_V, T0), 'valid');
@@ -135,7 +135,7 @@ async function withServer(m: Handler, f: (url: string, received: Received[]) => 
 }
 const reply = (status: number, body: string): Handler => (_q, res) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(body); };
 
-test('CA-U8: llamarInterno con cuerpo hace POST JSON firmado v2 sobre los bytes que recibe un node:http real, también con ñ y é, y clasifica las fallas como el GET', async () => {
+test('CA-U8: callInternal with a body sends a POST JSON signed v2 over the bytes a real node:http receives, also with ñ and é, and classifies failures like the GET', async () => {
   const query = { user: 'carla', note: 'ñandú café él', summaries: [{ id: 'P-0004' }] };
   await withServer(reply(200, '{"kind":"ok"}'), async (url, received) => {
     assert.deepEqual(await callInternal({ url, secret: SECRET }, PATH_V, query), { kind: 'ok', body: { kind: 'ok' } });
@@ -151,7 +151,7 @@ test('CA-U8: llamarInterno con cuerpo hace POST JSON firmado v2 sobre los bytes 
     assert.ok(!seen.includes(SECRET));
     assert.equal(r?.raw.filter((h) => h.toLowerCase() === SIGNATURE_HEADER).length, 1);
   });
-  // una consulta puntual con cuerpo falsy sigue siendo con cuerpo
+  // a single query with a falsy body still counts as having a body
   await withServer(reply(200, '{}'), async (url, received) => {
     assert.deepEqual(await callInternal({ url, secret: SECRET }, PATH_A, null), { kind: 'ok', body: {} });
     assert.equal(received[0]?.method, 'POST');
@@ -164,8 +164,8 @@ test('CA-U8: llamarInterno con cuerpo hace POST JSON firmado v2 sobre los bytes 
   });
   assert.deepEqual(await callInternal({ url: closed, secret: SECRET }, PATH_V, query), { kind: 'failure', failure: 'no_response' });
   const slow: readonly (readonly [string, Handler])[] = [
-    ['silence', () => { /* nunca contesta */ }],
-    ['cuerpo colgado', (_q, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.write('{"a":'); }],
+    ['silence', () => { /* never answers */ }],
+    ['hanging body', (_q, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.write('{"a":'); }],
   ];
   for (const [d, m] of slow) {
     await withServer(m, async (url) => {
@@ -177,7 +177,7 @@ test('CA-U8: llamarInterno con cuerpo hace POST JSON firmado v2 sobre los bytes 
       assert.deepEqual(await callInternal({ url, secret: SECRET }, PATH_V, query), { kind: 'failure', failure: 'rejected' }, String(status));
     });
   }
-  await withServer(reply(200, 'no es json'), async (url) => {
+  await withServer(reply(200, 'not json'), async (url) => {
     assert.deepEqual(await callInternal({ url, secret: SECRET }, PATH_V, query), { kind: 'failure', failure: 'outside_contract' });
   });
   await withServer(reply(200, '{}'), async (url, received) => {
@@ -193,7 +193,7 @@ test('CA-U8: llamarInterno con cuerpo hace POST JSON firmado v2 sobre los bytes 
   });
 });
 
-test('CA-U4: el contrato exporta las rutas internas nuevas, el tope, el aviso del decisor, ACCESOS y RESULTADOS_ACCESO', () => {
+test('CA-U4: the contract exports the new internal paths, the cap, the decider notice, ACCESSES and ACCESS_RESULTS', () => {
   assert.equal(VISIBLE_PATH, '/internal/permissions/visible');
   assert.equal(ACCESS_PATH, '/internal/permissions/access');
   assert.equal(FIELDS_PATH, '/internal/permissions/fields');
@@ -203,7 +203,7 @@ test('CA-U4: el contrato exporta las rutas internas nuevas, el tope, el aviso de
   assert.deepEqual(ACCESS_RESULTS, ['allowed', 'denied']);
 });
 
-test('CA-U4: consultas, respuestas y DecisorPermisos son uniones de tipos sin boolean (typecheck)', async () => {
+test('CA-U4: queries, responses and PermissionsDecider are type unions without boolean (typecheck)', async () => {
   const f: RequestSummary = SUMMARIES.in_template;
   const cv: VisibleQuery = { user: null, summaries: [f] };
   const ca: AccessQuery = { access: 'delivery', user: 'ana', summary: f };
@@ -211,9 +211,9 @@ test('CA-U4: consultas, respuestas y DecisorPermisos son uniones de tipos sin bo
   const ra: AccessResponse = { kind: 'allowed' };
   const a: Access = 'attachment';
   const r: AccessResult = 'denied';
-  // @ts-expect-error 'otro' no es un Acceso
+  // @ts-expect-error 'other' is not an Access
   const bad: Access = 'other';
-  // @ts-expect-error 'quizas' no es una clase de RespuestaAcceso
+  // @ts-expect-error 'maybe' is not a kind of AccessResponse
   const bad2: AccessResponse = { kind: 'maybe' };
   const decider: PermissionsDecider = { visible: async () => [], access: async () => 'denied', fields: async () => [] };
   assert.deepEqual([cv.summaries.length, ca.access, rv.kind, ra.kind, a, r, bad, bad2.kind], [1, 'delivery', 'ok', 'allowed', 'attachment', 'denied', 'other', 'maybe']);
@@ -225,7 +225,7 @@ test('CA-U4: consultas, respuestas y DecisorPermisos son uniones de tipos sin bo
 const QUERY_V = { user: 'carla', summaries: [SUMMARIES.in_template, SUMMARIES.in_drafting] };
 const QUERY_A = { access: 'attachment', user: 'carla', summary: SUMMARIES.in_template };
 
-test('CA-U5: consultaVisibles y consultaAcceso copian la consulta válida sin claves extra y dan undefined ante cualquier pieza inválida o un id repetido', () => {
+test('CA-U5: visibleQuery and accessQuery copy the valid query without extra keys and give undefined for any invalid piece or a repeated id', () => {
   const trap = 'content-trap-7c2e';
   const withExtra = {
     user: 'carla', extra: trap,
@@ -244,27 +244,27 @@ test('CA-U5: consultaVisibles y consultaAcceso copian la consulta válida sin cl
   const f = SUMMARIES.in_template;
   const batch = (c: Record<string, unknown>): unknown => ({ ...QUERY_V, ...c });
   const badV: readonly (readonly [string, unknown])[] = [
-    ['no es objeto', 'text'], ['null', null], ['list', []], ['sin usuario', { summaries: [] }], ['usuario numérico', batch({ user: 4 })],
-    ['usuario undefined', batch({ user: undefined })], ['sin fichas', { user: null }], ['fichas no es lista', batch({ summaries: {} })],
-    ['ficha no es objeto', batch({ summaries: [3] })], ['ficha sin id', batch({ summaries: [{ ...f, id: undefined }] })], ['id numérico', batch({ summaries: [{ ...f, id: 4 }] })],
-    ['estado desconocido', batch({ summaries: [{ ...f, status: 'invented' }] })], ['responsable numérico', batch({ summaries: [{ ...f, assignee: 4 }] })],
-    ['falta con campo desconocido', batch({ summaries: [{ ...f, missing: ['zzz'] }] })], ['solicitantes con número', batch({ summaries: [{ ...f, requesters: [4] }] })],
-    ['id repetido', batch({ summaries: [f, { ...SUMMARIES.in_drafting, id: f.id }] })], ['la misma ficha dos veces', batch({ summaries: [f, f] })],
-    ['id vacío', batch({ summaries: [{ ...f, id: '' }] })], ['id fuera de formato', batch({ summaries: [{ ...f, id: 'request-4' }] })],
-    ['id con tres dígitos', batch({ summaries: [{ ...f, id: 'P-004' }] })], ['id en minúsculas', batch({ summaries: [{ ...f, id: 'p-0004' }] })],
+    ['not an object', 'text'], ['null', null], ['list', []], ['no user', { summaries: [] }], ['numeric user', batch({ user: 4 })],
+    ['undefined user', batch({ user: undefined })], ['no summaries', { user: null }], ['summaries is not a list', batch({ summaries: {} })],
+    ['summary is not an object', batch({ summaries: [3] })], ['summary without id', batch({ summaries: [{ ...f, id: undefined }] })], ['numeric id', batch({ summaries: [{ ...f, id: 4 }] })],
+    ['unknown status', batch({ summaries: [{ ...f, status: 'invented' }] })], ['numeric assignee', batch({ summaries: [{ ...f, assignee: 4 }] })],
+    ['missing with unknown field', batch({ summaries: [{ ...f, missing: ['zzz'] }] })], ['requesters with a number', batch({ summaries: [{ ...f, requesters: [4] }] })],
+    ['repeated id', batch({ summaries: [f, { ...SUMMARIES.in_drafting, id: f.id }] })], ['the same summary twice', batch({ summaries: [f, f] })],
+    ['empty id', batch({ summaries: [{ ...f, id: '' }] })], ['malformed id', batch({ summaries: [{ ...f, id: 'request-4' }] })],
+    ['id with three digits', batch({ summaries: [{ ...f, id: 'P-004' }] })], ['lowercase id', batch({ summaries: [{ ...f, id: 'p-0004' }] })],
   ];
   for (const [d, e] of badV) assert.equal(visibleQuery(e), undefined, d);
   const single = (c: Record<string, unknown>): unknown => ({ ...QUERY_A, ...c });
   const badA: readonly (readonly [string, unknown])[] = [
-    ['no es objeto', 3], ['sin acceso', { user: null, summary: f }], ['acceso desconocido', single({ access: 'remove' })], ['acceso numérico', single({ access: 1 })],
-    ['usuario numérico', single({ user: 4 })], ['sin usuario', { access: 'attachment', summary: f }], ['sin ficha', { access: 'attachment', user: null }],
-    ['ficha inválida', single({ summary: { ...f, status: 'x' } })], ['ficha sin id', single({ summary: { ...f, id: undefined } })], ['ficha es lista', single({ summary: [f] })],
-    ['ficha con id vacío', single({ summary: { ...f, id: '' } })], ['ficha con id fuera de formato', single({ summary: { ...f, id: 'P-1' } })],
+    ['not an object', 3], ['no access', { user: null, summary: f }], ['unknown access', single({ access: 'remove' })], ['numeric access', single({ access: 1 })],
+    ['numeric user', single({ user: 4 })], ['no user', { access: 'attachment', summary: f }], ['no summary', { access: 'attachment', user: null }],
+    ['invalid summary', single({ summary: { ...f, status: 'x' } })], ['summary without id', single({ summary: { ...f, id: undefined } })], ['summary is a list', single({ summary: [f] })],
+    ['summary with empty id', single({ summary: { ...f, id: '' } })], ['summary with malformed id', single({ summary: { ...f, id: 'P-1' } })],
   ];
   for (const [d, e] of badA) assert.equal(accessQuery(e), undefined, d);
 });
 
-test('CA-U6: respuestaVisibles exige claves exactas, ids pedidos sin repetir, rol y campos válidos y no vacíos', () => {
+test('CA-U6: visibleResponse requires exact keys, requested ids without repeats, and a valid role and valid non-empty fields', () => {
   const requested = [SUMMARIES.in_template, SUMMARIES.in_drafting];
   const D4 = { id: 'P-0004', role: 'legal_assignee', fields: ['status', 'assignee'] };
   const D5 = { id: 'P-0005', role: 'legal_other', fields: ['status'] };
@@ -276,17 +276,17 @@ test('CA-U6: respuestaVisibles exige claves exactas, ids pedidos sin repetir, ro
   assert.notEqual(copied?.visible[0], D4);
   const withIt = (...v: unknown[]): unknown => ({ kind: 'ok', visible: v });
   const bad: readonly (readonly [string, unknown])[] = [
-    ['no es objeto', null], ['text', 'ok'], ['clase otra', { kind: 'no', visible: [] }], ['sin visibles', { kind: 'ok' }], ['visibles no es lista', { kind: 'ok', visible: {} }],
-    ['clave de más', { kind: 'ok', visible: [], extra: 1 }], ['elemento no es objeto', withIt(3)], ['elemento con clave de más', withIt({ ...D4, summary: SUMMARIES.in_template })],
-    ['elemento sin campos', withIt({ id: 'P-0004', role: 'legal_other' })], ['id no pedido', withIt({ ...D4, id: 'P-0099' })], ['id numérico', withIt({ ...D4, id: 4 })],
-    ['id repetido', withIt(D4, { ...D5, id: 'P-0004' })], ['mismo elemento dos veces', withIt(D4, D4)], ['rol otro_empleado', withIt({ ...D4, role: 'other_employee' })],
-    ['rol desconocido', withIt({ ...D4, role: 'admin' })], ['campos vacío', withIt({ ...D4, fields: [] })], ['campos no es lista', withIt({ ...D4, fields: 'status' })],
-    ['campo desconocido', withIt({ ...D4, fields: ['status', 'secret'] })], ['campo repetido', withIt({ ...D4, fields: ['status', 'status'] })], ['campo numérico', withIt({ ...D4, fields: [1] })],
+    ['not an object', null], ['text', 'ok'], ['other kind', { kind: 'no', visible: [] }], ['no visible', { kind: 'ok' }], ['visible is not a list', { kind: 'ok', visible: {} }],
+    ['extra key', { kind: 'ok', visible: [], extra: 1 }], ['element is not an object', withIt(3)], ['element with extra key', withIt({ ...D4, summary: SUMMARIES.in_template })],
+    ['element without fields', withIt({ id: 'P-0004', role: 'legal_other' })], ['id not requested', withIt({ ...D4, id: 'P-0099' })], ['numeric id', withIt({ ...D4, id: 4 })],
+    ['repeated id', withIt(D4, { ...D5, id: 'P-0004' })], ['same element twice', withIt(D4, D4)], ['role other_employee', withIt({ ...D4, role: 'other_employee' })],
+    ['unknown role', withIt({ ...D4, role: 'admin' })], ['empty fields', withIt({ ...D4, fields: [] })], ['fields is not a list', withIt({ ...D4, fields: 'status' })],
+    ['unknown field', withIt({ ...D4, fields: ['status', 'secret'] })], ['repeated field', withIt({ ...D4, fields: ['status', 'status'] })], ['numeric field', withIt({ ...D4, fields: [1] })],
   ];
   for (const [d, e] of bad) assert.equal(visibleResponse(e, requested), undefined, d);
 });
 
-test('CA-U6: respuestaAcceso acepta solo permitido o denegado, sin claves de más', () => {
+test('CA-U6: accessResponse accepts only allowed or denied, without extra keys', () => {
   assert.deepEqual(accessResponse({ kind: 'allowed' }), { kind: 'allowed' });
   assert.deepEqual(accessResponse({ kind: 'denied' }), { kind: 'denied' });
   const bad: readonly unknown[] = [
@@ -296,7 +296,7 @@ test('CA-U6: respuestaAcceso acepta solo permitido o denegado, sin claves de má
   for (const m of bad) assert.equal(accessResponse(m), undefined, JSON.stringify(m));
 });
 
-test('CA-U9: decisorHttp pregunta por POST y devuelve lo validado; ante cada falla y cada respuesta fuera de contrato niega con AVISO_DECISOR sin URL, secreto ni IDs', async () => {
+test('CA-U9: httpDecider asks by POST and returns what it validated; on every failure and every out-of-contract response it denies with DECIDER_NOTICE without URL, secret or IDs', async () => {
   const summaries = [SUMMARIES.in_template, SUMMARIES.in_drafting];
   const D4 = { id: 'P-0004', role: 'legal_assignee', fields: ['status', 'assignee', 'missing', 'content', 'attachments'] };
   await withServer(
@@ -317,16 +317,16 @@ test('CA-U9: decisorHttp pregunta por POST y devuelve lo validado; ante cada fal
     s.listen(0, '127.0.0.1', () => { const u = `http://127.0.0.1:${(s.address() as AddressInfo).port}`; s.close(() => { res(u); }); });
   });
   const modes: readonly (readonly [string, string | undefined, Handler | undefined])[] = [
-    ['puerto cerrado', closed, undefined],
-    ['silence', undefined, () => { /* nunca contesta */ }],
+    ['closed port', closed, undefined],
+    ['silence', undefined, () => { /* never answers */ }],
     ['404', undefined, reply(404, '{}')],
     ['500', undefined, reply(500, '{}')],
-    ['no es JSON', undefined, reply(200, 'no es json')],
-    ['respuesta de la otra consulta', undefined, reply(200, '{"kind":"ok","visible":[]}')],
-    ['clase ok con clave de más', undefined, reply(200, '{"kind":"ok","visible":[],"x":1}')],
-    ['id no pedido', undefined, reply(200, JSON.stringify({ kind: 'ok', visible: [{ ...D4, id: 'P-0099' }] }))],
-    ['permitido con clave de más', undefined, reply(200, '{"kind":"allowed","x":1}')],
-    ['clase desconocida', undefined, reply(200, '{"kind":"maybe"}')],
+    ['not JSON', undefined, reply(200, 'not json')],
+    ['response of the other query', undefined, reply(200, '{"kind":"ok","visible":[]}')],
+    ['ok kind with extra key', undefined, reply(200, '{"kind":"ok","visible":[],"x":1}')],
+    ['id not requested', undefined, reply(200, JSON.stringify({ kind: 'ok', visible: [{ ...D4, id: 'P-0099' }] }))],
+    ['allowed with extra key', undefined, reply(200, '{"kind":"allowed","x":1}')],
+    ['unknown kind', undefined, reply(200, '{"kind":"maybe"}')],
   ];
   for (const [name, fixedUrl, m] of modes) {
     const test = async (url: string): Promise<void> => {
@@ -334,11 +334,11 @@ test('CA-U9: decisorHttp pregunta por POST y devuelve lo validado; ante cada fal
       const d = httpDecider({ url, secret: SECRET, timeMs: 200 }, (l) => notices.push(l));
       const v = await d.visible('carla', summaries);
       const a = await d.access('delivery', 'ana', SUMMARIES.completed);
-      // la respuesta del modo "otra consulta" es válida para visibles; lo que importa es que acceso niegue
-      if (name !== 'respuesta de la otra consulta') assert.deepEqual(v, [], name);
+      // the "other query" response is valid for visible; what matters is that access denies
+      if (name !== 'response of the other query') assert.deepEqual(v, [], name);
       assert.equal(a, 'denied', name);
-      // una línea por consulta negada: dos, salvo si la respuesta de visibles es válida (solo niega acceso)
-      assert.deepEqual(notices, name === 'respuesta de la otra consulta' ? [DECIDER_NOTICE] : [DECIDER_NOTICE, DECIDER_NOTICE], name);
+      // one line per denied query: two, unless the visible response is valid (only access denies)
+      assert.deepEqual(notices, name === 'response of the other query' ? [DECIDER_NOTICE] : [DECIDER_NOTICE, DECIDER_NOTICE], name);
       for (const l of notices) for (const forbidden of [url, SECRET, 't=', 'P-0', '@']) assert.ok(!l.includes(forbidden), `${name}: ${forbidden}`);
     };
     if (fixedUrl !== undefined) await test(fixedUrl);
@@ -350,7 +350,7 @@ test('CA-U9: decisorHttp pregunta por POST y devuelve lo validado; ante cada fal
   assert.equal(await httpDecider({ url: closed, secret: '' }).access('attachment', 'carla', SUMMARIES.received), 'denied');
 });
 
-test('consultaCampos copia usuario, pedidoId y ficha (o null) sin claves extra, y da undefined ante cualquier pieza inválida o una ficha de otro pedido', () => {
+test('fieldQuery copies user, requestId and summary (or null) without extra keys, and gives undefined for any invalid piece or a summary of another request', () => {
   const f = SUMMARIES.in_template;
   assert.deepEqual(fieldQuery({ user: 'carla', requestId: f.id, summary: { ...f, content: 'trap' } }), { user: 'carla', requestId: f.id, summary: f });
   assert.deepEqual(fieldQuery({ user: null, requestId: 'P-9999', summary: null }), { user: null, requestId: 'P-9999', summary: null });
@@ -363,7 +363,7 @@ test('consultaCampos copia usuario, pedidoId y ficha (o null) sin claves extra, 
   for (const m of bad) assert.equal(fieldQuery(m), undefined, JSON.stringify(m));
 });
 
-test('respuestaCampos acepta campos válidos sin repetir, también vacíos, y nada más', () => {
+test('fieldResponse accepts valid fields without repeats, also empty, and nothing else', () => {
   assert.deepEqual(fieldResponse({ kind: 'ok', fields: ['status', 'missing'] }), { kind: 'ok', fields: ['status', 'missing'] });
   assert.deepEqual(fieldResponse({ kind: 'ok', fields: [] }), { kind: 'ok', fields: [] });
   const bad: readonly unknown[] = [
@@ -373,7 +373,7 @@ test('respuestaCampos acepta campos válidos sin repetir, también vacíos, y na
   for (const m of bad) assert.equal(fieldResponse(m), undefined, JSON.stringify(m));
 });
 
-test('decisorHttp.campos pregunta por POST firmado con la ficha clave por clave (o null) y niega con [] y AVISO_DECISOR ante falla o respuesta fuera de contrato', async () => {
+test('httpDecider.fields asks by signed POST with the summary key by key (or null) and denies with [] and DECIDER_NOTICE on failure or out-of-contract response', async () => {
   await withServer(
     (_req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"kind":"ok","fields":["status","assignee","missing"]}'); },
     async (url, received) => {
@@ -387,7 +387,7 @@ test('decisorHttp.campos pregunta por POST firmado con la ficha clave por clave 
       assert.deepEqual(JSON.parse(received[1]?.body.toString('utf8') ?? ''), { user: null, requestId: 'P-9999', summary: null });
     },
   );
-  for (const m of [reply(500, '{}'), reply(200, 'no es json'), reply(200, '{"kind":"allowed"}'), reply(200, '{"kind":"ok","fields":["x"]}')]) {
+  for (const m of [reply(500, '{}'), reply(200, 'not json'), reply(200, '{"kind":"allowed"}'), reply(200, '{"kind":"ok","fields":["x"]}')]) {
     await withServer(m, async (url) => {
       const notices: string[] = [];
       assert.deepEqual(await httpDecider({ url, secret: SECRET, timeMs: 200 }, (l) => notices.push(l)).fields('carla', 'P-0004', SUMMARIES.in_template), []);

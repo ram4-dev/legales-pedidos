@@ -4,7 +4,7 @@ import type { Cursor, ManagerStatus, Missing, PermissionsEvent, FieldName, Track
 interface BaseIntake extends NoContent { readonly id: Cursor; readonly source: 'intake'; readonly at: string; readonly requestId: string }
 export type IntakeEvent = BaseIntake & (
   | { readonly action: 'request_created'; readonly channel: Channel; readonly type: RequestType; readonly requester: string }
-  | { readonly action: 'message_associated'; readonly channel: Channel; readonly requester: string; readonly reason: MergeReason; readonly confidence: number }   // solicitante: quien mandó el mensaje
+  | { readonly action: 'message_associated'; readonly channel: Channel; readonly requester: string; readonly reason: MergeReason; readonly confidence: number }   // requester: whoever sent the message
   | { readonly action: 'requester_added'; readonly requester: string; readonly reason: MergeReason; readonly confidence: number }
   | { readonly action: 'incomplete_request'; readonly missing: readonly FieldName[] }
   | { readonly action: 'data_completed'; readonly reason: MergeReason; readonly completed: readonly FieldName[] }
@@ -16,7 +16,7 @@ export type IntakeEventKey =
   | 'channel' | 'type' | 'requester' | 'reason' | 'confidence' | 'missing' | 'completed' | 'candidate';
 
 const BASE_INTAKE = ['id', 'source', 'at', 'requestId', 'action'] as const satisfies readonly IntakeEventKey[];
-// Claves exactas de cada acción, base incluida. La usan los tests de privacidad del Intake y de los datos ficticios.
+// Exact keys of each action, base included. Used by the privacy tests of the Intake and of the fictitious data.
 export const INTAKE_EVENT_KEYS: Readonly<Record<IntakeAction, readonly IntakeEventKey[]>> = {
   request_created: [...BASE_INTAKE, 'channel', 'type', 'requester'],
   message_associated: [...BASE_INTAKE, 'channel', 'requester', 'reason', 'confidence'],
@@ -40,6 +40,6 @@ export type ManagerEventData = NoContent & {
   readonly source: 'manager'; readonly at: string; readonly requestId: string; readonly commandId: string;
   readonly actor: Actor; readonly from: ManagerStatus | null; readonly to: ManagerStatus;
 } & ManagerChange;
-export type ManagerEvent = { readonly id: Cursor } & ManagerEventData;   // el id lo pone quien persiste
+export type ManagerEvent = { readonly id: Cursor } & ManagerEventData;   // the id is set by whoever persists it
 
 export type Event = IntakeEvent | ManagerEvent | PermissionsEvent;

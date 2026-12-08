@@ -8,7 +8,7 @@ import { createMockRepository } from '../../src/manager/documents.ts';
 const g = createManager({ now: () => '2026-12-02T10:00:00.000Z' });
 const base = { commandId: 'r1', requestId: 'P-0042' } as const;
 
-test('ejecutar refleja el comando: estado, responsable, faltantes, hecho y huella', async () => {
+test('run reflects the command: status, assignee, missing fields, event and fingerprint', async () => {
   const cases: readonly (readonly [ManagerCommand, string, string | null])[] = [
     [{ ...base, type: 'enter', requestType: 'supplier' }, 'in_triage', 'entered'],
     [{ ...base, type: 'assign_track', track: 'drafting' }, 'in_drafting', 'track_assigned'],
@@ -42,7 +42,7 @@ test('ejecutar refleja el comando: estado, responsable, faltantes, hecho y huell
   assert.equal(new Set(types).size, 8);
 });
 
-test('cola devuelve la lista fija de cada ruta, sin responsable', async () => {
+test('queue returns the fixed list for each track, with no assignee', async () => {
   const expected: Readonly<Record<Track, readonly string[]>> = {
     template: ['P-0001', 'P-0005', 'P-0006', 'P-0007', 'P-0008'],
     drafting: ['P-0002', 'P-0004'],
@@ -55,12 +55,12 @@ test('cola devuelve la lista fija de cada ruta, sin responsable', async () => {
   }
 });
 
-test('ficha devuelve la ficha con ese id o undefined', async () => {
+test('summary returns the summary with that id or undefined', async () => {
   assert.deepEqual(await g.summary(SUMMARIES.in_drafting.id), SUMMARIES.in_drafting);
   assert.equal(await g.summary('P-9999'), undefined);
 });
 
-test('leerDesde(null) da los hechos del gestor de ejemplo y otro cursor da vacío', async () => {
+test('readSince(null) returns the example manager events and another cursor returns empty', async () => {
   const r = await g.readSince(null);
   assert.equal(r.kind, 'ok');
   if (r.kind !== 'ok') return;
@@ -70,7 +70,7 @@ test('leerDesde(null) da los hechos del gestor de ejemplo y otro cursor da vací
   assert.deepEqual(await g.readSince('manager:2'), { kind: 'ok', events: [], cursor: 'manager:2' });
 });
 
-test('el repositorio mock sube con el input, rechaza vacío y lee datos fijos', async () => {
+test('the mock repository uploads from the input, rejects empty content and reads fixed data', async () => {
   const repo = createMockRepository(() => '2026-12-02T10:00:00.000Z');
   const content = new TextEncoder().encode('hola');
   const s = await repo.uploadVersion({ commandId: 'r1', requestId: 'P-0042', by: 'julia', content });

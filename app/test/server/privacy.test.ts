@@ -17,7 +17,7 @@ function keys(v: unknown, accumulated: Set<string> = new Set()): Set<string> {
   }
   return accumulated;
 }
-// Todos los strings del JSON con la clave que los contiene.
+// Every string in the JSON with the key that holds it.
 function strings(v: unknown, key = '', output: [string, string][] = []): [string, string][] {
   if (typeof v === 'string') output.push([key, v]);
   else if (Array.isArray(v)) for (const x of v) strings(x, key, output);
@@ -25,7 +25,7 @@ function strings(v: unknown, key = '', output: [string, string][] = []): [string
   return output;
 }
 
-// Flujo con trampas en asuntos y cuerpos (palabras que el Intake no extrae como campos) y recorrido de todas las rutas como las 11 identidades.
+// Flow with traps in subjects and bodies (words the Intake does not extract as fields) and a walk over every route as the 11 identities.
 async function prepareAndWalk(s: WithPermissions): Promise<{ id: string; walks: Walk[] }> {
   const port = s.port;
   const a = await send(port, 'laura', { channel: 'email', subject: `${TRAPS.subject} P-0001`, body: `${TRAPS.body}. ${BASE_BODY}` });
@@ -54,26 +54,26 @@ async function prepareAndWalk(s: WithPermissions): Promise<{ id: string; walks: 
   return { id, walks };
 }
 
-test('CA-F31: ninguna respuesta lleva claves de contenido salvo el detalle de Carla, y ninguna lleva texto trampa', async () => {
+test("CA-F31: no response has content keys except Carla's detail, and none has trap text", async () => {
   const s = await launchWithPermissions();
   try {
     const { id, walks } = await prepareAndWalk(s);
     assert.equal(walks.length, 11 * 16);
     for (const { user, path, method, r } of walks) {
-      const where = `${method} ${path} como ${user}`;
-      assert.doesNotMatch(r.text, /trampa/, where);
+      const where = `${method} ${path} as ${user}`;
+      assert.doesNotMatch(r.text, /trap-7f3a/, where);
       if (r.status !== 200 && r.status !== 409) continue;
       const k = keys(JSON.parse(r.text) as unknown);
       const isCarlaDetail = user === 'carla' && path === `/requests/${id}` && method === 'GET';
       for (const c of CONTENT_KEYS) {
-        if (isCarlaDetail && (c === 'fields' || c === 'attachments')) assert.ok(k.has(c), `${where}: falta ${c}`);
-        else assert.ok(!k.has(c), `${where}: trae ${c}`);
+        if (isCarlaDetail && (c === 'fields' || c === 'attachments')) assert.ok(k.has(c), `${where}: missing ${c}`);
+        else assert.ok(!k.has(c), `${where}: has ${c}`);
       }
     }
   } finally { await s.close(); }
 });
 
-test('CA-F31: claves exactas por ruta y por rol', async () => {
+test('CA-F31: exact keys per route and per role', async () => {
   const s = await launchWithPermissions();
   try {
     const { id, walks } = await prepareAndWalk(s);
@@ -83,7 +83,7 @@ test('CA-F31: claves exactas por ruta y por rol', async () => {
       return r.r;
     };
     const ks = (r: Response): string[] => Object.keys(json(r)).sort();
-    // Estado: solicitante y Legales ven 4 claves; el resto el 404 único.
+    // Status: requester and Legal see 4 keys; everyone else the single 404.
     for (const u of ['laura', 'carla', 'pablo', 'julia', 'tomas']) {
       for (const path of [`/requests/${id}/status`, `/requests/${id}`]) {
         if (u === 'carla' && path === `/requests/${id}`) continue;
@@ -100,7 +100,7 @@ test('CA-F31: claves exactas por ruta y por rol', async () => {
     for (const u of ['beto', 'irene', 'sofia', 'martin', 'diego', 'ana']) {
       for (const path of [`/requests/${id}/status`, `/requests/${id}`]) assert.equal(from(u, path).status, 404, `${u} ${path}`);
     }
-    // Listas y filas.
+    // Lists and rows.
     for (const u of USERS) {
       const users = JSON.parse(from(u.id, '/api/users').text) as Record<string, unknown>[];
       for (const x of users) assert.deepEqual(Object.keys(x).sort(), x['role'] === 'legal' ? ['id', 'name', 'role', 'task'] : ['id', 'name', 'role']);
@@ -116,14 +116,14 @@ test('CA-F31: claves exactas por ruta y por rol', async () => {
     }
     const mine = (json(from('carla', '/api/legal/board')) as { mine: Record<string, unknown>[] }).mine;
     assert.deepEqual(Object.keys(mine[0] ?? {}).sort(), ['assignee', 'id', 'missing', 'status', 'type']);
-    // Auditoría: solo claves de entrada, sin contenido.
+    // Audit: only entry keys, no content.
     for (const e of JSON.parse(from('irene', '/api/audit').text) as Record<string, unknown>[]) {
       for (const k of Object.keys(e)) assert.ok(['id', 'source', 'at', 'requestId', 'who', 'action', 'from', 'to', 'count'].includes(k), k);
     }
   } finally { await s.close(); }
 });
 
-test('CA-F31: los emails solo aparecen como para de los avisos', async () => {
+test('CA-F31: emails only appear as the to field of notifications', async () => {
   const s = await launchWithPermissions();
   try {
     const { walks } = await prepareAndWalk(s);
@@ -133,21 +133,21 @@ test('CA-F31: los emails solo aparecen como para de los avisos', async () => {
       const parsed = JSON.parse(r.text) as unknown;
       for (const [k, v] of strings(parsed)) {
         if (!v.includes('@')) continue;
-        assert.ok(path === '/api/notifications' && k === 'to', `${method} ${path} como ${user}: ${k}=${v}`);
+        assert.ok(path === '/api/notifications' && k === 'to', `${method} ${path} as ${user}: ${k}=${v}`);
         notices++;
         assert.match(v, /@empresa\.test$/);
       }
     }
-    assert.ok(notices > 0, 'tendría que haber avisos con para');
+    assert.ok(notices > 0, 'there should be notifications with a to field');
   } finally { await s.close(); }
 });
 
-test('CA-F31: ni siquiera el responsable recibe un texto que no sea un valor de campo extraído', async () => {
+test('CA-F31: not even the assignee gets any text other than an extracted field value', async () => {
   const s = await launchWithPermissions();
   try {
     const { id } = await prepareAndWalk(s);
     const r = await request(s.port, { path: `/requests/${id}`, xUser: 'carla' });
-    assert.doesNotMatch(r.text, /trampa|@/);
+    assert.doesNotMatch(r.text, /trap-7f3a|@/);
     const values = strings(JSON.parse(r.text)).map(([, v]) => v);
     assert.ok(values.includes('Acme SA'));
   } finally { await s.close(); }

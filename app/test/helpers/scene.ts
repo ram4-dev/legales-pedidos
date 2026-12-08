@@ -4,15 +4,15 @@ import type { Actor, ManagerStatus, Event, ManagerEvent, Track, UserId } from '.
 type WithoutId<H> = H extends unknown ? Omit<H, 'id'> : never;
 export type EventWithoutId = WithoutId<Event>;
 
-const T0 = Date.parse('2026-12-07T09:00:00.000Z');   // un lunes UTC
+const T0 = Date.parse('2026-12-07T09:00:00.000Z');   // a Monday, UTC
 
-// ISO del instante T0 más `m` minutos (m puede ser negativo).
+// ISO of the instant T0 plus `m` minutes (m may be negative).
 export function atMin(m: number): string {
   return new Date(T0 + m * 60_000).toISOString();
 }
 
-// Ordena dentro de cada origen por `en` (estable: ante empate, el orden recibido) y asigna intake:1…, gestor:1…, permisos:1….
-// Devuelve primero los hechos del Intake, después los del Gestor y al final los de permisos.
+// Sorts within each source by `at` (stable: on a tie, the received order) and assigns intake:1…, manager:1…, permissions:1….
+// Returns the Intake events first, then the Manager events, and the permissions events last.
 export function number(events: readonly EventWithoutId[]): Event[] {
   const output: Event[] = [];
   for (const source of SOURCES) {
@@ -22,7 +22,7 @@ export function number(events: readonly EventWithoutId[]): Event[] {
   return output;
 }
 
-// --- Escena de notificaciones y auditoría: 23 hechos de 2026-12-01 ---------------------------------------------
+// --- Notifications and audit scene: 23 events from 2026-12-01 ---------------------------------------------
 
 const at1 = (minute: number): string => `2026-12-01T09:${String(minute).padStart(2, '0')}:00.000Z`;
 const module = (m: 'manager' | 'triage'): Actor => ({ kind: 'module', module: m });
@@ -68,8 +68,8 @@ export const mixedScene: readonly Event[] = [
   { id: 'permissions:3', source: 'permissions', at: at1(11), requestId: 'P-0201', user: null, action: 'access_denied' },
 ];
 
-// Los hechos más, al final, una copia de cada hecho del Gestor con el mismo pedido, requestId y `en`, pero con un id nuevo
-// que sigue al último cursor del Gestor. Simula un productor que re-emite.
+// The events plus, at the end, a copy of each Manager event with the same request, commandId and `at`, but with a new id
+// that follows the last Manager cursor. Simulates a producer that re-emits.
 export function withRepeated(events: readonly Event[]): Event[] {
   let last = 0;
   for (const h of events) {
@@ -85,12 +85,12 @@ export function withRepeated(events: readonly Event[]): Event[] {
   return [...events, ...copies];
 }
 
-// --- Escena de métricas: 81 hechos a partir de una tabla de pedidos -------------------------------------------------
+// --- Metrics scene: 81 events built from a table of requests -------------------------------------------------
 
 interface Row {
   readonly request: string;
-  readonly entry: number | null;                              // minutos desde T0; null: sin hechos del Intake ni `ingresado`
-  readonly incomplete?: number;                                // cantidad de `pedido_incompleto`
+  readonly entry: number | null;                              // minutes since T0; null: no Intake events and no `entered`
+  readonly incomplete?: number;                                // number of `incomplete_request`
   readonly duplicateOf?: string;
   readonly track?: readonly [number, Track];
   readonly taken?: readonly [number, UserId];
@@ -183,7 +183,7 @@ export const metricsScene: readonly Event[] = number([
   ...ACCESSES.map(([u, action], k): EventWithoutId => ({ source: 'permissions', at: atMin(500 + k), requestId: 'P-0101', user: u, action })),
 ]);
 
-// --- Escena trampa: 27 hechos que cubren todas las acciones, cada uno con claves de contenido de más ---------------
+// --- Trap scene: 27 events that cover every action, each one with extra content keys ---------------
 
 const MORE: readonly Event[] = [
   { id: 'intake:9', source: 'intake', at: at1(24), requestId: 'P-0201', action: 'message_associated', channel: 'email', requester: 'laura.gomez@empresa.test', reason: 'thread', confidence: 0.9 },
@@ -198,7 +198,7 @@ const MORE: readonly Event[] = [
   },
 ];
 
-// Copia del hecho con claves de contenido y valores TRAMPA_* que el tipo prohíbe (por eso el cast).
+// Copy of the event with content keys and *_TRAP values that the type forbids (hence the cast).
 export function withTrap(h: Event): Event {
   const trap: Record<string, unknown> = {
     ...h,

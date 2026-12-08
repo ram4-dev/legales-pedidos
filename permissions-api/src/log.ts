@@ -1,11 +1,11 @@
 import { cursor, cursorNumber } from '../../contract/src/index.ts';
 import type { Cursor, PermissionsEventData, EventSource, PermissionsEvent, EventRead } from '../../contract/src/index.ts';
 
-// Lo único que elige quien registra. id, origen y en los pone el registro.
+// The only thing the caller chooses. The log sets id, source and at.
 export type AccessData = PermissionsEventData;
 
 export class AccessLog implements EventSource<PermissionsEvent> {
-  readonly #events: PermissionsEvent[] = [];   // solo agrega: no hay métodos para editar ni borrar
+  readonly #events: PermissionsEvent[] = [];   // append-only: no methods to edit or delete
   readonly #clock: () => string;            // ISO 8601
 
   constructor(clock: () => string = () => new Date().toISOString()) {
@@ -13,7 +13,7 @@ export class AccessLog implements EventSource<PermissionsEvent> {
   }
 
   async record(d: PermissionsEventData): Promise<PermissionsEvent> {
-    // El id y el push corren sin await en el medio: las llamadas concurrentes no repiten id. Clave por clave, nunca spread de d.
+    // The id and the push run with no await in between, so concurrent calls never repeat an id. Key by key, never a spread of d.
     const id = cursor('permissions', this.#events.length + 1);
     const at = this.#clock();
     const event: PermissionsEvent = Object.freeze(d.action === 'listing'

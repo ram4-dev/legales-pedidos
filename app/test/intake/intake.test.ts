@@ -5,7 +5,7 @@ import type { Attachment, IncomingMessage, IntakeResult } from '../../src/intake
 import { advance, processInbox } from '../../src/intake/intake.ts';
 import { openBaseInMemory, formatId, readResult, RepoSqlite } from '../../src/intake/base.ts';
 
-// Una base en memoria vacía, como la que usa procesarBandeja, para probar avanzar por tandas.
+// An empty in-memory database, like the one processInbox uses, to test advance batch by batch.
 function base() {
   const db = openBaseInMemory();
   return { repo: new RepoSqlite(db), result: () => readResult(db, ':memory:'), close: () => db.close() };
@@ -30,7 +30,7 @@ const m01 = (extra: Partial<IncomingMessage> = {}) =>
 const actionsOf = (r: IntakeResult, requestId: string) =>
   r.events.filter((x) => x.requestId === requestId).map((x) => x.action);
 
-test('CA-7: formatearId y entrada vacía', () => {
+test('CA-7: formatId and empty input', () => {
   assert.equal(formatId(1), 'P-0001');
   assert.equal(formatId(12), 'P-0012');
   assert.deepEqual(processInbox([]), {
@@ -38,7 +38,7 @@ test('CA-7: formatearId y entrada vacía', () => {
   });
 });
 
-test('CA-7, CA-20: mensaje nuevo crea P-0001 recibido, deriva y no repite adjuntos', () => {
+test('CA-7, CA-20: a new message creates P-0001 as received, refers it and does not repeat attachments', () => {
   const r = processInbox([m01({ attachments: [att('x'), att('x')] })]);
   const p = r.requests[0];
   assert.ok(p);
@@ -51,7 +51,7 @@ test('CA-7, CA-20: mensaje nuevo crea P-0001 recibido, deriva y no repite adjunt
   assert.deepEqual(r.referrals, [{ requestId: 'P-0001', type: 'nda', at: at(0) }]);
 });
 
-test('CA-7: orden cronológico, repetidos ignorados y entrada intacta', () => {
+test('CA-7: chronological order, repeats ignored and input untouched', () => {
   const late = message({ sourceId: 'b@empresa.test', receivedAt: at(20), body: 'Contrato de servicio con Limpiezas Sur S.R.L.' });
   const early = message({ sourceId: 'a@empresa.test', receivedAt: at(5), body: T_M01 });
   const entry = [late, early];
@@ -65,7 +65,7 @@ test('CA-7: orden cronológico, repetidos ignorados y entrada intacta', () => {
   assert.equal(double.requests.length, 1);
 });
 
-test('CA-11: pedido incompleto emite pedido_incompleto con lo que falta; el Intake no redacta avisos (eso es de Notificaciones)', () => {
+test('CA-11: an incomplete request emits incomplete_request with what is missing; the Intake writes no notices (that belongs to Notifications)', () => {
   const r = processInbox([message({
     sourceId: 'm02@empresa.test', sender: MR, receivedAt: at(0),
     body: 'Contrato de servicio con Limpiezas Sur S.R.L. Servicio de limpieza de oficinas. Para tener las oficinas limpias',
@@ -79,7 +79,7 @@ test('CA-11: pedido incompleto emite pedido_incompleto con lo que falta; el Inta
   assert.ok(!('notices' in r));
 });
 
-test('CA-12, CA-20: la respuesta en el hilo completa el dato y deriva una sola vez', () => {
+test('CA-12, CA-20: the reply in the thread completes the data and refers only once', () => {
   const source = message({
     sourceId: 'm02@empresa.test', sender: L, receivedAt: at(0),
     body: 'Contrato de servicio con Limpiezas Sur S.R.L. Servicio de limpieza de oficinas. Para tener las oficinas limpias',
@@ -95,7 +95,7 @@ test('CA-12, CA-20: la respuesta en el hilo completa el dato y deriva una sola v
   assert.equal(r.referrals.length, 1);
 });
 
-test('CA-9, CA-15: desconocido, y la respuesta en el hilo lo reclasifica', () => {
+test('CA-9, CA-15: unknown, and the reply in the thread reclassifies it', () => {
   const c05 = message({ channel: 'chat', sourceId: 'chat:c05', receivedAt: at(0), body: T_C05 });
   const initial = processInbox([c05]);
   assert.equal(initial.requests[0]?.type, 'unknown');
@@ -115,7 +115,7 @@ test('CA-9, CA-15: desconocido, y la respuesta en el hilo lo reclasifica', () =>
   assert.deepEqual(dc?.detail, { sourceId: 'chat:c06', reason: 'thread', fields: ['type', 'purpose'] });
 });
 
-test('CA-15: no pisa la contraparte ni cambia un tipo conocido', () => {
+test('CA-15: does not overwrite the counterparty or change a known type', () => {
   const source = message({ sourceId: 'o@empresa.test', receivedAt: at(0), body: 'NDA con Acme Logística S.A.' });
   const resp = message({
     sourceId: 'r@empresa.test', receivedAt: at(10), sourceThread: ['o@empresa.test'],
@@ -126,7 +126,7 @@ test('CA-15: no pisa la contraparte ni cambia un tipo conocido', () => {
   assert.equal(p?.type, 'nda');
 });
 
-test('CA-15: pedido_incompleto solo cuando cambian los faltantes', () => {
+test('CA-15: incomplete_request only when the missing fields change', () => {
   const source = message({ sourceId: 'o@empresa.test', sender: MR, receivedAt: at(0), body: T_EPSILON });
   const r1 = message({ sourceId: 'r1@empresa.test', sender: MR, receivedAt: at(10), sourceThread: ['o@empresa.test'], body: 'Plazo: 6 meses' });
   const r2 = message({ sourceId: 'r2@empresa.test', sender: MR, receivedAt: at(20), sourceThread: ['o@empresa.test'], body: 'Gracias, quedo atento' });
@@ -139,7 +139,7 @@ test('CA-15: pedido_incompleto solo cuando cambian los faltantes', () => {
   assert.equal(r.events.filter((x) => x.at === at(20)).map((x) => x.action).join(), 'message_associated');
 });
 
-test('CA-14a, CA-15: quien responde en un hilo ajeno se suma como solicitante y pedido_incompleto sale solo cuando cambian los faltantes', () => {
+test('CA-14a, CA-15: whoever replies in someone else\'s thread is added as a requester and incomplete_request comes out only when the missing fields change', () => {
   const source = message({ sourceId: 'o@empresa.test', sender: MR, receivedAt: at(0), body: T_EPSILON });
   const ana = message({ channel: 'chat', sourceId: 'chat:a', sender: A, receivedAt: at(10), sourceThread: ['o@empresa.test'], body: '¿En qué quedó el pedido?' });
   const r = processInbox([source, ana]);
@@ -155,10 +155,10 @@ test('CA-14a, CA-15: quien responde en un hilo ajeno se suma como solicitante y 
   const r2 = processInbox([source, ana, fromMartin]);
   assert.deepEqual(r2.events.filter((x) => x.at === at(20)).map((x) => x.action), ['message_associated', 'data_completed', 'incomplete_request']);
   assert.deepEqual(r2.events.filter((x) => x.action === 'incomplete_request').at(-1)?.detail, { fields: ['service_scope'] });
-  assert.deepEqual(r2.requests[0]?.requesters, [MR, A]);   // Notificaciones avisa a los dos, cada uno por su canal
+  assert.deepEqual(r2.requests[0]?.requesters, [MR, A]);   // Notifications tells both, each through their own channel
 });
 
-test('CA-14a: el hilo gana sobre un duplicado exacto de otro pedido', () => {
+test('CA-14a: the thread wins over an exact duplicate of another request', () => {
   const p1 = message({ sourceId: 'm01@empresa.test', sender: L, receivedAt: at(0), body: T_M01 });
   const p2 = message({ sourceId: 'm02@empresa.test', sender: MR, receivedAt: at(1), body: T_M02 });
   const ana = message({ sourceId: 'a@empresa.test', sender: A, receivedAt: at(10), sourceThread: ['m01@empresa.test'], body: T_M02 });
@@ -170,7 +170,7 @@ test('CA-14a: el hilo gana sobre un duplicado exacto de otro pedido', () => {
   assert.deepEqual(r.possibleDuplicates, []);
 });
 
-test('CA-14b: un ID ajeno sin parecido crea un pedido desconocido sin sumar a nadie', () => {
+test('CA-14b: someone else\'s ID with no similarity creates an unknown request without adding anyone', () => {
   const m12 = message({ sourceId: 'm12@empresa.test', sender: A, receivedAt: at(10), subject: 'Consulta P-0001', body: '¿En qué quedó el pedido?' });
   const r = processInbox([m01(), m12]);
   assert.equal(r.requests[1]?.id, 'P-0002');
@@ -179,7 +179,7 @@ test('CA-14b: un ID ajeno sin parecido crea un pedido desconocido sin sumar a na
   assert.deepEqual(r.requests[0]?.requesters, [L]);
 });
 
-test('CA-14b, CA-17: ID ajeno con texto duplicado se fusiona por duplicado y suma a quien escribe', () => {
+test('CA-14b, CA-17: someone else\'s ID with duplicate text merges as a duplicate and adds the writer', () => {
   const ana = message({ sourceId: 'a@empresa.test', sender: A, receivedAt: at(10), subject: 'P-0001', body: T_C01 });
   const r = processInbox([m01(), ana]);
   assert.equal(r.requests.length, 1);
@@ -189,7 +189,7 @@ test('CA-14b, CA-17: ID ajeno con texto duplicado se fusiona por duplicado y sum
   assert.deepEqual(ev?.detail, { requester: A, reason: 'duplicate', confidence: f?.confidence });
 });
 
-test('CA-16: duplicado del mismo solicitante no crea pedido ni suma solicitante', () => {
+test('CA-16: a duplicate from the same requester creates no request and adds no requester', () => {
   const c01 = message({ channel: 'chat', sourceId: 'chat:c01', receivedAt: at(10), body: T_C01 });
   const r = processInbox([m01(), c01]);
   assert.equal(r.requests.length, 1);
@@ -199,7 +199,7 @@ test('CA-16: duplicado del mismo solicitante no crea pedido ni suma solicitante'
   assert.equal(r.events.some((x) => x.action === 'requester_added'), false);
 });
 
-test('CA-17: duplicado de otra persona la suma justo después de mensaje_asociado', () => {
+test('CA-17: a duplicate from another person adds them right after message_associated', () => {
   const m02 = message({ sourceId: 'm02@empresa.test', sender: MR, receivedAt: at(0), body: T_M02 });
   const c02 = message({ channel: 'chat', sourceId: 'chat:c02', sender: S, receivedAt: at(10), body: T_C02 });
   const r = processInbox([m02, c02]);
@@ -208,7 +208,7 @@ test('CA-17: duplicado de otra persona la suma justo después de mensaje_asociad
   assert.deepEqual(actions.slice(0, 2), ['message_associated', 'requester_added']);
 });
 
-test('CA-18: zona gris crea pedido con posible_duplicado y no toca al candidato', () => {
+test('CA-18: the gray zone creates a request with possible_duplicate and does not touch the candidate', () => {
   const m07 = message({ sourceId: 'm07@empresa.test', sender: D, receivedAt: at(10), body: T_M07 });
   const r = processInbox([m01(), m07]);
   assert.equal(r.requests[1]?.id, 'P-0002');
@@ -221,7 +221,7 @@ test('CA-18: zona gris crea pedido con posible_duplicado y no toca al candidato'
   assert.equal(r.requests[0]?.messages.length, 1);
 });
 
-test('CA-20: una sola derivación aunque se fusionen más mensajes', () => {
+test('CA-20: a single referral even if more messages merge', () => {
   const c01 = message({ sourceId: 'c01@empresa.test', receivedAt: at(10), body: T_C01 });
   const resp = message({ sourceId: 'r@empresa.test', receivedAt: at(20), sourceThread: ['m01@empresa.test'], body: 'Gracias' });
   const r = processInbox([m01(), c01, resp]);
@@ -231,7 +231,7 @@ test('CA-20: una sola derivación aunque se fusionen más mensajes', () => {
   assert.equal(r.events.filter((x) => x.action === 'referred_to_triage').length, 1);
 });
 
-test('CA-21: actor, fecha y claves exactas de cada evento en una corrida encadenada', () => {
+test('CA-21: actor, date and exact keys of each event in a chained run', () => {
   const entry = [
     m01(),
     message({ sourceId: 'm02@empresa.test', sender: MR, receivedAt: at(1), body: T_EPSILON }),
@@ -265,7 +265,7 @@ test('CA-21: actor, fecha y claves exactas de cada evento en una corrida encaden
   assert.deepEqual([...views].sort(), Object.keys(keys).sort());
 });
 
-test('CA-S6: avanzar devuelve un paso por mensaje en orden cronológico, con pedidoId o ya_procesado', () => {
+test('CA-S6: advance returns one step per message in chronological order, with requestId or already_processed', () => {
   const late = message({ sourceId: 'b@empresa.test', receivedAt: at(20), body: 'Contrato de servicio con Limpiezas Sur S.R.L.' });
   const early = message({ sourceId: 'a@empresa.test', receivedAt: at(5), body: T_M01 });
   const b = base();
@@ -277,7 +277,7 @@ test('CA-S6: avanzar devuelve un paso por mensaje en orden cronológico, con ped
   );
 });
 
-test('CA-S8: una tanda sobre una base con datos continúa la numeración y no vuelve a derivar', () => {
+test('CA-S8: a batch on a database with data continues the numbering and does not refer again', () => {
   const b = base();
   advance(b.repo, [m01()]);
   assert.equal(b.result().referrals.length, 1);
@@ -292,7 +292,7 @@ test('CA-S8: una tanda sobre una base con datos continúa la numeración y no vu
   b.close();
 });
 
-test('una tanda partida en dos da lo mismo que una sola, si llegan en orden', () => {
+test('a batch split in two gives the same as a single one, if they arrive in order', () => {
   const all = [
     m01(),
     message({ sourceId: 'b@empresa.test', receivedAt: at(20), body: T_M02 }),
@@ -306,7 +306,7 @@ test('una tanda partida en dos da lo mismo que una sola, si llegan en orden', ()
   b.close();
 });
 
-test('CA-S16: procesarBandeja no modifica la entrada y dos corridas dan lo mismo', () => {
+test('CA-S16: processInbox does not change the input and two runs give the same', () => {
   const entry = Object.freeze([
     Object.freeze(message({ sourceId: 'b@empresa.test', receivedAt: at(20), body: T_M02 })),
     Object.freeze(m01()),

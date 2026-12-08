@@ -10,7 +10,7 @@ import { readBody } from './body.ts';
 import { QUERY_NOTICE, decideAccess, decideFields, decideBatch } from './decision.ts';
 import { PEOPLE } from './people.ts';
 
-// Solo rutas internas: el navegador nunca llega acá. Las consultas de un pedido las atiende app y le pregunta a esta API.
+// Internal routes only: the browser never gets here. app serves request lookups and asks this API.
 export const UNEXPECTED_NOTICE = 'permissions-api: unexpected error';
 
 const BODY_404 = Buffer.from(JSON.stringify({ error: 'not found' }));
@@ -20,7 +20,7 @@ const headers = (n: number): Record<string, string> => ({
   'cache-control': 'no-store',
 });
 
-// La única respuesta de denegación: todas las ramas pasan por acá.
+// The only denial response: every branch goes through here.
 function notFound(res: ServerResponse): void {
   res.writeHead(404, headers(BODY_404.length));
   res.end(BODY_404);
@@ -32,16 +32,16 @@ async function reply(req: IncomingMessage, res: ServerResponse, deps: Dependenci
     const path = url.split('?', 1)[0] ?? '';
     if (path === VISIBLE_PATH || path === ACCESS_PATH || path === FIELDS_PATH) {
       const internal = deps.internal;
-      // 1. Método, ruta exacta (sin query) e interno configurado. No se lee nada.
+      // 1. Method, exact path (no query) and internal configured. Nothing is read.
       if (req.method !== 'POST' || url !== path || internal === undefined) { notFound(res); return; }
-      // 2. Cuerpo con tope. Pasado el tope o con error del stream: el 404.
+      // 2. Capped body. Past the cap or on a stream error: the 404.
       const bytes = await readBody(req, QUERY_CAP);
-      // 3. Firma v2 sobre método, url crudo, t y los bytes recibidos, ANTES de parsear: nada sin autenticar se parsea.
+      // 3. v2 signature over method, raw url, t and the received bytes, BEFORE parsing: nothing unauthenticated is parsed.
       if (bytes === undefined || (await verifySignatureWithBody(req.headers[SIGNATURE_HEADER], internal.secret, 'POST', url, bytes)) !== 'valid') {
         notFound(res);
         return;
       }
-      // 4. JSON y forma de la consulta. Inválido: aviso fijo y el 404, sin hecho.
+      // 4. JSON and query shape. Invalid: fixed notice and the 404, no event.
       const value = parse(bytes);
       const batch = path === VISIBLE_PATH ? visibleQuery(value) : undefined;
       const single = path === ACCESS_PATH ? accessQuery(value) : undefined;
@@ -51,12 +51,12 @@ async function reply(req: IncomingMessage, res: ServerResponse, deps: Dependenci
         notFound(res);
         return;
       }
-      // 5. Decidir y registrar (decision.ts). Registro fallido -> undefined -> el 404 (el aviso lo da decision.ts).
+      // 5. Decide and log (decision.ts). Failed log -> undefined -> the 404 (decision.ts gives the notice).
       const r = batch !== undefined ? await decideBatch(batch, deps)
         : single !== undefined ? await decideAccess(single, deps)
           : byId !== undefined ? await decideFields(byId, deps) : undefined;
       if (r === undefined) { notFound(res); return; }
-      // 6. 200 con solo la decisión, armada clave por clave en decision.ts.
+      // 6. 200 with only the decision, built key by key in decision.ts.
       const decisionBody = Buffer.from(JSON.stringify(r));
       res.writeHead(200, headers(decisionBody.length));
       res.end(decisionBody);
@@ -64,7 +64,7 @@ async function reply(req: IncomingMessage, res: ServerResponse, deps: Dependenci
     }
     if (path === PEOPLE_PATH) {
       const internal = deps.internal;
-      // El registro de personas y roles, para que app sepa quién es cada X-User y quién tiene cada tarea. GET firmado, sin query.
+      // The registry of people and roles, so app knows who each X-User is and who has each task. Signed GET, no query.
       if (req.method !== 'GET' || url !== path || internal === undefined || (await verifySignature(req.headers[SIGNATURE_HEADER], internal.secret, 'GET', url)) !== 'valid') {
         notFound(res);
         return;
@@ -76,13 +76,13 @@ async function reply(req: IncomingMessage, res: ServerResponse, deps: Dependenci
     }
     if (path === EVENTS_PATH) {
       const internal = deps.internal;
-      // url es req.url crudo: la firma cubre la ruta con su query tal como llegó. El || corta antes de verificar.
+      // url is the raw req.url: the signature covers the path with its query as received. The || short-circuits before verifying.
       if (req.method !== 'GET' || internal === undefined || (await verifySignature(req.headers[SIGNATURE_HEADER], internal.secret, 'GET', url)) !== 'valid') {
         notFound(res);
         return;
       }
       const i = url.indexOf('?');
-      const since = i < 0 ? null : new URLSearchParams(url.slice(i + 1)).get('since');   // sin desde: null; repetido: el primero
+      const since = i < 0 ? null : new URLSearchParams(url.slice(i + 1)).get('since');   // no since: null; repeated: the first one
       const eventBody = Buffer.from(JSON.stringify(await internal.events.readSince(since)));
       res.writeHead(200, headers(eventBody.length));
       res.end(eventBody);

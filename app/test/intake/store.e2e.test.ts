@@ -41,7 +41,7 @@ function withStore<T>(path: string, f: (s: Store) => T): T {
   }
 }
 
-test('CA-S6: la demo en una tanda da el mismo ResultadoIntake que procesarBandeja, 19 procesados y el error de c08', () => {
+test('CA-S6: the demo in one batch gives the same IntakeResult as processInbox, 19 processed and the c08 error', () => {
   withStore(fresh(), (s) => {
     const r = s.processNew({ messages, errors });
     assert.equal(JSON.stringify(s.readResult()), expected);
@@ -59,7 +59,7 @@ test('CA-S6: la demo en una tanda da el mismo ResultadoIntake que procesarBandej
   });
 });
 
-test('CA-S7: reprocesar la demo da 19 ya_procesado, el mismo resultado y una sola fila de error; [...demo, ...demo] da 19 procesados', () => {
+test('CA-S7: reprocessing the demo gives 19 already_processed, the same result and a single error row; [...demo, ...demo] gives 19 processed', () => {
   withStore(fresh(), (s) => {
     s.processNew({ messages, errors });
     const r = s.processNew({ messages, errors });
@@ -76,7 +76,7 @@ test('CA-S7: reprocesar la demo da 19 ya_procesado, el mismo resultado y una sol
   });
 });
 
-test('CA-S10: la demo ordenada partida en k = 0…19, y en tres tandas con reapertura, da el mismo resultado', () => {
+test('CA-S10: the sorted demo split at k = 0…19, and in three batches with reopening, gives the same result', () => {
   for (let k = 0; k <= 19; k++) {
     withStore(fresh(), (s) => {
       s.processNew({ messages: sorted.slice(0, k), errors });
@@ -94,7 +94,7 @@ test('CA-S10: la demo ordenada partida en k = 0…19, y en tres tandas con reape
   });
 });
 
-test('CA-S11: la demo en el orden de leerBandeja cortada en k = 12 da 12 pedidos (m06 llega antes que chat:c04)', () => {
+test('CA-S11: the demo in readInbox order cut at k = 12 gives 12 requests (m06 arrives before chat:c04)', () => {
   const first = withStore(fresh(), (s) => {
     s.processNew({ messages: messages.slice(0, 12) });
     return s.readResult().requests.map((p) => [p.id, p.messages[0]]);
@@ -109,7 +109,7 @@ test('CA-S11: la demo en el orden de leerBandeja cortada en k = 12 da 12 pedidos
   });
 });
 
-test('CA-S14: un fallo a mitad de la escritura deja las 10 tablas idénticas, el cursor anterior y el store usable', () => {
+test('CA-S14: a failure halfway through the write leaves the 10 tables identical, the previous cursor and the store usable', () => {
   const path = fresh();
   withStore(path, (s) => {
     s.processNew({ messages: sorted.slice(0, 5), cursors: { demo: 'a' } });

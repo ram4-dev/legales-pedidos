@@ -15,40 +15,40 @@ const u = (id: string): User => {
 const ALL: readonly VisibleField[] = ['status', 'assignee', 'missing', 'content', 'attachments'];
 const BASIC: readonly VisibleField[] = ['status', 'assignee', 'missing'];
 
-test('CA-C27: QUE_VE coincide celda por celda con la tabla de docs/decisiones.md', () => {
+test('CA-C27: WHAT_SEES matches the docs/decisions.md table cell by cell', () => {
   const md = readFileSync(new URL('../../docs/decisions.md', import.meta.url), 'utf8');
-  const start = md.indexOf('## Qué ve cada uno de un pedido');
+  const start = md.indexOf('## What each person sees of a request');
   assert.ok(start >= 0);
   const rest = md.slice(start + 1);
   const end = rest.search(/\n## /);
   const rows = (end < 0 ? rest : rest.slice(0, end)).split(/\r?\n/).filter((l) => l.startsWith('|'));
-  assert.equal(rows.length, 6, 'encabezado, separador y 4 filas');
+  assert.equal(rows.length, 6, 'header, separator and 4 rows');
   const cells = (l: string): string[] => l.split('|').slice(1, -1).map((c) => c.trim());
-  assert.deepEqual(cells(rows[0] ?? '').slice(1), ['Estado', 'Quién lo tomó', 'Qué falta', 'Contenido', 'Adjuntos']);
+  assert.deepEqual(cells(rows[0] ?? '').slice(1), ['Status', 'Who took it', 'What is missing', 'Content', 'Attachments']);
   const roles: Readonly<Record<string, RoleOnRequest>> = {
-    'Solicitante de P': 'requester',
-    'Otro empleado': 'other_employee',
-    'Persona de Legales que tomó P': 'legal_assignee',
-    'Otra persona de Legales (supuesto)': 'legal_other',
+    'Requester of P': 'requester',
+    'Other employee': 'other_employee',
+    'Legal person who took P': 'legal_assignee',
+    'Another Legal person (assumption)': 'legal_other',
   };
   const seen = new Set<RoleOnRequest>();
   for (const row of rows.slice(2)) {
     const [label, ...marks] = cells(row);
     const role = roles[label ?? ''];
-    assert.ok(role !== undefined, `rol desconocido «${label}»`);
+    assert.ok(role !== undefined, `unknown role «${label}»`);
     seen.add(role);
     assert.equal(marks.length, VISIBLE_FIELDS.length);
     VISIBLE_FIELDS.forEach((field, i) => {
       const mark = marks[i] ?? '';
-      assert.ok(mark.startsWith('✔') || mark.startsWith('✘'), `celda ilegible «${mark}»`);
+      assert.ok(mark.startsWith('✔') || mark.startsWith('✘'), `unreadable cell «${mark}»`);
       assert.equal(WHAT_SEES[role].includes(field), mark.startsWith('✔'), `${role} · ${field}`);
     });
   }
   assert.equal(seen.size, 4);
 });
 
-test('CA-C28: camposVisibles por rol: responsable, otra de Legales, solicitante, solicitante de otro pedido y otro empleado', () => {
-  const summary = SUMMARIES.in_template;   // laura y sofia, responsable carla
+test('CA-C28: visibleFields per role: assignee, another Legal person, requester, requester of another request and other employee', () => {
+  const summary = SUMMARIES.in_template;   // laura and sofia, assignee carla
   assert.deepEqual(visibleFields(u('carla'), summary), ALL);
   assert.deepEqual(visibleFields(u('pablo'), summary), BASIC);
   assert.deepEqual(visibleFields(u('laura'), summary), BASIC);
@@ -59,14 +59,14 @@ test('CA-C28: camposVisibles por rol: responsable, otra de Legales, solicitante,
   assert.equal(roleOn(u('pablo'), summary), 'legal_other');
   assert.equal(roleOn(u('laura'), summary), 'requester');
   assert.equal(roleOn(u('beto'), summary), 'other_employee');
-  // el email se compara en minúsculas, y vale para cualquier rol
+  // the email is compared in lowercase, and that holds for any role
   const upper: RequestSummary = { ...summary, requesters: ['LAURA.GOMEZ@Empresa.test'] };
   assert.deepEqual(visibleFields(u('laura'), upper), BASIC);
   const withBeto: RequestSummary = { ...summary, requesters: ['beto.sosa@empresa.test'] };
   assert.deepEqual(visibleFields(u('beto'), withBeto), BASIC);
 });
 
-test('CA-C28: usuario o ficha undefined dan [] igual que otro empleado', () => {
+test('CA-C28: an undefined user or summary gives [] like another employee', () => {
   const summary = SUMMARIES.in_template;
   const other = visibleFields(u('beto'), summary);
   assert.deepEqual(visibleFields(undefined, summary), other);
@@ -74,7 +74,7 @@ test('CA-C28: usuario o ficha undefined dan [] igual que otro empleado', () => {
   assert.deepEqual(visibleFields(undefined, undefined), []);
 });
 
-test('CA-C29: sin responsable nadie de Legales ve contenido; después de escalar carla no lo ve y tomas, al tomarlo, sí', () => {
+test('CA-C29: with no assignee nobody in Legal sees content; after escalating carla does not see it and tomas, once he takes it, does', () => {
   const noAssignee: readonly RequestSummary[] = [SUMMARIES.received, SUMMARIES.incomplete, SUMMARIES.in_triage, SUMMARIES.in_specialized_review];
   for (const summary of noAssignee) {
     for (const id of ['carla', 'pablo', 'julia', 'tomas']) {
@@ -93,14 +93,14 @@ test('CA-C29: sin responsable nadie de Legales ve contenido; después de escalar
   assert.equal(visibleFields(u('carla'), takenByTomas).includes('content'), false);
 });
 
-test('CA-F5: irene (admin) es otro_empleado aunque su email esté entre los solicitantes y no ve campos', () => {
+test('CA-F5: irene (admin) is other_employee even if her email is among the requesters, and sees no fields', () => {
   const summary: RequestSummary = { ...SUMMARIES.in_template, requesters: ['irene.blanco@empresa.test'] };
   assert.equal(roleOn(u('irene'), summary), 'other_employee');
   assert.deepEqual(visibleFields(u('irene'), summary), []);
   for (const f of Object.values(SUMMARIES)) assert.equal(roleOn(u('irene'), f), 'other_employee');
 });
 
-test('CA-U1: puedeAcceder entrega: solo el solicitante con el pedido completado; los otros estados, otro empleado, admin con su email, Legales responsable y otra de Legales no', () => {
+test('CA-U1: canAccess delivery: only the requester with the request completed; not the other statuses, another employee, the admin with her email, the Legal assignee or another Legal person', () => {
   const statuses = Object.keys(SUMMARIES) as (keyof typeof SUMMARIES)[];
   assert.equal(statuses.length, 8);
   for (const status of statuses) {
@@ -116,7 +116,7 @@ test('CA-U1: puedeAcceder entrega: solo el solicitante con el pedido completado;
   assert.equal(canAccess('delivery', undefined, completed), 'denied');
 });
 
-test('CA-U2: puedeAcceder adjunto coincide con camposVisibles incluye adjuntos para cada ficha y usuario, y niega sin usuario', () => {
+test('CA-U2: canAccess attachment matches visibleFields including attachments for every summary and user, and denies without a user', () => {
   for (const f of Object.values(SUMMARIES)) {
     for (const user of USERS) {
       const expected = visibleFields(user, f).includes('attachments') ? 'allowed' : 'denied';
@@ -126,7 +126,7 @@ test('CA-U2: puedeAcceder adjunto coincide con camposVisibles incluye adjuntos p
   }
 });
 
-test('CA-U3: decidirVisibles devuelve id, rol y campos de las fichas visibles en el orden recibido, sin otro_empleado ni campos vacíos, y [] sin usuario', () => {
+test('CA-U3: decideVisible returns id, role and fields of the visible summaries in the order received, without other_employee or empty fields, and [] without a user', () => {
   const summaries = Object.values(SUMMARIES);
   for (const user of USERS) {
     const expected: VisibleDecision[] = [];

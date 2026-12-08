@@ -10,7 +10,7 @@ const DEMO = fileURLToPath(new URL('../../src/intake/fixtures/demo-inbox', impor
 const store = openStore(':memory:');
 after(() => store.close());
 
-test('la bandeja de demo deja los 9 derivados en su ruta y P-0009 y P-0011 sin comandos', async () => {
+test('the demo inbox puts the 9 referred requests in their track and leaves P-0009 and P-0011 without commands', async () => {
   const { messages, errors } = await readInbox(DEMO);
   store.processNew({ messages, errors });
   const r = await store.readSince(null);
@@ -29,5 +29,5 @@ test('la bandeja de demo deja los 9 derivados en su ruta y P-0009 y P-0011 sin c
   assert.deepEqual(byTrack('specialized_review'), ['P-0003', 'P-0010']);
   assert.equal(paths.size, 9);
   for (const id of ['P-0009', 'P-0011']) assert.equal(paths.has(id), false, id);
-  for (const id of ['P-0009', 'P-0011']) assert.equal(commandsOf.get(id), 0, id);   // tienen hechos, pero ningún comando
+  for (const id of ['P-0009', 'P-0011']) assert.equal(commandsOf.get(id), 0, id);   // they have events, but no command
 });

@@ -1,148 +1,148 @@
 # Intake
 
-Módulo de la aplicación de pedidos que convierte mensajes del buzón `legales@` y del canal de chat de Legales en pedidos.
+Module of the request application that turns messages from the `legales@` mailbox and the Legal chat channel into requests.
 
-## Qué hace
+## What it does
 
-1. Normaliza cada mensaje (correo o chat) a un pedido estándar.
-2. Identifica el tipo: NDA, contrato con proveedor o revisión de documento.
-3. Valida los campos mínimos de ese tipo. Si faltan, el pedido queda «Incompleto» y se le piden los datos al solicitante con el mismo ID.
-4. Detecta duplicados (el mismo pedido enviado por los dos canales) y los fusiona.
-5. Asigna un ID único y pasa el pedido y su tipo al Triage.
+1. Normalizes each message (email or chat) into a standard request.
+2. Identifies the type: NDA, supplier contract or document review.
+3. Validates the minimum fields of that type. If some are missing, the request becomes «Incomplete» and the requester is asked for the data with the same ID.
+4. Detects duplicates (the same request sent through both channels) and merges them.
+5. Assigns a unique ID and passes the request and its type to Triage.
 
-## Por qué esta pieza
+## Why this piece
 
-Ataca tres problemas del caso a la vez (canales dispersos, información faltante y pedidos duplicados) y se puede probar con mensajes ficticios y un resultado observable.
+It tackles three problems of the case at once (scattered channels, missing information and duplicate requests) and can be tested with fictitious messages and an observable result.
 
-## Requisitos y comandos
+## Requirements and commands
 
-Node 26 o superior (ejecuta TypeScript directamente, sin compilar). Todo se corre desde `app/`.
+Node 26 or newer (it runs TypeScript directly, without compiling). Everything runs from `app/`.
 
-| Comando | Qué hace |
+| Command | What it does |
 |---|---|
-| `npm install` | Instala las dependencias (`postal-mime` y, para desarrollo, `typescript` y `@types/node`). |
-| `npm run demo-intake` | Procesa la bandeja de demo (`src/intake/fixtures/demo-inbox`) e imprime el resumen. |
-| `npm run demo-intake -- --output report.json` | Lo mismo, y además escribe el reporte completo en `report.json` (ignorado por git). |
-| `npm test` | Corre todos los tests (`node:test`). |
-| `npm run typecheck` | Chequea los tipos (`tsc --noEmit`). |
-| `npm run authorize-gmail -- --account <email> [--credentials <path>]` | Autoriza la lectura de `legales@` (una vez) y guarda el refresh token en el archivo de credenciales. Ver «Recepción desde Gmail (`legales@`)». |
-| `npm run receive -- [--once] [--interval <seconds>] [--base <path>] [--credentials <path>] [--import <n>]` | Lee los mails nuevos de Recibidos de `legales@` y los guarda en la base del Intake. Ver «Recepción desde Gmail (`legales@`)». |
+| `npm install` | Installs the dependencies (`postal-mime` and, for development, `typescript` and `@types/node`). |
+| `npm run demo-intake` | Processes the demo inbox (`src/intake/fixtures/demo-inbox`) and prints the summary. |
+| `npm run demo-intake -- --output report.json` | The same, and also writes the full report to `report.json` (ignored by git). |
+| `npm test` | Runs all tests (`node:test`). |
+| `npm run typecheck` | Checks the types (`tsc --noEmit`). |
+| `npm run authorize-gmail -- --account <email> [--credentials <path>]` | Authorizes reading `legales@` (once) and stores the refresh token in the credentials file. See «Receiving from Gmail (`legales@`)». |
+| `npm run receive -- [--once] [--interval <seconds>] [--base <path>] [--credentials <path>] [--import <n>]` | Reads the new emails in the `legales@` Inbox and stores them in the Intake database. See «Receiving from Gmail (`legales@`)». |
 
-Para otra bandeja: `node src/intake/cli.ts <folder> [--output <file>]`.
+For another inbox: `node src/intake/cli.ts <folder> [--output <file>]`.
 
-El CLI de demo lee archivos locales, no usa la red y no guarda nada: procesa con el mismo motor que la base del Intake, sobre una base SQLite en memoria que se descarta al terminar.
+The demo CLI reads local files, does not use the network and stores nothing: it processes with the same engine as the Intake database, over an in-memory SQLite database that is discarded at the end.
 
-### Códigos de salida y errores
+### Exit codes and errors
 
-- `0`: la bandeja se procesó. Los archivos que no se pudieron leer (por ejemplo, un chat con un autor que no está en el directorio) se cuentan en «Errores de lectura» y no cambian el código.
-- `1` con la bandeja inválida (ruta que no existe o no es una carpeta, falta `directory.json` o está mal formado): mensaje en stderr con la ruta.
-- `1` con argumentos inválidos (sin bandeja, opción desconocida, `--output` sin valor): línea de uso en stderr y nada en stdout.
-- `1` con `--output` en una ruta que no se puede escribir (por ejemplo, la carpeta no existe; el programa no crea carpetas): el resumen se imprime igual y stderr dice `No se pudo escribir <ruta>: <código>` (por ejemplo `ENOENT`).
+- `0`: the inbox was processed. Files that could not be read (for example, a chat from an author not in the directory) are counted under «Read errors» and do not change the code.
+- `1` with an invalid inbox (a path that does not exist or is not a folder, `directory.json` missing or malformed): message on stderr with the path.
+- `1` with invalid arguments (no inbox, unknown option, `--output` without a value): usage line on stderr and nothing on stdout.
+- `1` with `--output` on a path that cannot be written (for example, the folder does not exist; the program does not create folders): the summary is printed anyway and stderr says `Could not write <path>: <code>` (for example `ENOENT`).
 
-`--output` se resuelve contra la carpeta desde la que se corre el comando y sobrescribe el archivo si ya existe.
+`--output` is resolved against the folder the command runs from and overwrites the file if it already exists.
 
-## Estructura de la bandeja
+## Inbox structure
 
-La bandeja simula el buzón y el canal con archivos. Los formatos exactos están en [`05-spec-tecnica-intake.md`](../../../.humanlayer/tasks/intake-recepcion/05-spec-tecnica-intake.md), §3.
-
-```
-<bandeja>/
-  directorio.json     # obligatorio: ID de usuario de chat -> email
-  email/*.eml        # un correo por archivo
-  chat/*.json         # un mensaje de chat por archivo
-  esperado.json       # opcional: resultado esperado, para evaluar
-```
-
-`src/intake/fixtures/demo-inbox` es la bandeja de demo: 12 correos y 8 chats ficticios (dominio `empresa.test`, empresas inventadas), con duplicados, respuestas en hilo, pedidos incompletos y un chat de un autor desconocido (`c08`). Su `expected.json` describe los 11 pedidos que deberían salir (`m11`, el mismo pedido de `m02` diez días después, se fusiona con P-0002). Los pedidos del esperado se identifican por su mensaje de origen, no por su ID.
-
-## Qué muestra el resumen
-
-El resumen es solo texto con cantidades, IDs, tipos, estados, motivos, nombres de campos y de archivos de la bandeja, y métricas. No imprime cuerpos, asuntos, valores de campos, adjuntos ni emails, salvo los solicitantes que aparezcan dentro de las diferencias de la evaluación. Con la demo (`npm run demo-intake`):
+The inbox simulates the mailbox and the channel with files. The exact formats are in [`05-spec-tecnica-intake.md`](../../../.humanlayer/tasks/intake-recepcion/05-spec-tecnica-intake.md), §3.
 
 ```
-19 mensajes, 11 pedidos
-Errores de lectura: 1
+<inbox>/
+  directory.json     # required: chat user ID -> email
+  email/*.eml        # one email per file
+  chat/*.json        # one chat message per file
+  expected.json      # optional: expected result, for the evaluation
+```
+
+`src/intake/fixtures/demo-inbox` is the demo inbox: 12 emails and 8 chats, fictitious and in Spanish (`empresa.test` domain, made-up companies), with duplicates, threaded replies, incomplete requests and a chat from an unknown author (`c08`). Its `expected.json` describes the 11 requests that should come out (`m11`, the same request as `m02` ten days later, is merged into P-0002). The expected requests are identified by their source message, not by their ID.
+
+## What the summary shows
+
+The summary is plain text with counts, IDs, types, statuses, reasons, field names, inbox file names and metrics. It does not print bodies, subjects, field values, attachments or emails, except for requesters that show up inside the evaluation differences. With the demo (`npm run demo-intake`):
+
+```
+19 messages, 11 requests
+Read errors: 1
   chat/c08.json: unknown_author
-Pedidos por estado: recibido 9, incompleto 2
-Pedidos por tipo: nda 5, proveedor 3, document_review 2, desconocido 1
-Fusiones: hilo 3, id_in_subject 1, duplicado 4
-Posibles duplicados: 1
-  P-0007 con P-0001
-Pedidos de datos: 6 (P-0004, P-0005, P-0006, P-0009, P-0010, P-0011)
-Derivaciones a Triage: 9
-Incompletos al final: P-0009 [plazo], P-0011 [tipo]
-Evaluación
-  Duplicados: vp 4, fp 0, fn 0, precisión 1.00, recall 1.00
-  Posibles duplicados: esperados 1, marcados 1, coinciden 1
-  Faltantes al ingresar: vp 8, fp 0, fn 0, precisión 1.00, recall 1.00
-  Pedidos: esperados 11, obtenidos 11, diferencias 0
-  Errores de lectura: esperados 1, obtenidos 1, coinciden 1
+Requests by status: received 9, incomplete 2
+Requests by type: nda 5, supplier 3, document_review 2, unknown 1
+Merges: thread 3, id_in_subject 1, duplicate 4
+Possible duplicates: 1
+  P-0007 with P-0001
+Data requests: 6 (P-0004, P-0005, P-0006, P-0009, P-0010, P-0011)
+Referrals to Triage: 9
+Incomplete at end: P-0009 [term], P-0011 [type]
+Evaluation
+  Duplicates: tp 4, fp 0, fn 0, precision 1.00, recall 1.00
+  Possible duplicates: expected 1, marked 1, matching 1
+  Missing at entry: tp 8, fp 0, fn 0, precision 1.00, recall 1.00
+  Requests: expected 11, got 11, differences 0
+  Read errors: expected 1, got 1, matching 1
 ```
 
-- **Mensajes, pedidos y errores de lectura:** cuántos mensajes se leyeron, cuántos pedidos salieron y qué archivos no se pudieron leer, con su motivo.
-- **Pedidos por estado y por tipo:** «incompleto» es un pedido al que todavía le faltan campos mínimos al final de la corrida.
-- **Fusiones:** mensajes que se sumaron a un pedido existente, por hilo (respuesta al mensaje), por ID en el asunto o el texto (`P-0005`) o por duplicado (mismo pedido por otro canal u otra persona).
-- **Posibles duplicados:** pedidos nuevos que se parecen a otro sin llegar a fusionarse; los decide Legales. Se indica el pedido nuevo y el candidato.
-- **Pedidos de datos:** pedidos que quedaron incompletos (un hecho `incomplete_request` cada vez que cambia lo que falta). El texto que recibe cada solicitante lo arma el módulo de Notificaciones a partir de ese hecho, no el Intake.
-- **Derivaciones a Triage:** pedidos completos y de tipo conocido.
-- **Incompletos al final:** cada pedido que sigue incompleto y los campos que le faltan.
-- **Evaluación:** solo si la bandeja trae `expected.json`. Compara lo obtenido con lo esperado: duplicados detectados y falsos positivos, faltantes marcados al ingresar, pedidos con diferencias (se listan debajo de «Pedidos») y errores de lectura. Sin `expected.json` el resumen dice `Sin esperado.json: no se evalúa`.
+- **Messages, requests and read errors:** how many messages were read, how many requests came out and which files could not be read, with their reason.
+- **Requests by status and by type:** «incomplete» is a request that still lacks minimum fields at the end of the run.
+- **Merges:** messages added to an existing request, by thread (a reply to the message), by ID in the subject or text (`P-0005`) or as a duplicate (the same request through another channel or from another person).
+- **Possible duplicates:** new requests that look like another one without being merged; Legal decides them. It shows the new request and the candidate.
+- **Data requests:** requests that ended up incomplete (one `incomplete_request` event every time what is missing changes). The text each requester receives is built by the Notifications module from that event, not by the Intake.
+- **Referrals to Triage:** complete requests of a known type.
+- **Incomplete at end:** each request that is still incomplete and the fields it lacks.
+- **Evaluation:** only if the inbox has `expected.json`. It compares the result with the expected one: duplicates detected and false positives, missing fields flagged on entry, requests with differences (listed under «Requests») and read errors. Without `expected.json` the summary says `No expected.json: not evaluated`.
 
-El reporte de `--output` es un JSON con el detalle (pedidos con sus campos, fusiones, derivaciones y eventos de auditoría); su forma está en la §3.4 de la spec técnica. Con la misma bandeja siempre sale el mismo JSON.
+The `--output` report is a JSON with the details (requests with their fields, merges, referrals and audit events); its shape is in §3.4 of the technical spec. The same inbox always gives the same JSON.
 
-## Estado persistente (para conectores)
+## Persistent state (for connectors)
 
-Un conector (por ejemplo, el de Gmail de #14) guarda el estado en un archivo SQLite con `src/intake/store.ts`. El CLI de demo no lo usa.
+A connector (for example, the Gmail one from #14) keeps its state in a SQLite file with `src/intake/store.ts`. The demo CLI does not use it.
 
 ```ts
 import { openStore, resolveBasePath } from './src/intake/store.ts';
 
-const store = openStore(resolveBasePath(process.argv[2])); // o la variable INTAKE_BASE
-const desde = store.readCursor('gmail');                      // string | null
-const entradas = store.processNew({ mensajes, errores, cursores: { gmail: nuevoCursor } });
-const { pedidos } = store.readResult();
-store.cerrar();
+const store = openStore(resolveBasePath(process.argv[2])); // or the INTAKE_BASE variable
+const since = store.readCursor('gmail');                      // string | null
+const entries = store.processNew({ messages, errors, cursors: { gmail: newCursor } });
+const { requests } = store.readResult();
+store.close();
 ```
 
-- `resolveBasePath(arg)` devuelve `arg` o, si no hay, el valor de `INTAKE_BASE`. **No hay ruta por defecto**: sin ruta, con `''` o con `:memory:` lanza `InvalidBasePath`.
-- `openStore(track)` rechaza con `InvalidBasePath` las rutas dentro del repo (enlaces simbólicos incluidos), los enlaces simbólicos colgantes y las carpetas que no existen. Un archivo que no es una base del Intake v2 (incluida una base v1, de antes de los índices) da `BaseIncompatible` y no se modifica.
-- `processNew({ mensajes, errores?, cursores? })` devuelve una entrada por mensaje, en orden de procesamiento, y después una por error de lectura: `{ clase: 'procesado', sourceId, requestId }`, `{ clase: 'already_processed', sourceId }` o `{ clase: 'error', archivo, motivo }`.
-- `readResult()` devuelve el mismo `IntakeResult` que `processInbox`; `readReadErrors()` devuelve los errores guardados y `readCursor(source)` el cursor o `null`. Un cursor se escribe con `processNew({ mensajes: [], cursores })`.
-- `readSince(cursor)` expone los eventos del Intake como hechos del contrato (`EventSource<IntakeEvent>`, en `app/src/contract/`). Con `null` lee desde el principio; devuelve `{ clase: 'ok', hechos, cursor }`, y el `cursor` se guarda para la próxima vez (sin novedades vuelve el mismo). Un cursor mal formado, de otro origen o posterior al último evento da `{ clase: 'invalid_cursor' }`. Los hechos no llevan asunto, cuerpo, valores de campos, adjuntos ni `sourceId`, y leer no escribe en la base. `message_associated` lleva el `requester` (el email de quien mandó el mensaje): con eso Notificaciones le avisa a esa persona cuando su mensaje se fusionó por duplicado.
+- `resolveBasePath(arg)` returns `arg` or, if there is none, the value of `INTAKE_BASE`. **There is no default path**: with no path, with `''` or with `:memory:` it throws `InvalidBasePath`.
+- `openStore(path)` rejects with `InvalidBasePath` paths inside the repo (symlinks included), dangling symlinks and folders that do not exist. A file that is not an Intake v2 database (including a v1 database, from before the indexes) gives `BaseIncompatible` and is not modified.
+- `processNew({ messages, errors?, cursors? })` returns one entry per message, in processing order, and then one per read error: `{ kind: 'processed', sourceId, requestId }`, `{ kind: 'already_processed', sourceId }` or `{ kind: 'error', file, reason }`.
+- `readResult()` returns the same `IntakeResult` as `processInbox`; `readReadErrors()` returns the stored errors and `readCursor(source)` the cursor or `null`. A cursor is written with `processNew({ messages: [], cursors })`.
+- `readSince(cursor)` exposes the Intake events as contract events (`EventSource<IntakeEvent>`, in `app/src/contract/`). With `null` it reads from the beginning; it returns `{ kind: 'ok', events, cursor }`, and the `cursor` is kept for next time (with nothing new, the same one comes back). A malformed cursor, one from another source or one after the last event gives `{ kind: 'invalid_cursor' }`. Events carry no subject, body, field values, attachments or `sourceId`, and reading does not write to the database. `message_associated` carries the `requester` (the email of whoever sent the message): with that, Notifications tells that person when their message was merged as a duplicate.
 
-**Idempotencia.** Un mensaje cuyo `sourceId` ya está guardado, o que ya apareció antes en la misma tanda, da `already_processed` y no cambia nada.
+**Idempotency.** A message whose `sourceId` is already stored, or that already appeared earlier in the same batch, gives `already_processed` and changes nothing.
 
-**Orden y mensajes fuera de orden.** Cada tanda se ordena por `(receivedAt, sourceId)` y se procesa después de todo lo guardado; lo guardado no se reprocesa ni se reordena. Un mensaje con fecha anterior al último procesado se asocia igual con los pedidos existentes (por hilo, por ID en el asunto o texto, o por duplicado), y sus eventos llevan su propio `receivedAt`. **Límite:** la asociación no va hacia atrás. Un mensaje que cita un pedido que todavía no existe, o el original de un hilo que llega después de su respuesta, no se reasocia cuando aparece lo que faltaba.
+**Order and out-of-order messages.** Each batch is sorted by `(receivedAt, sourceId)` and processed after everything already stored; what is stored is not reprocessed or reordered. A message dated before the last processed one is still associated with existing requests (by thread, by ID in the subject or text, or as a duplicate), and its events carry its own `receivedAt`. **Limit:** association does not go backwards. A message that cites a request that does not exist yet, or the original of a thread that arrives after its reply, is not re-associated when the missing piece shows up.
 
-**Cómo procesa sin cargar la base.** Cada mensaje se resuelve con consultas por índice: si su `sourceId` ya está guardado, a qué pedido pertenece algún mensaje de su hilo, el pedido del ID que cita y qué pedidos comparten alguna palabra o adjunto con él (las palabras de cada mensaje se guardan en `message_words` y los sha256 de cada pedido en `request_attachments`). Solo se leen enteros los pedidos que pueden superar la revisión. `readResult()` sí lee todo, porque arma el reporte.
+**How it processes without loading the database.** Each message is resolved with index lookups: whether its `sourceId` is already stored, which request some message in its thread belongs to, the request of the ID it cites and which requests share some word or attachment with it (each message's words are stored in `message_words` and each request's sha256 in `request_attachments`). Only the requests that can pass the review threshold are read in full. `readResult()` does read everything, because it builds the report.
 
-**Atomicidad.** Cada tanda (mensajes, errores y cursores) queda guardada entera o no queda nada.
+**Atomicity.** Each batch (messages, errors and cursors) is stored entirely or not at all.
 
-**Permisos y datos.** El archivo se crea con permisos `0600` (el modo de un archivo existente no se cambia). **El archivo SQLite contiene el contenido de los mensajes y de los pedidos y tiene que vivir en infraestructura aprobada**, fuera del repo. El `.gitignore` ignora `*.sqlite`, `*.db` y sus archivos auxiliares como segunda barrera.
+**Permissions and data.** The file is created with `0600` permissions (the mode of an existing file is not changed). **The SQLite file holds the content of the messages and requests and has to live on approved infrastructure**, outside the repo. `.gitignore` ignores `*.sqlite`, `*.db` and their auxiliary files as a second barrier.
 
-El conector de Gmail (#14) usa este estado con el cursor `gmail`: ver «Recepción desde Gmail (`legales@`)». Quedan afuera: Pub/Sub (#15), la retención o purga del contenido, el cifrado en reposo y varios procesos escribiendo a la vez.
+The Gmail connector (#14) uses this state with the `gmail` cursor: see «Receiving from Gmail (`legales@`)». Left out: Pub/Sub (#15), retention or purging of content, encryption at rest and several processes writing at once.
 
-## Recepción desde Gmail (`legales@`)
+## Receiving from Gmail (`legales@`)
 
-### Qué hace
+### What it does
 
-`npm run receive` lee los mails nuevos de Recibidos de `legales@` con la Gmail API (`history.list` y `messages.get` en formato `raw`), los pasa por el mismo lector que los `.eml` de la bandeja de demo y los guarda en la base del Intake (ver «Estado persistente (para conectores)»). Es solo lectura: pide el scope `gmail.readonly` y no marca, mueve ni responde mails. No envía contenido a ningún servicio: solo habla con Google (`gmail.googleapis.com` y `oauth2.googleapis.com`).
+`npm run receive` reads the new emails in the `legales@` Inbox with the Gmail API (`history.list` and `messages.get` in `raw` format), passes them through the same reader as the demo inbox `.eml` files and stores them in the Intake database (see «Persistent state (for connectors)»). It is read-only: it asks for the `gmail.readonly` scope and does not mark, move or reply to emails. It sends content to no service: it only talks to Google (`gmail.googleapis.com` and `oauth2.googleapis.com`).
 
-### Qué pedirle a IT
+### What to ask IT for
 
-Una sola vez:
+Once:
 
-- un proyecto de Google Cloud del Workspace con la Gmail API habilitada;
-- en Google Auth platform, Branding/Audience **Internal** y un cliente OAuth de tipo **Desktop app**;
-- el scope `https://www.googleapis.com/auth/gmail.readonly`, que es restringido pero no requiere verificación de Google en una app interna;
-- en Admin console > Security > Access and data control > API controls, que `legales@` pueda autorizar apps internas;
-- nada de cuenta de servicio ni delegación de dominio: la app solo lee la casilla `legales@`, autorizada por esa misma cuenta.
+- a Google Cloud project in the Workspace with the Gmail API enabled;
+- in Google Auth platform, Branding/Audience **Internal** and an OAuth client of type **Desktop app**;
+- the `https://www.googleapis.com/auth/gmail.readonly` scope, which is restricted but does not need Google verification for an internal app;
+- in Admin console > Security > Access and data control > API controls, that `legales@` can authorize internal apps;
+- no service account and no domain-wide delegation: the app only reads the `legales@` inbox, authorized by that same account.
 
-IT entrega el client id y el client secret del cliente OAuth.
+IT hands over the client id and client secret of the OAuth client.
 
-### Credenciales
+### Credentials
 
-Crear el archivo de credenciales **fuera del repo**, por ejemplo `/srv/intake/gmail.json`, con los dos valores que entregó IT, y cerrarle los permisos:
+Create the credentials file **outside the repo**, for example `/srv/intake/gmail.json`, with the two values IT handed over, and lock down its permissions:
 
 ```
 { "clientId": "…", "clientSecret": "…" }
@@ -152,107 +152,107 @@ Crear el archivo de credenciales **fuera del repo**, por ejemplo `/srv/intake/gm
 chmod 600 /srv/intake/gmail.json
 ```
 
-`npm run authorize-gmail` le agrega el `refreshToken`. Cada valor también se puede pasar por variable de entorno:
+`npm run authorize-gmail` adds the `refreshToken` to it. Each value can also be passed as an environment variable:
 
-| Variable | Qué es |
+| Variable | What it is |
 |---|---|
-| `GMAIL_CLIENT_ID` | client id del cliente OAuth |
-| `GMAIL_CLIENT_SECRET` | client secret del cliente OAuth |
-| `GMAIL_REFRESH_TOKEN` | refresh token de `legales@` (lo genera `npm run authorize-gmail`) |
-| `GMAIL_CREDENTIALS` | ruta del archivo de credenciales (la opción `--credentials` gana sobre esta variable) |
-| `INTAKE_BASE` | ruta de la base SQLite (la opción `--base` gana sobre esta variable) |
+| `GMAIL_CLIENT_ID` | client id of the OAuth client |
+| `GMAIL_CLIENT_SECRET` | client secret of the OAuth client |
+| `GMAIL_REFRESH_TOKEN` | refresh token of `legales@` (generated by `npm run authorize-gmail`) |
+| `GMAIL_CREDENTIALS` | path of the credentials file (the `--credentials` option wins over this variable) |
+| `INTAKE_BASE` | path of the SQLite database (the `--base` option wins over this variable) |
 
-- Cada variable definida y no vacía gana sobre el valor del archivo; el archivo solo se lee si falta alguna.
-- **No hay rutas por defecto**: sin `--credentials` ni `GMAIL_CREDENTIALS` no se busca ningún archivo, y sin `--base` ni `INTAKE_BASE` no hay base.
-- Se rechazan el archivo dentro del repo (también por enlace simbólico), lo que no es un archivo regular, los permisos abiertos (pide `chmod 600`) y el JSON inválido. Los mensajes muestran la ruta y nunca el contenido.
-- **El archivo es un secreto.** Quien prefiera variables de entorno copia el `refreshToken` a su gestor de secretos y no deja el archivo en disco.
+- Each defined, non-empty variable wins over the file value; the file is read only if some value is missing.
+- **There are no default paths**: without `--credentials` or `GMAIL_CREDENTIALS` no file is looked for, and without `--base` or `INTAKE_BASE` there is no database.
+- The following are rejected: a file inside the repo (also through a symlink), anything that is not a regular file, open permissions (it asks for `chmod 600`) and invalid JSON. Messages show the path and never the content.
+- **The file is a secret.** Whoever prefers environment variables copies the `refreshToken` to their secrets manager and does not leave the file on disk.
 
-### Autorizar
+### Authorizing
 
 ```
 npm run authorize-gmail -- --account legales@empresa.test --credentials /srv/intake/gmail.json
 ```
 
-Con el dominio real del Workspace en lugar de `empresa.test` (`--account legales@<dominio>`). El comando:
+With the real Workspace domain instead of `empresa.test` (`--account legales@<domain>`). The command:
 
-1. comprueba la ruta del archivo (fuera del repo) y lee el client id y el client secret (de las variables o del archivo) antes de abrir nada;
-2. imprime una URL: hay que abrirla en el navegador, entrar como `legales@` y aceptar. Espera como máximo 5 minutos, escuchando solo en `127.0.0.1` (no abre el navegador solo);
-3. comprueba que el acceso concedido sea solo `gmail.readonly` y que la cuenta autorizada sea la de `--account`. **Si la cuenta no coincide, no se guarda nada** (`Autorización fallida: different_account`);
-4. guarda el refresh token en el archivo, con permisos `0600`, junto al client id y el client secret. El refresh token nunca se imprime.
+1. checks the file path (outside the repo) and reads the client id and client secret (from the variables or the file) before opening anything;
+2. prints a URL: open it in the browser, sign in as `legales@` and accept. It waits at most 5 minutes, listening only on `127.0.0.1` (it does not open the browser itself);
+3. checks that the granted access is only `gmail.readonly` and that the authorized account is the one in `--account`. **If the account does not match, nothing is saved** (`Authorization failed: different_account`);
+4. saves the refresh token to the file, with `0600` permissions, next to the client id and client secret. The refresh token is never printed.
 
-Termina con `Autorización guardada en /srv/intake/gmail.json (permisos 0600). Ya podés correr npm run receive.`
+It ends with `Authorization saved to /srv/intake/gmail.json (permissions 0600). You can now run npm run receive.`
 
-### Correr
+### Running
 
-- Una corrida: `npm run receive -- --once [--base <path>] [--credentials <path>]`, por ejemplo `npm run receive -- --once --base /srv/intake/intake.sqlite --credentials /srv/intake/gmail.json`.
-- En bucle: `npm run receive -- --interval 60` (de 10 a 3600 s; 60 por defecto). Espera el intervalo después de terminar cada vuelta, sin vueltas solapadas. Se corta con Ctrl+C o SIGTERM y guarda hasta la última tanda completa: una corrida a medias no guarda nada. Una segunda señal mata el proceso. `--interval` no va junto con `--once`.
-- `--import <n>` (1–500): lee los `n` mails más recientes de Recibidos. **Solo vale en la primera corrida**, con la base sin cursor de Gmail; con cursor sale con 1. En bucle se aplica solo a la primera vuelta.
-- **Primera corrida** (sin `--import`): no importa el histórico. Guarda el `historyId` actual del buzón como punto de partida y, desde ahí, cada corrida lee solo lo que llegó después.
-- Solo se leen los mails de **Recibidos** (`INBOX`). Los enviados, el spam, la papelera y los mails que un filtro saca de Recibidos al llegar no se leen.
-- Si el `historyId` guardado venció (Gmail ya no lo acepta), la corrida resincroniza: toma el `historyId` actual, relee los 500 mails más recientes de Recibidos (los ya guardados dan «ya procesado» y no cambian nada) y avisa si había más que ese tope.
-- Todos los mails de una corrida y el cursor nuevo se guardan juntos en una sola tanda: si algo falla a mitad, no se guarda nada y la corrida siguiente vuelve a empezar desde el mismo cursor.
-- Cada corrida que imprime muestra una línea de informe y después el resumen del estado acumulado de la base (el mismo formato de «Qué muestra el resumen», sin evaluación). En bucle, una vuelta sin mails nuevos no imprime nada. Ejemplo:
+- One run: `npm run receive -- --once [--base <path>] [--credentials <path>]`, for example `npm run receive -- --once --base /srv/intake/intake.sqlite --credentials /srv/intake/gmail.json`.
+- In a loop: `npm run receive -- --interval 60` (10 to 3600 s; 60 by default). It waits the interval after finishing each round, without overlapping rounds. It stops with Ctrl+C or SIGTERM and keeps everything up to the last complete batch: a half-done run saves nothing. A second signal kills the process. `--interval` does not go together with `--once`.
+- `--import <n>` (1–500): reads the `n` most recent emails in the Inbox. **It is only valid on the first run**, with a database without a Gmail cursor; with a cursor it exits with 1. In a loop it applies only to the first round.
+- **First run** (without `--import`): it does not import the history. It stores the mailbox's current `historyId` as the starting point and, from there, each run reads only what arrived afterwards.
+- Only emails in the **Inbox** (`INBOX`, «Recibidos» in a Spanish Gmail) are read. Sent mail, spam, trash and emails that a filter moves out of the Inbox on arrival are not read.
+- If the stored `historyId` expired (Gmail no longer accepts it), the run resyncs: it takes the current `historyId`, rereads the 500 most recent emails in the Inbox (the ones already stored give «already processed» and change nothing) and warns if there were more than that limit.
+- All the emails of a run and the new cursor are stored together in a single batch: if something fails halfway, nothing is stored and the next run starts again from the same cursor.
+- Each run that prints shows a report line and then the summary of the database's accumulated state (the same format as «What the summary shows», without evaluation). In a loop, a round with no new emails prints nothing. Example:
 
   ```
-  gmail incremental: historyId 1000 -> 1013; 13 leídos (12 procesados, 0 ya procesados, 1 errores), 0 omitidos
+  gmail incremental: historyId 1000 -> 1013; 13 read (12 processed, 0 already processed, 1 errors), 0 skipped
   ```
 
-  El modo es `initial`, `incremental`, `resync` o `import`; después vienen el `historyId` leído al empezar (`-` si no había) y el guardado. «Leídos» son los mails de Recibidos que pasaron por la tanda: procesados (nuevos), ya procesados (estaban en la base) y errores de lectura (en el resumen salen como `gmail:<id>: no_sender`, por ejemplo). «Omitidos» son los mails que aparecieron en el historial pero ya no estaban en Recibidos (enviados, spam, papelera, archivados) o se borraron antes de bajarlos: no se guardan y no son errores. Si la resincronización o la importación llegaron al tope, la línea termina con `; tope alcanzado: puede haber más mensajes sin leer`.
-- Un solo proceso `receive` por base: no hay lock propio entre procesos.
-- `receive` y el servicio app (`app/src/server/`, #33) no comparten base. El Intake de app vive en `:memory:` y app no acepta una ruta de base, así que `receive` escribe solo en la suya (`--base`) y app nunca la abre: nunca hay dos procesos escribiendo la misma base. Cuando app tenga base persistente, el bucle de `receive` va a correr dentro del proceso de app, como único escritor, y no como un proceso al lado.
+  The mode is `initial`, `incremental`, `resync` or `import`; then come the `historyId` read at the start (`-` if there was none) and the one stored. «Read» are the Inbox emails that went through the batch: processed (new), already processed (already in the database) and read errors (in the summary they show up as `gmail:<id>: no_sender`, for example). «Skipped» are the emails that appeared in the history but were no longer in the Inbox (sent, spam, trash, archived) or were deleted before being downloaded: they are not stored and are not errors. If the resync or the import hit the limit, the line ends with `; limit reached: there may be more unread messages`.
+- A single `receive` process per database: there is no cross-process lock of its own.
+- `receive` and the app service (`app/src/server/`, #33) do not share a database. The app Intake lives in `:memory:` and app does not accept a database path, so `receive` writes only to its own (`--base`) and app never opens it: there are never two processes writing the same database. When app has a persistent database, the `receive` loop will run inside the app process, as the only writer, and not as a process next to it.
 
-### Códigos de salida y errores
+### Exit codes and errors
 
-| Situación | stdout | stderr | Código |
+| Situation | stdout | stderr | Code |
 |---|---|---|---|
-| uso inválido | — | `Usage: npm run receive -- [--once] [--interval <seconds>] [--base <path>] [--credentials <path>] [--import <n>]` | 1 |
-| base, credenciales o `--import` con cursor | — | el mensaje del problema (por ejemplo, la falta de `INTAKE_BASE` o las variables `GMAIL_…` que faltan) | 1 |
-| `--once` terminada | línea de informe y resumen | — | 0 |
-| error transitorio en bucle (`network`, `quota_or_server`, `daily_quota`) | — | `<mensaje del error>; se reintenta en <intervalo> s` | sigue |
-| error que corta (cualquier error con `--once`, o uno no transitorio en bucle) | lo ya impreso | el mensaje del error | 1 |
-| Ctrl+C o SIGTERM | lo ya impreso y `Corte: se guardó hasta la última tanda completa` | — | 0 |
-| `authorize-gmail` correcto | `Abrí esta URL en el navegador e iniciá sesión con <cuenta> (espera máxima: 5 minutos):`, la URL y `Autorización guardada en <ruta> (permisos 0600). Ya podés correr npm run receive.` | — | 0 |
-| `authorize-gmail` falla | lo ya impreso | `Autorización fallida: <código>` o el mensaje del problema con las credenciales | 1 |
+| invalid usage | — | `Usage: npm run receive -- [--once] [--interval <seconds>] [--base <path>] [--credentials <path>] [--import <n>]` | 1 |
+| database, credentials or `--import` with a cursor | — | the message of the problem (for example, `INTAKE_BASE` missing or the missing `GMAIL_…` variables) | 1 |
+| `--once` finished | report line and summary | — | 0 |
+| transient error in a loop (`network`, `quota_or_server`, `daily_quota`) | — | `<error message>; retrying in <interval> s` | keeps going |
+| error that stops it (any error with `--once`, or a non-transient one in a loop) | whatever was already printed | the error message | 1 |
+| Ctrl+C or SIGTERM | whatever was already printed and `Stopped: saved up to the last complete batch` | — | 0 |
+| `authorize-gmail` succeeds | `Open this URL in the browser and sign in as <account> (maximum wait: 5 minutes):`, the URL and `Authorization saved to <path> (permissions 0600). You can now run npm run receive.` | — | 0 |
+| `authorize-gmail` fails | whatever was already printed | `Authorization failed: <code>` or the message of the credentials problem | 1 |
 
-- Los errores de Gmail son `Gmail: <código>`, más ` (HTTP <estado>)` si hubo respuesta. Códigos: `network`, `quota_or_server` y `daily_quota` (transitorios), `not_authorized`, `invalid_refresh`, `permission` y `http`. Los fallos de red, los 429, los 500, 502, 503 y 504 y los 403 por límite de frecuencia se reintentan hasta 5 veces con esperas de 1, 2, 4 y 8 s antes de dar el error.
-- `Gmail: invalid_refresh` significa que el refresh token ya no sirve (se revocó, se cambió la contraseña o venció): volver a correr `npm run authorize-gmail`.
-- Un error que el programa no espera se muestra como `Error inesperado: <nombre>` y, si tiene, su código de sistema.
-- Para revocar el acceso: en la cuenta de Google de `legales@` (Seguridad > Apps de terceros con acceso), o borrando el cliente OAuth en Cloud Console. Después, borrar el archivo de credenciales.
+- Gmail errors are `Gmail: <code>`, plus ` (HTTP <status>)` if there was a response. Codes: `network`, `quota_or_server` and `daily_quota` (transient), `not_authorized`, `invalid_refresh`, `permission` and `http`. Network failures, 429s, 500, 502, 503 and 504, and 403s for rate limits are retried up to 5 times with waits of 1, 2, 4 and 8 s before giving the error.
+- `Gmail: invalid_refresh` means the refresh token no longer works (it was revoked, the password changed or it expired): run `npm run authorize-gmail` again.
+- An error the program does not expect is shown as `Unexpected error: <name>` and, if it has one, its system code.
+- To revoke access: in the Google account of `legales@` (Security > Third-party apps with account access), or by deleting the OAuth client in Cloud Console. Then delete the credentials file.
 
-### Privacidad
+### Privacy
 
-La consola y los errores muestran solo IDs, `historyId`, cantidades, códigos y rutas. Nunca asuntos, cuerpos, adjuntos, valores de campos ni tokens. De Gmail solo se usan el `id`, las etiquetas, el `raw` y el `historyId`; el contenido del `raw` va a la base, que tiene que vivir en infraestructura aprobada (ver «Estado persistente (para conectores)»). El access token vive solo en memoria y el refresh token solo en las variables o en el archivo `0600`.
+The console and the errors show only IDs, `historyId`, counts, codes and paths. Never subjects, bodies, attachments, field values or tokens. From Gmail only the `id`, the labels, the `raw` and the `historyId` are used; the content of `raw` goes to the database, which has to live on approved infrastructure (see «Persistent state (for connectors)»). The access token lives only in memory and the refresh token only in the variables or in the `0600` file.
 
-## Supuestos a validar con Legales
+## Assumptions to validate with Legal
 
-Estos valores son un punto de partida calibrado con la bandeja de demo; no se midieron con mensajes reales.
+These values are a starting point calibrated with the demo inbox; they were not measured with real messages.
 
-**Campos mínimos por tipo** (`src/intake/validate.ts`):
+**Minimum fields per type** (`src/intake/validate.ts`):
 
-| Tipo | Campos mínimos |
+| Type | Minimum fields |
 |---|---|
 | NDA | `counterparty`, `purpose` |
-| Contrato con proveedor | `counterparty`, `purpose`, `service_scope`, `term` |
-| Revisión de documento | `counterparty`, `purpose`, `attached_document` (al menos un adjunto) |
-| Desconocido | `type` (no se puede completar sin saber qué se pide) |
+| Supplier contract | `counterparty`, `purpose`, `service_scope`, `term` |
+| Document review | `counterparty`, `purpose`, `attached_document` (at least one attachment) |
+| Unknown | `type` (it cannot be completed without knowing what is asked for) |
 
-**Detección de duplicados** (`src/intake/similarity.ts`). La confianza de que un mensaje sea un duplicado de un pedido es `min(1, 0,5·texto + 0,3·contraparte + 0,2·adjunto)`: `text` es la similitud de palabras (Jaccard), `counterparty` vale 1 si las dos contrapartes coinciden y `attachment` vale 1 si comparten un archivo (mismo SHA-256). Se descarta (0) si los tipos son conocidos y distintos o si las contrapartes son distintas. **La fecha no cuenta:** el mismo pedido se fusiona aunque llegue meses después del original, también si ese pedido ya se derivó a Triage.
+**Duplicate detection** (`src/intake/similarity.ts`). The confidence that a message is a duplicate of a request is `min(1, 0.5·text + 0.3·counterparty + 0.2·attachment)`: `text` is the word similarity (Jaccard), `counterparty` is 1 if both counterparties match and `attachment` is 1 if they share a file (same SHA-256). It is discarded (0) if the types are known and different or if the counterparties are different. **The date does not count:** the same request is merged even if it arrives months after the original, also if that request was already referred to Triage.
 
-| Constante | Valor | Uso |
+| Constant | Value | Use |
 |---|---|---|
-| `TEXT_WEIGHT` | 0,5 | peso de la similitud del texto |
-| `COUNTERPARTY_WEIGHT` | 0,3 | peso de la misma contraparte |
-| `ATTACHMENT_WEIGHT` | 0,2 | peso del mismo adjunto |
-| `MERGE_THRESHOLD` | 0,5 | desde acá se fusiona con el pedido existente |
-| `REVIEW_THRESHOLD` | 0,35 | desde acá y por debajo de la fusión: pedido nuevo con posible duplicado |
+| `TEXT_WEIGHT` | 0.5 | weight of the text similarity |
+| `COUNTERPARTY_WEIGHT` | 0.3 | weight of the same counterparty |
+| `ATTACHMENT_WEIGHT` | 0.2 | weight of the same attachment |
+| `MERGE_THRESHOLD` | 0.5 | from here on it merges into the existing request |
+| `REVIEW_THRESHOLD` | 0.35 | from here and below the merge threshold: new request with a possible duplicate |
 
-Con la demo, los cuatro duplicados dan confianzas de 0,633, 0,65, 0,7 y 0,717 (`m11`, diez días después de `m02`; se fusionan) y el posible duplicado de `m07` da 0,436. La demo no hizo falta recalibrar: los valores son los de la spec técnica (§5.6).
+With the demo, the four duplicates give confidences of 0.633, 0.65, 0.7 and 0.717 (`m11`, ten days after `m02`; they are merged) and the possible duplicate of `m07` gives 0.436. The demo did not need recalibration: the values are the ones in the technical spec (§5.6).
 
-## Pendiente
+## Pending
 
-- La bandeja de demo simula el buzón y el canal con archivos. La recepción real del buzón `legales@` (Google Workspace) se divide en tres issues:
-  [#13](https://github.com/ram4-dev/legales-pedidos/issues/13) estado persistente en SQLite y procesamiento incremental (hecho, ver «Estado persistente (para conectores)»),
-  [#14](https://github.com/ram4-dev/legales-pedidos/issues/14) lectura desde Gmail por historial con OAuth de `legales@` (solo lectura) (hecho, ver «Recepción desde Gmail (`legales@`)») y
-  [#15](https://github.com/ram4-dev/legales-pedidos/issues/15) avisos por Pub/Sub pull y renovación del watch (hecho como ciclo simulado en `src/intake/sources/gmail-notices.ts`: sin conexión a Google ni integración en `receive`, la integración real queda fuera de alcance). La bandeja de demo sigue siendo la base de los tests: ningún test usa mails reales.
-- El canal de chat real sigue simulado con archivos.
-- Validar con Legales los campos mínimos y los umbrales de duplicados con mensajes reales.
+- The demo inbox simulates the mailbox and the channel with files. Real receiving from the `legales@` mailbox (Google Workspace) is split into three issues:
+  [#13](https://github.com/ram4-dev/legales-pedidos/issues/13) persistent state in SQLite and incremental processing (done, see «Persistent state (for connectors)»),
+  [#14](https://github.com/ram4-dev/legales-pedidos/issues/14) reading from Gmail by history with OAuth for `legales@` (read-only) (done, see «Receiving from Gmail (`legales@`)») and
+  [#15](https://github.com/ram4-dev/legales-pedidos/issues/15) notices through Pub/Sub pull and watch renewal (done as a simulated cycle in `src/intake/sources/gmail-notices.ts`: with no connection to Google and no integration into `receive`; the real integration is out of scope). The demo inbox is still the basis of the tests: no test uses real emails.
+- The real chat channel is still simulated with files.
+- Validate the minimum fields and the duplicate thresholds with Legal, using real messages.

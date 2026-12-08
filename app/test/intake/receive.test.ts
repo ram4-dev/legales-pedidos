@@ -26,7 +26,7 @@ interface Test {
   run: (argv: string[], extra?: Extra) => Promise<Run>;
 }
 
-// recibir en proceso: buzón falso como cliente, esperar espía (no duerme) y salidas que juntan líneas.
+// receive in process: fake mailbox as client, a spy wait (does not sleep) and outputs that collect lines.
 async function withTest(fn: (p: Test) => Promise<void>): Promise<void> {
   const tmp = mkdtempSync(join(tmpdir(), 'gmail-'));
   const base = join(tmp, 'b.sqlite');
@@ -73,9 +73,9 @@ function readBase<T>(base: string, fn: (store: Store) => T): T {
 const spawnProcess = (args: string[], env: NodeJS.ProcessEnv) =>
   spawnSync(process.execPath, ['src/intake/receive.ts', ...args], { cwd: APP, encoding: 'utf8', env });
 
-const isOverview = (l: string | undefined) => /^\d+ mensajes, \d+ pedidos/.test(l ?? '');
+const isOverview = (l: string | undefined) => /^\d+ messages, \d+ requests/.test(l ?? '');
 
-test('CA-G21: argumentos inválidos imprimen el uso y salen con 1 sin crear la base', () => {
+test('CA-G21: invalid arguments print the usage and exit with 1 without creating the database', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'gmail-'));
   try {
     const base = join(tmp, 'b.sqlite');
@@ -98,7 +98,7 @@ test('CA-G21: argumentos inválidos imprimen el uso y salen con 1 sin crear la b
   }
 });
 
-test('CA-G22: sin base o sin credenciales sale con 1, nombra las variables y no crea la base', async () => {
+test('CA-G22: without a database or credentials it exits with 1, names the variables and does not create the database', async () => {
   await withTest(async (p) => {
     const noBase = spawnProcess(['--once'], envWithoutGmail());
     assert.equal(noBase.status, 1);
@@ -119,22 +119,22 @@ test('CA-G22: sin base o sin credenciales sale con 1, nombra las variables y no 
     assert.equal(r.code, 1);
     assert.equal(r.error.length, 1);
     assert.match(r.error[0] ?? '', /chmod 600/);
-    assert.doesNotMatch(r.error[0] ?? '', /secreto-de-prueba-no-real/);
+    assert.doesNotMatch(r.error[0] ?? '', /not-real-test-secret/);
     assert.equal(r.clients, 0);
     assert.deepEqual(r.output, []);
     assert.equal(existsSync(p.base), false);
   });
 });
 
-test('CA-G23: --once imprime la línea de informe y el resumen del estado acumulado', async () => {
+test('CA-G23: --once prints the report line and the overview of the accumulated state', async () => {
   await withTest(async (p) => {
     const r1 = await p.run(['--once']);
     assert.equal(r1.code, 0);
     assert.deepEqual(r1.error, []);
     assert.deepEqual(r1.waits, []);
     assert.equal(r1.output.length, 2);
-    assert.equal(r1.output[0], 'gmail initial: historyId - -> 1000; 0 leídos (0 procesados, 0 ya procesados, 0 errores), 0 omitidos');
-    assert.ok(r1.output[1]?.startsWith('0 mensajes, 0 pedidos'));
+    assert.equal(r1.output[0], 'gmail initial: historyId - -> 1000; 0 read (0 processed, 0 already processed, 0 errors), 0 skipped');
+    assert.ok(r1.output[1]?.startsWith('0 messages, 0 requests'));
 
     for (const c of demo()) p.mailbox.add(c.id, c.content);
     p.mailbox.add('broken', broken);
@@ -151,15 +151,15 @@ test('CA-G23: --once imprime la línea de informe y el resumen del estado acumul
       }));
     });
     assert.deepEqual(r2.output, [
-      'gmail incremental: historyId 1000 -> 1013; 13 leídos (12 procesados, 0 ya procesados, 1 errores), 0 omitidos',
+      'gmail incremental: historyId 1000 -> 1013; 13 read (12 processed, 0 already processed, 1 errors), 0 skipped',
       expected,
     ]);
-    assert.ok(expected.startsWith('12 mensajes, '));
+    assert.ok(expected.startsWith('12 messages, '));
     assert.ok(expected.includes('gmail:broken: no_sender'));
   });
 });
 
-test('CA-G23: lineaInforme da el formato exacto para los cuatro modos y el tope', () => {
+test('CA-G23: reportLine gives the exact format for the four modes and the limit', () => {
   const entries = (processed: number, already: number, errors: number): EntryResult[] => [
     ...Array.from({ length: processed }, (_, i): EntryResult => ({ kind: 'processed', sourceId: `p${i}@empresa.test`, requestId: 'PED-0001' })),
     ...Array.from({ length: already }, (_, i): EntryResult => ({ kind: 'already_processed', sourceId: `y${i}@empresa.test` })),
@@ -167,18 +167,18 @@ test('CA-G23: lineaInforme da el formato exacto para los cuatro modos y el tope'
   ];
   const cases: [BatchReport, string][] = [
     [{ mode: 'initial', since: null, until: '1000', omitted: 0, hasMore: false, entries: [] },
-      'gmail initial: historyId - -> 1000; 0 leídos (0 procesados, 0 ya procesados, 0 errores), 0 omitidos'],
+      'gmail initial: historyId - -> 1000; 0 read (0 processed, 0 already processed, 0 errors), 0 skipped'],
     [{ mode: 'incremental', since: '1000', until: '1013', omitted: 0, hasMore: false, entries: entries(12, 0, 1) },
-      'gmail incremental: historyId 1000 -> 1013; 13 leídos (12 procesados, 0 ya procesados, 1 errores), 0 omitidos'],
+      'gmail incremental: historyId 1000 -> 1013; 13 read (12 processed, 0 already processed, 1 errors), 0 skipped'],
     [{ mode: 'resync', since: '1013', until: '1020', omitted: 1, hasMore: false, entries: entries(1, 12, 1) },
-      'gmail resync: historyId 1013 -> 1020; 14 leídos (1 procesados, 12 ya procesados, 1 errores), 1 omitidos'],
+      'gmail resync: historyId 1013 -> 1020; 14 read (1 processed, 12 already processed, 1 errors), 1 skipped'],
     [{ mode: 'import', since: null, until: '1003', omitted: 0, hasMore: true, entries: entries(2, 0, 0) },
-      'gmail import: historyId - -> 1003; 2 leídos (2 procesados, 0 ya procesados, 0 errores), 0 omitidos; tope alcanzado: puede haber más mensajes sin leer'],
+      'gmail import: historyId - -> 1003; 2 read (2 processed, 0 already processed, 0 errors), 0 skipped; limit reached: there may be more unread messages'],
   ];
   for (const [inf, line] of cases) assert.equal(reportLine(inf), line);
 });
 
-test('CA-G24: en bucle espera el intervalo, calla las vueltas sin novedades, reintenta errores transitorios y corta con los demás', async () => {
+test('CA-G24: in a loop it waits the interval, stays quiet on rounds with nothing new, retries transient errors and stops on the rest', async () => {
   for (const [extra, interval] of [[[], 60], [['--interval', '10'], 10]] as const) {
     await withTest(async (p) => {
       const r = await p.run([...extra], {
@@ -194,14 +194,14 @@ test('CA-G24: en bucle espera el intervalo, calla las vueltas sin novedades, rei
         },
       });
       assert.equal(r.code, 0);
-      assert.deepEqual(r.error, [`Gmail: network; se reintenta en ${interval} s`]);
+      assert.deepEqual(r.error, [`Gmail: network; retrying in ${interval} s`]);
       assert.deepEqual(r.waits, Array(5).fill(interval * 1000));
       assert.equal(r.clients, 1);
       assert.equal(r.output.length, 7);
-      assert.equal(r.output[0], 'gmail initial: historyId - -> 1000; 0 leídos (0 procesados, 0 ya procesados, 0 errores), 0 omitidos');
-      assert.equal(r.output[2], 'gmail incremental: historyId 1000 -> 1001; 1 leídos (1 procesados, 0 ya procesados, 0 errores), 0 omitidos');
-      assert.equal(r.output[4], 'gmail incremental: historyId 1001 -> 1002; 1 leídos (1 procesados, 0 ya procesados, 0 errores), 0 omitidos');
-      for (const i of [1, 3, 5]) assert.ok(isOverview(r.output[i]), `línea ${i}`);
+      assert.equal(r.output[0], 'gmail initial: historyId - -> 1000; 0 read (0 processed, 0 already processed, 0 errors), 0 skipped');
+      assert.equal(r.output[2], 'gmail incremental: historyId 1000 -> 1001; 1 read (1 processed, 0 already processed, 0 errors), 0 skipped');
+      assert.equal(r.output[4], 'gmail incremental: historyId 1001 -> 1002; 1 read (1 processed, 0 already processed, 0 errors), 0 skipped');
+      for (const i of [1, 3, 5]) assert.ok(isOverview(r.output[i]), `line ${i}`);
       assert.equal(r.output[6], CUT);
       assert.equal(readBase(p.base, (s) => s.readCursor(SOURCE)), '1002');
     });
@@ -215,7 +215,7 @@ test('CA-G24: en bucle espera el intervalo, calla las vueltas sin novedades, rei
           p.mailbox.failIn = 'A';
           p.mailbox.error = () => new GmailError('permission', 403);
         }
-        if (n > 1) p.ac.abort();   // red de seguridad: no debería llegar
+        if (n > 1) p.ac.abort();   // safety net: should not be reached
       },
     });
     assert.equal(r.code, 1);
@@ -226,7 +226,7 @@ test('CA-G24: en bucle espera el intervalo, calla las vueltas sin novedades, rei
   });
 });
 
-test('CA-G25: una señal durante la tanda o la espera corta con 0 sin guardar la tanda a medias', async () => {
+test('CA-G25: a signal during the batch or the wait stops with 0 without saving a half batch', async () => {
   await withTest(async (p) => {
     const r = await p.run([], {
       onWait: (n) => {
@@ -236,7 +236,7 @@ test('CA-G25: una señal durante la tanda o la espera corta con 0 sin guardar la
           p.mailbox.failIn = 'm07';
           p.mailbox.error = () => { p.ac.abort(); return new DOMException('cut', 'AbortError'); };
         }
-        if (n > 2) throw new Error('no debería volver a esperar');
+        if (n > 2) throw new Error('should not wait again');
       },
     });
     assert.equal(r.code, 0);
@@ -262,7 +262,7 @@ test('CA-G25: una señal durante la tanda o la espera corta con 0 sin guardar la
   });
 });
 
-test('CA-G24, CA-G25: la base se abre una sola vez por proceso y se cierra al terminar, al cortar o ante un error', async () => {
+test('CA-G24, CA-G25: the database is opened once per process and closed at the end, on abort or on error', async () => {
   await withTest(async (p) => {
     const loop = await p.run([], {
       onWait: (n) => {
@@ -272,7 +272,7 @@ test('CA-G24, CA-G25: la base se abre una sola vez por proceso y se cierra al te
     });
     assert.equal(loop.code, 0);
     assert.equal(loop.waits.length, 3);
-    assert.deepEqual([loop.openings, loop.closures], [1, 1], 'bucle de varias vueltas cortado por señal');
+    assert.deepEqual([loop.openings, loop.closures], [1, 1], 'multi-round loop stopped by signal');
   });
 
   await withTest(async (p) => {
@@ -284,7 +284,7 @@ test('CA-G24, CA-G25: la base se abre una sola vez por proceso y se cierra al te
   await withTest(async (p) => {
     const inWait = await p.run([], { onWait: () => { p.ac.abort(); throw p.ac.signal.reason; } });
     assert.equal(inWait.output.at(-1), CUT);
-    assert.deepEqual([inWait.openings, inWait.closures], [1, 1], 'corte durante la espera');
+    assert.deepEqual([inWait.openings, inWait.closures], [1, 1], 'abort during the wait');
   });
 
   await withTest(async (p) => {
@@ -294,7 +294,7 @@ test('CA-G24, CA-G25: la base se abre una sola vez por proceso y se cierra al te
     p.mailbox.error = () => { p.ac.abort(); return new DOMException('cut', 'AbortError'); };
     const inBatch = await p.run([]);
     assert.equal(inBatch.output.at(-1), CUT);
-    assert.deepEqual([inBatch.openings, inBatch.closures], [1, 1], 'corte durante la tanda');
+    assert.deepEqual([inBatch.openings, inBatch.closures], [1, 1], 'abort during the batch');
   });
 
   await withTest(async (p) => {
@@ -304,15 +304,15 @@ test('CA-G24, CA-G25: la base se abre una sola vez por proceso y se cierra al te
     p.mailbox.error = () => new GmailError('permission', 403);
     const error = await p.run([], { onWait: () => p.ac.abort() });
     assert.equal(error.code, 1);
-    assert.deepEqual([error.openings, error.closures], [1, 1], 'error que corta');
+    assert.deepEqual([error.openings, error.closures], [1, 1], 'error that stops');
 
     const noCred = await p.run(['--once'], { env: { INTAKE_BASE: p.base } });
     assert.equal(noCred.code, 1);
-    assert.deepEqual([noCred.openings, noCred.closures], [0, 0], 'sin credenciales no se abre la base');
+    assert.deepEqual([noCred.openings, noCred.closures], [0, 0], 'without credentials the database is not opened');
   });
 });
 
-test('CA-G26: con --once un error sale con 1 y solo muestra códigos; --import con cursor es error de uso', async () => {
+test('CA-G26: with --once an error exits with 1 and shows only codes; --import with a cursor is a usage error', async () => {
   await withTest(async (p) => {
     assert.equal((await p.run(['--once'])).code, 0);
 
@@ -328,7 +328,7 @@ test('CA-G26: con --once un error sale con 1 y solo muestra códigos; --import c
     p.mailbox.error = () => new TypeError('Asunto: NDA con Acme Logística S.A.');
     const odd = await p.run(['--once']);
     assert.equal(odd.code, 1);
-    assert.deepEqual(odd.error, ['Error inesperado: TypeError']);
+    assert.deepEqual(odd.error, ['Unexpected error: TypeError']);
     assert.deepEqual(odd.output, []);
 
     p.mailbox.calls = [];
@@ -341,15 +341,15 @@ test('CA-G26: con --once un error sale con 1 y solo muestra códigos; --import c
   });
 
   await withTest(async (p) => {
-    writeFileSync(p.base, 'texto plano de prueba, no es una base\n');
+    writeFileSync(p.base, 'plain test text, not a database\n');
     const r = await p.run(['--once']);
     assert.equal(r.code, 1);
-    assert.deepEqual(r.error, [`La base ${p.base} no es un archivo SQLite.`]);
+    assert.deepEqual(r.error, [`The database ${p.base} is not a SQLite file.`]);
     assert.equal(r.clients, 0);
   });
 });
 
-test('CA-G13: --import vale solo en la primera vuelta del bucle', async () => {
+test('CA-G13: --import applies only to the first round of the loop', async () => {
   await withTest(async (p) => {
     p.mailbox.add('a', email('a'));
     p.mailbox.add('b', email('b', '10:05'));
@@ -362,8 +362,8 @@ test('CA-G13: --import vale solo en la primera vuelta del bucle', async () => {
     });
     assert.equal(r.code, 0);
     assert.deepEqual(r.error, []);
-    assert.equal(r.output[0], 'gmail import: historyId - -> 1003; 2 leídos (2 procesados, 0 ya procesados, 0 errores), 0 omitidos; tope alcanzado: puede haber más mensajes sin leer');
-    assert.equal(r.output[2], 'gmail incremental: historyId 1003 -> 1004; 1 leídos (1 procesados, 0 ya procesados, 0 errores), 0 omitidos');
+    assert.equal(r.output[0], 'gmail import: historyId - -> 1003; 2 read (2 processed, 0 already processed, 0 errors), 0 skipped; limit reached: there may be more unread messages');
+    assert.equal(r.output[2], 'gmail incremental: historyId 1003 -> 1004; 1 read (1 processed, 0 already processed, 0 errors), 0 skipped');
     assert.equal(r.output.at(-1), CUT);
     assert.equal(r.output.length, 5);
   });

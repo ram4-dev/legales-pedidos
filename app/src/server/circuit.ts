@@ -34,8 +34,8 @@ export type SendingResult =
   | { readonly kind: 'processed'; readonly requestId: string; readonly message: string }
   | { readonly kind: 'not_found' }
   | { readonly kind: 'error'; readonly error: 'empty_body' };
-// `respondido` solo en faltan_datos: el solicitante ya contestó o el pedido ya no espera datos.
-// `canal`: el hilo del solicitante donde sale la respuesta. `adjunto` solo en completado: la versión entregada.
+// `replied` only on missing_data: the requester already answered or the request no longer waits for data.
+// `channel`: the requester's thread where the reply goes out. `attachment` only on completed: the delivered version.
 export type NoticeWithText = Notification & NoticeMessage & {
   readonly channel: SimulatedChannel; readonly replied?: boolean; readonly attachment?: Attachment & { readonly version: number };
 };
@@ -50,7 +50,7 @@ export type DemoResult =
   | { readonly kind: 'ok'; readonly processed: number; readonly repeated: number; readonly errors: number }
   | { readonly kind: 'not_found' };
 
-// Sin `tomar`: la asignación la hace el despacho, no la persona de Legales.
+// No `take`: Dispatch makes the assignment, not the Legal person.
 export type LegalAction = 'escalate' | 'mark_ready' | 'complete';
 export interface ActionRequest { readonly commandId: string; readonly type: LegalAction; readonly requestId: string }
 export interface VersionRequest { readonly commandId: string; readonly requestId: string; readonly content: Uint8Array }
@@ -62,15 +62,15 @@ export type ActionResult =
   | { readonly kind: 'not_found' };
 export interface RequestRow {
   readonly id: string; readonly type: RequestType;
-  readonly status?: RequestStatus; readonly assignee?: UserId | null; readonly missing?: readonly Missing[];   // según lo que decide la API de permisos, nunca contenido
+  readonly status?: RequestStatus; readonly assignee?: UserId | null; readonly missing?: readonly Missing[];   // as the permissions API decides, never content
 }
-// Sin colas: cada persona ve lo que tiene asignado y los pedidos que esperan datos.
+// No queues: each person sees what is assigned to them and the requests waiting for data.
 export interface Board { readonly incomplete: readonly RequestRow[]; readonly mine: readonly RequestRow[] }
-export const VERSION_CAP = 1024 * 1024;   // bytes decodificados
+export const VERSION_CAP = 1024 * 1024;   // decoded bytes
 
 export interface Circuit {
-  status(user: UserId | null, id: string): Promise<VisibleStatus | undefined>;   // GET /pedidos/{id}/estado
-  request(user: UserId | null, id: string): Promise<VisibleRequest | undefined>;   // GET /pedidos/{id}
+  status(user: UserId | null, id: string): Promise<VisibleStatus | undefined>;   // GET /requests/{id}/status
+  request(user: UserId | null, id: string): Promise<VisibleRequest | undefined>;   // GET /requests/{id}
   receive(by: User, m: SimulatedMessage): Promise<SendingResult>;
   sent(by: User): Promise<readonly Sent[]>;
   demoFiles(): Promise<readonly DemoFile[]>;
@@ -88,10 +88,10 @@ export interface Circuit {
 }
 export interface CircuitOptions {
   readonly clock?: () => string; readonly demoInbox: string; readonly permissions: EventSource<PermissionsEvent>; readonly decider: PermissionsDecider;
-  readonly people: Directory;   // copia del registro de la API de permisos: quién es de Legales y con qué tarea
+  readonly people: Directory;   // copy of the permissions API registry: who is in Legal and with which task
 }
 
-// El texto queda en el buzón simulado del remitente: solo `textoEnviado` lo devuelve, y solo a esa persona.
+// The text stays in the sender's simulated mailbox: only `sentText` returns it, and only to that person.
 interface Recorded {
   readonly sourceId: string; readonly sender: string; readonly channel: SimulatedChannel; readonly requestId: string; readonly at: string;
   readonly subject?: string; readonly body: string; readonly attachmentNames: readonly string[];
@@ -110,7 +110,7 @@ export function createCircuit(o: CircuitOptions): Circuit {
   const store = openStore(':memory:');
   const manager = createManagerInMemory({ now: clock, user: (id) => o.people.person(id) });
   const repo = createRepositoryInMemory({ now: clock });
-  // Los pedidos se consultan al Gestor. El Intake le entrega cada pedido que crea o cambia y solo da sus hechos.
+  // Requests are queried from the Manager. The Intake hands it every request it creates or changes and only gives out its events.
   const query = createMockLog(manager, repo);
   const deliver = query.receive;
   const mirror = createMirror(o.permissions);
@@ -120,13 +120,13 @@ export function createCircuit(o: CircuitOptions): Circuit {
   const indicators = createMetrics(sources);
   const synced = (r: SyncResult): void => { if (r.kind !== 'ok') throw new Error('invalid_cursor'); };
   const messages = new Map<string, Recorded>();
-  const files = new Map<string, Uint8Array>();   // bytes de los adjuntos, por SHA-256
-  const repetitions: Notification[] = [];         // respuestas a un pedido de datos que no completaron nada
+  const files = new Map<string, Uint8Array>();   // attachment bytes, by SHA-256
+  const repetitions: Notification[] = [];         // replies to a data request that completed nothing
   let counter = 0;
   let cursorIntake: Cursor | null = null;
 
-  // Una cadena de promesas: cada operación corre después de la anterior; un rechazo no corta la cadena.
-  // Adentro solo hay trabajo local: nada espera a otro servicio con la cola tomada.
+  // A promise chain: each operation runs after the previous one; a rejection does not break the chain.
+  // Only local work runs inside: nothing waits on another service while holding the queue.
   let queue: Promise<unknown> = Promise.resolve();
   function inSeries<T>(f: () => Promise<T>): Promise<T> {
     const r = queue.then(f);
@@ -144,7 +144,7 @@ export function createCircuit(o: CircuitOptions): Circuit {
     await dispatch();
   }
 
-  // El hilo donde sale la respuesta al solicitante: su último mensaje de ese pedido o, si no se sabe, el último del pedido.
+  // The thread where the reply to the requester goes out: their last message on that request or, if unknown, the request's last one.
   async function threadChannel(requestId: string, to: string): Promise<SimulatedChannel> {
     const own = [...messages.values()].filter((m) => m.requestId === requestId && m.sender === to).at(-1);
     if (own !== undefined) return own.channel;
@@ -152,7 +152,7 @@ export function createCircuit(o: CircuitOptions): Circuit {
     return last !== undefined && last.startsWith('chat:') ? 'chat' : 'email';
   }
 
-  // Asigna responsable a lo que quedó en una ruta sin nadie: lo que derivó el Triage y lo escalado.
+  // Assigns someone to whatever sits in a track with no assignee: what Triage routed and what was escalated.
   async function dispatch(): Promise<void> {
     for (const c of dispatchCommands(await manager.requests(), o.people.list())) await manager.run(c);
   }
@@ -161,7 +161,7 @@ export function createCircuit(o: CircuitOptions): Circuit {
     return (await query.request(id))?.summary;
   }
 
-  // Cada lectura toma la cola y la suelta; la pregunta a permisos va afuera.
+  // Each read takes the queue and releases it; the question to permissions goes outside.
   const reads: QueryDeps = {
     read: { summary: (id) => inSeries(() => summaryById(id)) },
     content: { detail: (id) => inSeries(() => query.detail(id)) },
@@ -199,7 +199,7 @@ export function createCircuit(o: CircuitOptions): Circuit {
         sourceId, sender: incoming.sender, channel: m.channel, requestId: r.requestId, at,
         ...(incoming.subject === undefined ? {} : { subject: incoming.subject }), body: m.body, attachmentNames: attachmentNames(incoming),
       });
-      // Contestó un pedido de datos y no completó nada: Legales le vuelve a pedir lo que falta, en el mismo hilo.
+      // They answered a data request and completed nothing: Legal asks again for what is missing, in the same thread.
       const after = await summaryById(r.requestId);
       if (before !== undefined && before.id === r.requestId && before.status === 'incomplete' && after?.status === 'incomplete'
         && after.missing.join() === before.missing.join()) {
@@ -215,7 +215,7 @@ export function createCircuit(o: CircuitOptions): Circuit {
         .map(([message, r]): Sent => ({ message, channel: r.channel, requestId: r.requestId, at: r.at }))),
     action: (by, p) => inSeries(async (): Promise<ActionResult> => {
       if (!isLegal(by)) return { kind: 'not_found' };
-      // Lo que se entrega es la versión vigente: sin documento no hay nada para entregar.
+      // What is delivered is the current version: with no document there is nothing to deliver.
       if (p.type === 'mark_ready' && (await repo.current(p.requestId)) === undefined) {
         const g = await manager.request(p.requestId);
         if (g !== undefined && 'assignee' in g && g.assignee === by.id) return { kind: 'error', error: 'no_version' };
@@ -241,14 +241,14 @@ export function createCircuit(o: CircuitOptions): Circuit {
       if (r.kind === 'no_change') return { kind: 'no_change' };
       return { kind: 'error', error: r.error };
     }),
-    // Una foto en la cola, se suelta la cola y recién entonces se le pregunta a permisos.
+    // A snapshot inside the queue, then the queue is released and only then permissions is asked.
     board: async (u): Promise<Board | undefined> => {
       if (!isLegal(u)) return undefined;
       const snapshot = await inSeries(async () => {
         const all = await query.requests();
         const incomplete: Candidate[] = all.filter((p) => !p.referred && p.summary.status === 'incomplete');
         const byId = new Map(all.map((p) => [p.id, p]));
-        // En el orden en que el Gestor los recibió.
+        // In the order the Manager received them.
         const mine: Candidate[] = (await manager.requests()).filter((g) => 'assignee' in g && g.assignee === u.id)
           .flatMap((g) => { const p = byId.get(g.id); return p === undefined ? [] : [p]; });
         return { incomplete, mine };
@@ -261,9 +261,9 @@ export function createCircuit(o: CircuitOptions): Circuit {
     notifications: (u) => inSeries(async () => {
       synced(await legalNotices.sync());
       const email = u.email.toLowerCase();
-      const all = [...legalNotices.inbox(), ...repetitions].sort((a, b) => a.at.localeCompare(b.at));   // estable: a igual fecha, el orden de la bandeja
+      const all = [...legalNotices.inbox(), ...repetitions].sort((a, b) => a.at.localeCompare(b.at));   // stable: same date keeps the outbox order
       const own = isAdmin(u) ? all : all.filter((n) => n.to === email);
-      // Un pedido de datos queda respondido si después hubo otro para el mismo pedido y destinatario, o si ya no falta nada.
+      // A data request counts as replied if a later one went to the same request and recipient, or if nothing is missing anymore.
       const missingNow = new Map<string, boolean>();
       for (const n of own) {
         if (n.reason !== 'missing_data' || missingNow.has(n.requestId)) continue;
@@ -271,14 +271,14 @@ export function createCircuit(o: CircuitOptions): Circuit {
       }
       const last = new Map<string, number>();
       own.forEach((n, i) => { if (n.reason === 'missing_data') last.set(`${n.requestId}>${n.to}`, i); });
-      // Con el texto que recibe el solicitante: un correo o chat, nunca un formulario.
+      // With the text the requester receives: an email or chat, never a form.
       const notices: NoticeWithText[] = [];
       for (const [i, n] of own.entries()) {
         const channel = await threadChannel(n.requestId, n.to);
         if (n.reason === 'missing_data') {
           notices.push({ ...n, ...draftNotice(n), channel, replied: last.get(`${n.requestId}>${n.to}`) !== i || missingNow.get(n.requestId) !== true });
         } else if (n.reason === 'completed') {
-          // La respuesta de «completado» lleva adjunta la versión vigente.
+          // The «completed» reply carries the current version as an attachment.
           const v = await repo.current(n.requestId);
           const attachment = v === undefined ? undefined : { name: deliveryName(n.requestId, v.version), bytes: v.bytes, version: v.version };
           notices.push(attachment === undefined ? { ...n, ...draftNotice(n), channel } : { ...n, ...draftNotice(n, attachment), channel, attachment });
@@ -286,7 +286,7 @@ export function createCircuit(o: CircuitOptions): Circuit {
       }
       return notices;
     }),
-    // Primero el HTTP a permisos, fuera de la cola; después, en la cola, lo local.
+    // First the HTTP to permissions, outside the queue; then, inside the queue, the local work.
     audit: async (u, requestId) => {
       if (!isAdmin(u)) return undefined;
       await mirror.update();
@@ -326,15 +326,15 @@ export function createCircuit(o: CircuitOptions): Circuit {
       await pump();
       return { kind: 'ok', processed, repeated, errors: errors.length };
     }),
-    // El mensaje tal como quedó en el buzón de quien lo mandó: encabezados «Asunto:» y «Adjuntos:», línea vacía y el texto.
-    // No es el contenido del pedido (eso sigue siendo de quien lo tomó): es lo que esa persona escribió.
+    // The message as it stayed in the sender's mailbox: «Asunto:» (subject) and «Adjuntos:» (attachments) headers, a blank line and the text.
+    // The header names stay in Spanish: the front parses them. This is not the request content (that still belongs to whoever took it): it is what that person wrote.
     sentText: (u, message) => inSeries(async () => {
       const r = messages.get(message);
       if (r === undefined || r.sender !== u.email.toLowerCase()) return undefined;
       const headings = [...(r.subject === undefined ? [] : [`Asunto: ${r.subject}`]), ...(r.attachmentNames.length === 0 ? [] : [`Adjuntos: ${r.attachmentNames.join(', ')}`])];
       return `${headings.join('\n')}\n\n${r.body}`;
     }),
-    // Un adjunto del pedido, solo si la API de permisos lo permite: la foto (ficha y bytes) sale de un solo tramo de la cola.
+    // An attachment of the request, only if the permissions API allows it: the snapshot (summary and bytes) comes from a single turn of the queue.
     attachment: async (u, requestId, index): Promise<Download | undefined> => {
       const snapshot = await inSeries(async () => {
         const p = await query.request(requestId);
@@ -347,7 +347,7 @@ export function createCircuit(o: CircuitOptions): Circuit {
       if (snapshot === undefined) return undefined;
       return (await o.decider.access('attachment', u.id, snapshot.summary)) === 'allowed' ? snapshot.download : undefined;
     },
-    // Solo si la API de permisos lo permite, y solo la versión entregada: lo mismo que le llegó adjunto.
+    // Only if the permissions API allows it, and only the delivered version: the same file that arrived as an attachment.
     delivery: async (u, requestId): Promise<Delivery | undefined> => {
       const snapshot = await inSeries(async () => {
         const summary = (await query.request(requestId))?.summary;

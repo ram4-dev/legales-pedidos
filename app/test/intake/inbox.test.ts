@@ -37,7 +37,7 @@ function chat(author: string, id = 'c01'): string {
 
 type Files = Record<string, string>;
 
-// Crea una bandeja temporal nueva; las claves son rutas relativas a ella.
+// Creates a new temp inbox; the keys are paths relative to it.
 async function inbox(files: Files, withDirectory = true): Promise<string> {
   counter += 1;
   const path = join(root, `b${counter}`);
@@ -54,41 +54,41 @@ async function errorMessage(promise: Promise<unknown>): Promise<string> {
   try {
     await promise;
   } catch (e) {
-    assert.ok(e instanceof InvalidInbox, 'debe lanzar BandejaInvalida');
+    assert.ok(e instanceof InvalidInbox, 'must throw InvalidInbox');
     return e.message;
   }
-  return assert.fail('no lanzó');
+  return assert.fail('did not throw');
 }
 
-test('ruta inexistente lanza BandejaInvalida con la ruta', async () => {
+test('a nonexistent path throws InvalidInbox with the path', async () => {
   const path = join(root, 'no-exists');
   assert.ok((await errorMessage(readInbox(path))).includes(path));
 });
 
-test('una ruta que es un archivo lanza BandejaInvalida con la ruta', async () => {
+test('a path that is a file throws InvalidInbox with the path', async () => {
   const path = await inbox({ 'file.txt': 'x' });
   const file = join(path, 'file.txt');
   assert.ok((await errorMessage(readInbox(file))).includes(file));
 });
 
-test('sin directorio.json lanza BandejaInvalida con la ruta', async () => {
+test('without directory.json it throws InvalidInbox with the path', async () => {
   const path = await inbox({ 'email/m01.eml': VALID_EML }, false);
   assert.ok((await errorMessage(readInbox(path))).includes(path));
 });
 
-test('directorio.json que no es JSON, no es objeto o tiene un valor sin @ es inválido', async () => {
-  for (const content of ['{ roto', '[]', 'null', '{"U01":"no-at"}', '{"U01":5}']) {
+test('a directory.json that is not JSON, not an object or has a value without @ is invalid', async () => {
+  for (const content of ['{ broken', '[]', 'null', '{"U01":"no-at"}', '{"U01":5}']) {
     const path = await inbox({ 'directory.json': content }, false);
     assert.ok((await errorMessage(readInbox(path))).includes(path), content);
   }
 });
 
-test('sin correo/ ni chat/ da 0 mensajes y 0 errores', async () => {
+test('without email/ or chat/ it gives 0 messages and 0 errors', async () => {
   const path = await inbox({});
   assert.deepEqual(await readInbox(path), { messages: [], errors: [], expected: null });
 });
 
-test('un archivo con error no frena el resto y registra el archivo relativo', async () => {
+test('a file with an error does not stop the rest and records the relative file', async () => {
   const path = await inbox({
     'email/m01.eml': VALID_EML,
     'email/m02.eml': EML_NO_FROM,
@@ -103,7 +103,7 @@ test('un archivo con error no frena el resto y registra el archivo relativo', as
   ]);
 });
 
-test('lee chat con el directorio en minúsculas y usa eml:<archivo> sin Message-ID', async () => {
+test('reads chat with the directory in lowercase and uses eml:<file> without Message-ID', async () => {
   const path = await inbox({
     'email/m05.eml': VALID_EML.replace(/^Message-ID:.*\r\n/m, ''),
     'chat/c01.json': chat('U01'),
@@ -116,15 +116,15 @@ test('lee chat con el directorio en minúsculas y usa eml:<archivo> sin Message-
   ]);
 });
 
-test('ignora otros archivos y ordena alfabéticamente, correo primero', async () => {
+test('ignores other files and sorts alphabetically, email first', async () => {
   const path = await inbox({
     'email/b.eml': VALID_EML.replace('m01@', 'b@'),
     'email/a.eml': VALID_EML.replace('m01@', 'a@'),
-    'email/notes.txt': 'no es un correo',
+    'email/notes.txt': 'not an email',
     'email/C.EML': VALID_EML,
     'chat/z.json': chat('U01', 'z'),
     'chat/y.json': chat('U01', 'y'),
-    'chat/draft.json.bak': '{ roto',
+    'chat/draft.json.bak': '{ broken',
     'loose.eml': VALID_EML,
   });
   const { messages, errors } = await readInbox(path);
@@ -132,7 +132,7 @@ test('ignora otros archivos y ordena alfabéticamente, correo primero', async ()
   assert.deepEqual(messages.map((m) => m.sourceId), ['a@empresa.test', 'b@empresa.test', 'chat:y', 'chat:z']);
 });
 
-test('devuelve esperado.json si existe y null si no', async () => {
+test('returns expected.json if it exists and null otherwise', async () => {
   const expected = { requests: [], possibleDuplicates: [], readErrors: [{ file: 'email/m02.eml', reason: 'no_sender' }] };
   const withIt = await inbox({ 'expected.json': JSON.stringify(expected) });
   assert.deepEqual((await readInbox(withIt)).expected, expected);
@@ -140,24 +140,24 @@ test('devuelve esperado.json si existe y null si no', async () => {
   assert.equal((await readInbox(without)).expected, null);
 });
 
-test('esperado.json ilegible lanza BandejaInvalida nombrando el archivo', async () => {
-  for (const content of ['{ roto', '[]', '{"requests":[]}', '{"requests":{},"possibleDuplicates":[],"readErrors":[]}']) {
+test('an unreadable expected.json throws InvalidInbox naming the file', async () => {
+  for (const content of ['{ broken', '[]', '{"requests":[]}', '{"requests":{},"possibleDuplicates":[],"readErrors":[]}']) {
     const path = await inbox({ 'expected.json': content });
     const message = await errorMessage(readInbox(path));
     assert.ok(message.includes('expected.json') && message.includes(path), content);
   }
 });
 
-test('no sigue enlaces simbólicos a archivos: se ignoran sin leer ni dar error', async () => {
+test('does not follow symbolic links to files: they are ignored without reading or erroring', async () => {
   const path = await inbox({ 'email/m01.eml': VALID_EML });
-  const outside = await inbox({ 'outside.eml': VALID_EML.replace('m01@', 'fuera@') }, false);
+  const outside = await inbox({ 'outside.eml': VALID_EML.replace('m01@', 'outside@') }, false);
   await symlink(join(outside, 'outside.eml'), join(path, 'email', 'link.eml'));
   const { messages, errors } = await readInbox(path);
   assert.deepEqual(errors, []);
   assert.deepEqual(messages.map((m) => m.sourceId), ['m01@empresa.test']);
 });
 
-test('un enlace roto en correo/ se ignora', async () => {
+test('a broken link in email/ is ignored', async () => {
   const path = await inbox({ 'email/m01.eml': VALID_EML });
   await symlink(join(path, 'not-exists.eml'), join(path, 'email', 'broken.eml'));
   const { messages, errors } = await readInbox(path);
@@ -165,7 +165,7 @@ test('un enlace roto en correo/ se ignora', async () => {
   assert.equal(messages.length, 1);
 });
 
-test('una carpeta llamada x.eml dentro de correo/ se ignora', async () => {
+test('a folder named x.eml inside email/ is ignored', async () => {
   const path = await inbox({ 'email/m01.eml': VALID_EML });
   await mkdir(join(path, 'email', 'x.eml'));
   const { messages, errors } = await readInbox(path);
@@ -173,14 +173,14 @@ test('una carpeta llamada x.eml dentro de correo/ se ignora', async () => {
   assert.equal(messages.length, 1);
 });
 
-test('correo o chat que existe pero no es carpeta lanza BandejaInvalida con la ruta', async () => {
+test('email or chat that exists but is not a folder throws InvalidInbox with the path', async () => {
   for (const folder of ['email', 'chat']) {
-    const path = await inbox({ [folder]: 'soy un archivo' });
+    const path = await inbox({ [folder]: 'I am a file' });
     assert.ok((await errorMessage(readInbox(path))).includes(path), folder);
   }
 });
 
-test('una excepción de fs que no es ErrorDeLectura se relanza', { skip: process.getuid?.() === 0 }, async () => {
+test('an fs exception that is not a ReadFailure is rethrown', { skip: process.getuid?.() === 0 }, async () => {
   const path = await inbox({ 'email/m01.eml': VALID_EML });
   const file = join(path, 'email', 'm01.eml');
   await chmod(file, 0o000);
@@ -195,7 +195,7 @@ test('una excepción de fs que no es ErrorDeLectura se relanza', { skip: process
   }
 });
 
-test('un autor __proto__ del directorio se conserva y traduce', async () => {
+test('a __proto__ author in the directory is kept and mapped', async () => {
   const path = await inbox({
     'directory.json': '{"__proto__":"Proto@Empresa.test"}',
     'chat/c01.json': chat('__proto__'),

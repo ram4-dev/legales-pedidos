@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-// Levanta app, la API de permisos y el front como procesos hijos. El front arranca cuando los otros dos ya escuchan.
+// Starts app, the permissions API and the front as child processes. The front starts once the other two are listening.
 type Name = 'app' | 'permissions-api' | 'front';
 const MAINS: Readonly<Record<Name, URL>> = {
   app: new URL('../../app/src/server/main.ts', import.meta.url),
@@ -15,10 +15,10 @@ const env = process.env;
 const frontPort = env['PORT'] ?? '8024';
 const appPort = env['APP_PORT'] ?? '8023';
 const permissionsPort = env['PERMISSIONS_PORT'] ?? '8022';
-const secret = env['SERVICES_SECRET'] || randomBytes(32).toString('hex');   // vacío o ausente: uno por arranque, que nunca se imprime
+const secret = env['SERVICES_SECRET'] || randomBytes(32).toString('hex');   // empty or missing: one per start, never printed
 const appUrl = env['APP_URL'] || `http://127.0.0.1:${appPort}`;
 const permissionsUrl = env['PERMISSIONS_URL'] || `http://127.0.0.1:${permissionsPort}`;
-// Cada hijo recibe solo las variables que le tocan: el front nunca ve el secreto ni la dirección de permisos.
+// Each child gets only its own variables: the front never sees the secret or the permissions address.
 const base = { ...env };
 for (const k of ['PORT', 'APP_PORT', 'PERMISSIONS_PORT', 'SERVICES_SECRET', 'APP_URL', 'PERMISSIONS_URL']) delete base[k];
 
@@ -31,7 +31,7 @@ function finishAll(code: number): void {
   for (const h of children.values()) if (h.exitCode === null && h.signalCode === null) h.kill();
 }
 
-// Resuelve con la línea de arranque del hijo o cuando termina; si termina sin que se lo pidan, baja a los demás.
+// Resolves on the child's startup line or when it exits; if it exits unasked, it stops the others.
 function spawnProcess(name: Name, variables: Record<string, string>): Promise<void> {
   const child = spawn(process.execPath, [fileURLToPath(MAINS[name])], { env: { ...base, ...variables }, stdio: ['ignore', 'pipe', 'inherit'] });
   children.set(name, child);

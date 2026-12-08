@@ -63,10 +63,10 @@
 }
 
 @theme inline {
-  /* Nada por debajo de 13 px: text-xs pasa de 12 a 13. */
+  /* Nothing below 13 px: text-xs goes from 12 to 13. */
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.125rem;
-  /* Curvas firmes (Emil Kowalski): ease-out para entrar y responder, ease-in-out para moverse. */
+  /* Firm curves (Emil Kowalski): ease-out to enter and respond, ease-in-out to move. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
@@ -107,17 +107,17 @@
   h1, h2, h3, h4 { text-wrap: balance; }
   p, li, dd { text-wrap: pretty; }
   button, a, input, select, textarea, label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-  /* Íconos de trazo fino, a tono con el texto de peso 400–500. */
+  /* Thin-stroke icons, matching 400–500 weight text. */
   .lucide { stroke-width: 1.75; }
   time, .tabular-nums { font-variant-numeric: tabular-nums; }
 }
 
-/* Con la barra fija (desde tablet), el foco y los anclajes no quedan tapados. */
+/* With the sticky bar (tablet and up), focus and anchors are not hidden under it. */
 @media (min-width: 48rem) {
   html { scroll-padding-top: 5.5rem; }
 }
 
-/* Quien pide menos movimiento ve los cambios de color y opacidad, sin desplazamientos ni escalas. */
+/* With reduced motion, color and opacity changes remain, without movement or scaling. */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
     animation-duration: 0.01ms !important;
@@ -127,15 +127,15 @@
   }
 }
 
-/* Foco visible con el teclado, igual en toda la interfaz (fuera de las capas para que ningún componente lo tape).
-   Sin transición: las de color de los botones también animan el contorno y el foco aparecería tarde. */
+/* Visible keyboard focus, the same across the interface (outside the layers so no component hides it).
+   No transition: the buttons' color transitions would also animate the outline and the focus would show up late. */
 :focus-visible {
   outline: 2px solid #1971c2 !important;
   outline-offset: 2px;
   transition: none !important;
 }
 
-/* El contenedor de la página recibe el foco al cambiar de vista, sin contorno: no es un control. */
+/* The page container gets focus when the view changes, with no outline: it is not a control. */
 [data-inicio]:focus,
 [data-inicio]:focus-visible {
   outline: none !important;

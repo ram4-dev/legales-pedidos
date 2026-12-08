@@ -15,24 +15,24 @@ const base: Report = {
     requests: {
       expected: 2, obtained: 2,
       differences: [
-        { source: 'm01@empresa.test', requestId: 'P-0001', problem: 'estado esperado incompleto, obtenido recibido' },
-        { source: 'chat:c09', problem: 'pedido faltante' },
+        { source: 'm01@empresa.test', requestId: 'P-0001', problem: 'status: expected incomplete, got received' },
+        { source: 'chat:c09', problem: 'missing request' },
       ],
     },
     readErrors: { expected: 0, obtained: 0, match: 0 },
   },
 };
 
-test('las diferencias de la evaluación se listan con origen, pedido opcional y problema', () => {
+test('evaluation differences are listed with source, optional request and problem', () => {
   const lines = overview(base).split('\n');
-  const i = lines.indexOf('  Pedidos: esperados 2, obtenidos 2, diferencias 2');
+  const i = lines.indexOf('  Requests: expected 2, got 2, differences 2');
   assert.notEqual(i, -1);
-  assert.equal(lines[i + 1], '    - m01@empresa.test P-0001: estado esperado incompleto, obtenido recibido');
-  assert.equal(lines[i + 2], '    - chat:c09: pedido faltante');
+  assert.equal(lines[i + 1], '    - m01@empresa.test P-0001: status: expected incomplete, got received');
+  assert.equal(lines[i + 2], '    - chat:c09: missing request');
 });
 
-test('sin evaluación se avisa que no se evalúa', () => {
+test('without evaluation it says it is not evaluated', () => {
   const text = overview({ ...base, evaluation: null });
-  assert.match(text, /^0 mensajes, 0 pedidos$/m);
-  assert.match(text, /Sin esperado\.json: no se evalúa/);
+  assert.match(text, /^0 messages, 0 requests$/m);
+  assert.match(text, /No expected\.json: not evaluated/);
 });

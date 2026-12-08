@@ -1,64 +1,64 @@
-# Cómo sabemos si funciona
+# How we know it works
 
-## Capacidad (más pedidos con el mismo equipo)
+## Capacity (more requests with the same team)
 
-- Pedidos completados por persona por semana.
-- Tiempo de ciclo por ruta (mediana y percentil 90) y tiempo en cola.
-- Porcentaje de pedidos resueltos por plantilla.
-- Porcentaje de pedidos incompletos al ingresar (meta: que baje).
-- Duplicados detectados frente a trabajo duplicado real.
-- Consultas «¿en qué quedó?» que todavía llegan a Legales (meta: que baje).
-- Pedidos que llegan por fuera del buzón `legales@`.
+- Completed requests per person per week.
+- Cycle time per track (median and 90th percentile) and queue time.
+- Percentage of requests resolved by template.
+- Percentage of requests incomplete on entry (goal: down).
+- Duplicates detected versus real duplicated work.
+- «Where is my request?» queries that still reach Legal (goal: down).
+- Requests that arrive outside the `legales@` mailbox.
 
-## Calidad (no bajar la revisión)
+## Quality (do not lower the review)
 
-- Porcentaje de escalamientos de plantilla a revisión.
-- Retrabajo: versiones devueltas por pedido.
-- Revisión por muestreo de pedidos resueltos con plantilla.
-- Desvíos de plantillas aprobadas sin revisión.
-- Incidentes de acceso indebido (meta: cero).
-- Porcentaje de accesos no autorizados denegados correctamente (tests).
+- Percentage of escalations from template to review.
+- Rework: versions sent back per request.
+- Sampled review of requests resolved by template.
+- Deviations from approved templates without review.
+- Improper access incidents (goal: zero).
+- Percentage of unauthorized accesses correctly denied (tests).
 
-## Cómo se calcula
+## How it is computed
 
-Los calcula `app/src/metrics/` (`createMetrics(sources).compute()`) con los hechos del Intake, del Gestor y de la API de permisos. Los hechos no llevan contenido de contratos: ningún indicador usa asunto, cuerpo, valores de campos ni adjuntos. Los nombres entre acentos graves son los de `Indicadores`.
+`app/src/metrics/` computes them (`createMetrics(sources).compute()`) from the events of the Intake, the Manager and the permissions API. Events carry no contract content: no indicator uses subject, body, field values or attachments. The names in backticks are the keys of `Indicators`.
 
-Reglas comunes:
+Common rules:
 
-- Los tiempos están en milisegundos y salen del instante `en` de los hechos, no del reloj.
-- Mediana: el valor central; si la cantidad es par, el promedio de los dos centrales.
-- p90 (percentil 90): con `n` valores ordenados de menor a mayor, el de la posición `ceil(0,9 · n)`.
-- Sin datos el valor es `null`, no cero. Una proporción con denominador 0 tiene `porcentaje: null`; si no, el porcentaje es `numerador × 100 / denominador`, sin redondear.
-- Semana: de lunes a domingo en UTC, nombrada por su lunes (`YYYY-MM-DD`).
-- Cada hecho cuenta una sola vez: releer los mismos hechos no cambia el resultado (un hecho se identifica por su `id`; en el Gestor, por pedido y `commandId`).
+- Times are in milliseconds and come from the `at` instant of the events, not from the clock.
+- Median: the middle value; with an even count, the average of the two middle values.
+- p90 (90th percentile): with `n` values sorted from lowest to highest, the one at position `ceil(0.9 · n)`.
+- With no data the value is `null`, not zero. A ratio with denominator 0 has `percentage: null`; otherwise the percentage is `numerator × 100 / denominator`, not rounded.
+- Week: Monday to Sunday in UTC, named by its Monday (`YYYY-MM-DD`).
+- Each event counts only once: rereading the same events does not change the result (an event is identified by its `id`; in the Manager, by request and `commandId`).
 
-| Indicador | Cómo se calcula | Hechos |
+| Indicator | How it is computed | Events |
 |---|---|---|
-| `completedByPersonWeek` | Cantidad del primer `completed` de cada pedido, por la persona que lo hizo y la semana del `completed`. Orden: semana y usuario | Gestor |
-| `cycleByTrack` | Por pedido completado: `completado − ingresado`, agrupado por la **ruta final** (la de `track_assigned`, o `specialized_review` si se escaló). Mediana y p90. El pedido sin `entered` o sin ruta no entra. Mide desde que el pedido entra al Gestor: lo que pasa antes, esperando datos del solicitante, no es tiempo de Legales | Gestor |
-| `queueByTrack` | Cada vez que un pedido entra a la cola de una ruta (`track_assigned` o `escalated`), el tiempo hasta el **primer** `taken` siguiente, en la ruta de esa cola. Las colas todavía abiertas no entran. Mediana y p90 | Gestor |
-| `resolvedByTemplate` | Pedidos completados con ruta final `template` (no escalados) sobre pedidos completados con ruta conocida | Gestor |
-| `incompleteAtEntry` | Pedidos con algún `incomplete_request` sobre pedidos con `request_created`. Un pedido cuenta una vez | Intake |
-| `detectedDuplicates` | Cantidad de `possible_duplicate` | Intake |
-| `escalations` | Pedidos con `escalated` sobre pedidos que pasaron por la ruta `template` (más los escalados, para que no pase de 100 %) | Gestor |
-| `deniedAccesses` | `access_denied` sobre `access_allowed` más `access_denied` | API de permisos |
+| `completedByPersonWeek` | Count of the first `completed` of each request, by the person who did it and the week of the `completed`. Order: week and user | Manager |
+| `cycleByTrack` | Per completed request: `completed − entered`, grouped by the **final track** (the one from `track_assigned`, or `specialized_review` if it was escalated). Median and p90. A request without `entered` or without a track is left out. It measures from when the request enters the Manager: what happens before, waiting for data from the requester, is not Legal's time | Manager |
+| `queueByTrack` | Each time a request enters a track's queue (`track_assigned` or `escalated`), the time until the **first** following `taken`, on that queue's track. Queues still open are left out. Median and p90 | Manager |
+| `resolvedByTemplate` | Completed requests with final track `template` (not escalated) over completed requests with a known track | Manager |
+| `incompleteAtEntry` | Requests with some `incomplete_request` over requests with `request_created`. A request counts once | Intake |
+| `detectedDuplicates` | Count of `possible_duplicate` | Intake |
+| `escalations` | Requests with `escalated` over requests that went through the `template` track (plus the escalated ones, so it never goes over 100 %) | Manager |
+| `deniedAccesses` | `access_denied` over `access_allowed` plus `access_denied` | Permissions API |
 
-## Todavía no se calcula
+## Not computed yet
 
-Estos puntos de las listas de arriba no se pueden calcular con los hechos de hoy. Los nombres son los de `PENDING`.
+These items from the lists above cannot be computed with today's events. The names are the ones in `PENDING`.
 
-| Indicador | Por qué no |
+| Indicator | Why not |
 |---|---|
-| `status_inquiries` | No hay un hecho de consulta: `access_allowed` no distingue por qué se leyó el estado |
-| `requests_outside_legal` | Solo se ven pedidos que entraron por correo o chat; lo que llega por otro lado no genera hechos |
-| `real_duplicate_work` | Nadie registra que dos personas trabajaron lo mismo; los duplicados detectados sí se calculan |
-| `rework` | `version_uploaded` no tiene número y no existe un hecho de versión devuelta |
-| `review_by_sampling` | No existe como hecho ni como proceso |
-| `template_deviations` | No existe como hecho ni como proceso |
-| `improper_access_incidents` | `access_denied` es el control funcionando, no un incidente; ningún hecho califica incidentes |
-| `correctly_denied_accesses` | Es un resultado de los tests de la API de permisos (#22), no un hecho de ejecución |
-| `baseline` | Es un dato externo del circuito actual, no un cálculo sobre los hechos |
+| `status_inquiries` | There is no query event: `access_allowed` does not say why the status was read |
+| `requests_outside_legal` | Only requests that came in by email or chat are seen; whatever arrives another way produces no events |
+| `real_duplicate_work` | Nobody records that two people worked on the same thing; detected duplicates are computed |
+| `rework` | `version_uploaded` has no number and there is no sent-back version event |
+| `review_by_sampling` | It does not exist as an event or as a process |
+| `template_deviations` | It does not exist as an event or as a process |
+| `improper_access_incidents` | `access_denied` is the control working, not an incident; no event qualifies incidents |
+| `correctly_denied_accesses` | It is a result of the permissions API tests (#22), not a runtime event |
+| `baseline` | It is external data about the current flow, not a calculation over the events |
 
-## Pendiente
+## Pending
 
-- Tomar una línea de base con el circuito actual antes de cambiarlo.
+- Take a baseline with the current flow before changing it.

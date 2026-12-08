@@ -18,7 +18,7 @@ const cmd = (type: 'take' | 'escalate' | 'mark_ready' | 'complete', by: 'carla' 
   ({ type, commandId, requestId: ID, by });
 const sha = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
 
-test('CA-F14: ingresar y asignar ruta dejan el pedido en la cola; tomar lo saca', async () => {
+test('CA-F14: enter and assign track put the request in the queue; take removes it', async () => {
   const g = await fresh();
   assert.deepEqual((await g.queue('template')).map((p) => p.id), [ID]);
   assert.deepEqual(await g.queue('drafting'), []);
@@ -36,7 +36,7 @@ test('CA-F14: ingresar y asignar ruta dejan el pedido en la cola; tomar lo saca'
   if (pablo.kind === 'error') assert.deepEqual(pablo, { kind: 'error', error: 'already_taken', assignee: 'carla' });
 });
 
-test('CA-F14: el mismo requestId da sin_cambio y no suma hecho', async () => {
+test('CA-F14: the same commandId gives no_change and adds no event', async () => {
   const g = await fresh();
   await g.run(cmd('take', 'carla', 't1'));
   const before = await g.readSince(null);
@@ -50,7 +50,7 @@ test('CA-F14: el mismo requestId da sin_cambio y no suma hecho', async () => {
   }
 });
 
-test('CA-F15: escalar deja revisión especializada sin responsable; fuera de plantilla es transicion_invalida', async () => {
+test('CA-F15: escalate leaves specialized review with no assignee; outside template it is invalid_transition', async () => {
   const g = await fresh();
   await g.run(cmd('take', 'carla', 't1'));
   assert.equal((await g.run(cmd('escalate', 'carla', 'e1'))).kind, 'applied');
@@ -63,7 +63,7 @@ test('CA-F15: escalar deja revisión especializada sin responsable; fuera de pla
   if (other.kind === 'error') assert.equal(other.error, 'invalid_transition');
 });
 
-test('CA-F16: subir_version de un no responsable da no_es_responsable', async () => {
+test('CA-F16: upload_version by a non-assignee gives not_assignee', async () => {
   const g = await fresh();
   await g.run(cmd('take', 'carla', 't1'));
   const d = await g.run({ type: 'upload_version', commandId: 's1', requestId: ID, by: 'pablo', sha256: 'a'.repeat(64), bytes: 1 });
@@ -71,7 +71,7 @@ test('CA-F16: subir_version de un no responsable da no_es_responsable', async ()
   if (d.kind === 'error') assert.equal(d.error, 'not_assignee');
 });
 
-test('CA-F17: completar antes de listo es transicion_invalida; listo y completar aplican', async () => {
+test('CA-F17: complete before ready is invalid_transition; ready and complete apply', async () => {
   const g = await fresh();
   await g.run(cmd('take', 'carla', 't1'));
   const before = await g.run(cmd('complete', 'carla', 'c0'));
@@ -83,7 +83,7 @@ test('CA-F17: completar antes de listo es transicion_invalida; listo y completar
   assert.deepEqual((await g.requests()).map((p) => p.id), [ID]);
 });
 
-test('leerDesde: null, cursor válido, pasado del final y de otro origen', async () => {
+test('readSince: null, valid cursor, past the end and from another source', async () => {
   const g = await fresh();
   await g.run(cmd('take', 'carla', 't1'));
   const all = await g.readSince(null);
@@ -101,7 +101,7 @@ test('leerDesde: null, cursor válido, pasado del final y de otro origen', async
   assert.deepEqual(await g.readSince('manager:0'), { kind: 'invalid_cursor' });
 });
 
-test('los hechos tienen las claves de su acción y ninguna de contenido', async () => {
+test('events have the keys of their action and no content keys', async () => {
   const g = await fresh();
   await g.run(cmd('take', 'carla', 't1'));
   const r = await g.readSince(null);
@@ -115,7 +115,7 @@ test('los hechos tienen las claves de su acción y ninguna de contenido', async 
   }
 });
 
-test('repositorio: vacío, versiones 1 y 2, vigente y copias', async () => {
+test('repository: empty, versions 1 and 2, current and copies', async () => {
   const r = createRepositoryInMemory({ now: () => NOW });
   assert.deepEqual(await r.uploadVersion({ commandId: 'v0', requestId: ID, by: 'carla', content: new Uint8Array() }), { kind: 'error', error: 'empty_content' });
   assert.equal(await r.current(ID), undefined);
@@ -142,7 +142,7 @@ test('repositorio: vacío, versiones 1 y 2, vigente y copias', async () => {
   assert.equal(await r.content(ID, 5), undefined);
 });
 
-test('repositorio: mismo requestId y contenido es sin_cambio; con otro contenido, request_id_reusado', async () => {
+test('repository: same commandId and content is no_change; with other content, command_id_reused', async () => {
   const r = createRepositoryInMemory();
   const s = await r.uploadVersion({ commandId: 'v1', requestId: ID, by: 'carla', content: new Uint8Array([1]) });
   const dup = await r.uploadVersion({ commandId: 'v1', requestId: ID, by: 'carla', content: new Uint8Array([1]) });
@@ -152,7 +152,7 @@ test('repositorio: mismo requestId y contenido es sin_cambio; con otro contenido
   assert.equal((await r.history(ID)).length, 1);
 });
 
-test('repositorio: el requestId se revisa por pedido, igual que en el Gestor: el mismo en dos pedidos da dos versiones subida', async () => {
+test('repository: the commandId is checked per request, as in the Manager: the same one on two requests gives two uploaded versions', async () => {
   const r = createRepositoryInMemory();
   const a = await r.uploadVersion({ commandId: 'R', requestId: ID, by: 'carla', content: new Uint8Array([1]) });
   const b = await r.uploadVersion({ commandId: 'R', requestId: 'P-0043', by: 'carla', content: new Uint8Array([2]) });
@@ -160,7 +160,7 @@ test('repositorio: el requestId se revisa por pedido, igual que en el Gestor: el
   assert.equal((await r.history(ID)).length, 1);
   assert.equal((await r.history('P-0043')).length, 1);
   assert.deepEqual([...((await r.content('P-0043', 1)) ?? [])], [2]);
-  // En cada pedido sigue valiendo: mismo contenido es sin_cambio y otro contenido es request_id_reusado.
+  // Within each request it still holds: same content is no_change and other content is command_id_reused.
   assert.equal((await r.uploadVersion({ commandId: 'R', requestId: 'P-0043', by: 'carla', content: new Uint8Array([2]) })).kind, 'no_change');
   assert.deepEqual(await r.uploadVersion({ commandId: 'R', requestId: 'P-0043', by: 'carla', content: new Uint8Array([3]) }), { kind: 'error', error: 'command_id_reused' });
   assert.deepEqual(await r.uploadVersion({ commandId: 'R', requestId: ID, by: 'carla', content: new Uint8Array([9]) }), { kind: 'error', error: 'command_id_reused' });

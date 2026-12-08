@@ -8,7 +8,7 @@ export interface Applied { readonly commandId: string; readonly fingerprint: str
 interface ManagerRequestBase { readonly id: string; readonly type: KnownType; readonly missing: readonly Missing[]; readonly applied: readonly Applied[] }
 export type ManagerRequest = ManagerRequestBase & (
   | { readonly status: 'in_triage' }
-  | { readonly status: StatusInTrack; readonly assignee: UserId | null }          // null = en la cola de su ruta
+  | { readonly status: StatusInTrack; readonly assignee: UserId | null }          // null = in its track's queue
   | { readonly status: 'ready_for_delivery' | 'completed'; readonly track: Track; readonly assignee: UserId });
 
 export type ManagerCommand =
@@ -22,7 +22,7 @@ export const COMMAND_TYPES = [
   'enter', 'assign_track', 'take', 'escalate', 'request_data', 'upload_version', 'mark_ready', 'complete',
 ] as const satisfies readonly CommandType[];
 
-// En qué estados vale cada comando. ingresar no está: solo crea.
+// In which statuses each command is valid. enter is not here: it only creates.
 export const STATUSES_WHERE_VALID: Readonly<Record<Exclude<CommandType, 'enter'>, readonly ManagerStatus[]>> = {
   assign_track: ['in_triage'],
   take: ['in_template', 'in_drafting', 'in_specialized_review'],
@@ -47,7 +47,7 @@ export type Decision =
   | ({ readonly kind: 'error' } & ManagerError);
 export interface Context { readonly now: string; user(id: UserId): User | undefined }
 
-// JSON.stringify de una tupla fija por tipo, sin requestId.
+// JSON.stringify of a fixed tuple per type, without commandId.
 export function fingerprintOf(c: ManagerCommand): string {
   switch (c.type) {
     case 'enter': return JSON.stringify([c.type, c.requestId, c.requestType]);
@@ -70,10 +70,10 @@ function event(c: ManagerCommand, ctx: Context, actor: Actor, from: ManagerStatu
   return { source: 'manager', at: ctx.now, requestId: c.requestId, commandId: c.commandId, actor, from, to, ...change };
 }
 
-// `actual`, si existe, tiene `actual.id === c.pedidoId` (lo garantiza quien llama). No muta nada ni lee el reloj.
+// `current`, if present, has `current.id === c.requestId` (the caller guarantees it). Mutates nothing and does not read the clock.
 export function decide(current: ManagerRequest | undefined, c: ManagerCommand, ctx: Context): Decision {
   const fingerprint = fingerprintOf(c);
-  // 1) requestId ya aplicado a este pedido
+  // 1) commandId already applied to this request
   const previous = current?.applied.find((x) => x.commandId === c.commandId);
   if (current !== undefined && previous !== undefined) {
     return previous.fingerprint === fingerprint ? { kind: 'no_change', reason: 'repeated', request: current } : error({ error: 'command_id_reused' });
@@ -81,7 +81,7 @@ export function decide(current: ManagerRequest | undefined, c: ManagerCommand, c
   const applied = (a: ManagerRequest): readonly Applied[] => [...a.applied, { commandId: c.commandId, fingerprint }];
   const module = (m: 'manager' | 'triage'): Actor => ({ kind: 'module', module: m });
 
-  // 2) ingresar solo crea; el resto necesita un pedido
+  // 2) enter only creates; the rest need a request
   if (c.type === 'enter') {
     if (current !== undefined) return { kind: 'no_change', reason: 'already_there', request: current };
     const request: ManagerRequest = {
@@ -91,7 +91,7 @@ export function decide(current: ManagerRequest | undefined, c: ManagerCommand, c
   }
   if (current === undefined) return error({ error: 'nonexistent_request' });
 
-  // 3) quién
+  // 3) who
   let person: LegalPerson | undefined;
   if (c.type !== 'assign_track') {
     const user = ctx.user(c.by);
@@ -100,7 +100,7 @@ export function decide(current: ManagerRequest | undefined, c: ManagerCommand, c
     person = user;
   }
 
-  // 4) estado
+  // 4) status
   if (!STATUSES_WHERE_VALID[c.type].includes(current.status)) {
     return error({ error: 'invalid_transition', status: current.status, command: c.type });
   }
@@ -114,18 +114,18 @@ export function decide(current: ManagerRequest | undefined, c: ManagerCommand, c
   const actor: Actor = { kind: 'user', id: c.by };
 
   if (c.type === 'complete') {
-    // vale solo en listo_para_entrega (chequeo 4); acá solo acota el tipo
+    // valid only in ready_for_delivery (check 4); here it only narrows the type
     if (current.status !== 'ready_for_delivery') return error({ error: 'invalid_transition', status: current.status, command: c.type });
     if (current.assignee !== c.by) return error({ error: 'not_assignee' });
     const request: ManagerRequest = { ...current, status: 'completed', applied: applied(current) };
     return { kind: 'applied', request, event: event(c, ctx, actor, 'ready_for_delivery', 'completed', { action: 'completed' }) };
   }
 
-  // el resto vale solo en una ruta (chequeo 4); acá solo acota el tipo
+  // the rest are valid only in a track (check 4); here it only narrows the type
   if (!isInTrack(current)) return error({ error: 'invalid_transition', status: current.status, command: c.type });
   const e = current.status;
 
-  // 5) tarea y responsable
+  // 5) task and assignee
   if (c.type === 'take') {
     if (person !== undefined && person.task !== TRACK_OF[e]) return error({ error: 'other_task', task: person.task, track: TRACK_OF[e] });
     if (current.assignee === c.by) return { kind: 'no_change', reason: 'already_there', request: current };
@@ -137,7 +137,7 @@ export function decide(current: ManagerRequest | undefined, c: ManagerCommand, c
   }
   if (current.assignee !== c.by) return error({ error: 'not_assignee' });
 
-  // 6) qué falta, y 7) aplicar
+  // 6) what is missing, and 7) apply
   switch (c.type) {
     case 'escalate': {
       const request: ManagerRequest = {
@@ -171,7 +171,7 @@ export function decide(current: ManagerRequest | undefined, c: ManagerCommand, c
   }
 }
 
-export interface Manager extends EventSource<ManagerEvent> {   // lo implementa #21
+export interface Manager extends EventSource<ManagerEvent> {   // implemented by #21
   run(c: ManagerCommand): Promise<Decision>;
-  queue(track: Track): Promise<readonly ManagerRequest[]>;          // en esa ruta y sin responsable, por orden de ingreso
+  queue(track: Track): Promise<readonly ManagerRequest[]>;          // in that track with no assignee, in order of entry
 }

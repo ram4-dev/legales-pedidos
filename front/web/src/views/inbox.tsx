@@ -11,11 +11,11 @@ import { cn } from '@/lib/utils.ts';
 import { showMessage } from '@/message.ts';
 import { errorText, statusText } from '@/texts.ts';
 
-// Lo que el solicitante ve en su correo y en su chat: lo que mandó y lo que Legales le respondió en ese mismo canal.
-// Las respuestas son los avisos de Notificaciones (`titulo`, `mensaje`, `adjunto`): la plataforma no es su bandeja.
+// What the requester sees in their email and chat: what they sent and what Legal replied on that same channel.
+// Replies are the Notifications notices (`title`, `message`, `attachment`): the platform is not their inbox.
 interface Sent {
   readonly type: 'sent'; readonly message: string; readonly channel: string; readonly requestId: string; readonly at: string;
-  readonly text?: SentText;   // lo que escribió, desde su buzón simulado
+  readonly text?: SentText;   // what they wrote, from their simulated mailbox
 }
 interface Response {
   readonly type: 'response'; readonly key: string; readonly channel: string; readonly requestId: string; readonly at: string;
@@ -23,10 +23,10 @@ interface Response {
 }
 type Item = Sent | Response;
 
-const LEGAL = 'Legales';
-const NO_TEXT = 'Sin texto';
+const LEGAL = 'Legal';
+const NO_TEXT = 'No text';
 
-// Por fecha; si coinciden, primero lo propio: la respuesta llega después del mensaje que la causó.
+// By date; on a tie, the requester's own first: the reply comes after the message that caused it.
 const chronological = (a: Item, b: Item): number => a.at.localeCompare(b.at) || (a.type === b.type ? 0 : a.type === 'sent' ? -1 : 1);
 
 async function readInbox(): Promise<readonly Item[] | number> {
@@ -51,7 +51,7 @@ async function readInbox(): Promise<readonly Item[] | number> {
   return [...sent, ...responses].sort(chronological);
 }
 
-// Responder siempre cita un mensaje propio del pedido: así el Intake lo asocia al mismo hilo.
+// A reply always quotes one of the requester's own messages for the request, so the Intake links it to the same thread.
 const lastOwn = (items: readonly Item[], requestId: string): string | undefined =>
   [...items].reverse().find((i): i is Sent => i.type === 'sent' && i.requestId === requestId)?.message;
 
@@ -62,12 +62,12 @@ function Attachment({ requestId, name }: { requestId: string; name: string }): R
       <ActionButton size="sm" variant="outline" data-testid={`download-${requestId}`} onAction={async () => {
         const s = await downloadDelivery(requestId);
         if (s !== 200) showMessage(statusText(s), true);
-      }}><Download aria-hidden="true" />Descargar</ActionButton>
+      }}><Download aria-hidden="true" />Download</ActionButton>
     </div>
   );
 }
 
-// Lo que mandó: su texto y los nombres de lo que adjuntó.
+// What they sent: the text and the names of what they attached.
 function OwnText({ t, clear }: { t: SentText | undefined; clear?: boolean }): React.ReactElement {
   return (
     <>
@@ -112,7 +112,7 @@ async function send(channel: string, body: string, attachments: readonly ChosenF
   return false;
 }
 
-// Correo: un hilo por pedido, como en un cliente de correo.
+// Email: one thread per request, as in an email client.
 function Email({ items, onFinish }: { items: readonly Item[]; onFinish: () => Promise<void> }): React.ReactElement {
   const own = items.filter((i) => i.channel === 'email');
   const threads = [...new Set(own.map((i) => i.requestId))]
@@ -124,7 +124,7 @@ function Email({ items, onFinish }: { items: readonly Item[]; onFinish: () => Pr
     const first = h.items.find((i): i is Sent => i.type === 'sent');
     return first?.text?.subject ?? h.items.find((i): i is Response => i.type === 'response')?.title ?? h.requestId;
   };
-  if (current === undefined) return <p data-testid="email-empty" className="text-muted-foreground py-6 text-center text-sm">Sin correos</p>;
+  if (current === undefined) return <p data-testid="email-empty" className="text-muted-foreground py-6 text-center text-sm">No emails</p>;
   const repliesTo = lastOwn(items, current.requestId);
   return (
     <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -137,7 +137,7 @@ function Email({ items, onFinish }: { items: readonly Item[]; onFinish: () => Pr
               <button type="button" data-testid={`email-thread-${h.requestId}`} aria-current={h === current ? 'true' : undefined} onClick={() => { setOpen(h.requestId); }}
                 className={cn('grid min-h-11 w-full gap-0.5 rounded-xl border px-3 py-2.5 text-left text-sm', h === current ? 'border-primary/40 bg-primary/5' : 'bg-card border-border/70 hover:bg-muted/60')}>
                 <span className="flex items-center justify-between gap-2">
-                  <span className="truncate font-medium">{fromLegal ? LEGAL : 'Vos'}</span>
+                  <span className="truncate font-medium">{fromLegal ? LEGAL : 'You'}</span>
                   {last === undefined ? null : <DateTime iso={last.at} className="text-muted-foreground shrink-0 text-xs" />}
                 </span>
                 <span className="truncate">{subject(h)}</span>
@@ -154,7 +154,7 @@ function Email({ items, onFinish }: { items: readonly Item[]; onFinish: () => Pr
             <li key={i.type === 'sent' ? i.message : i.key} data-testid={i.type === 'sent' ? 'email-sent' : 'email-response'}
               className={cn('grid gap-2 rounded-xl p-3 text-sm', i.type === 'sent' ? 'bg-muted/50' : 'bg-primary/5 border-primary/20 border')}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <span className="font-medium">{i.type === 'sent' ? 'Vos' : `${LEGAL} <legales@empresa.test>`}</span>
+                <span className="font-medium">{i.type === 'sent' ? 'You' : `${LEGAL} <legales@empresa.test>`}</span>
                 <DateTime iso={i.at} className="text-muted-foreground text-xs" />
               </div>
               {i.type === 'sent'
@@ -165,7 +165,7 @@ function Email({ items, onFinish }: { items: readonly Item[]; onFinish: () => Pr
           ))}
         </ol>
         {repliesTo === undefined ? null : (
-          <Drafter key={current.requestId} id="email-text" label="Responder" placeholder="Escribí tu respuesta…"
+          <Drafter key={current.requestId} id="email-text" label="Reply" placeholder="Write your reply…"
             onSend={(body, attachments) => send('email', body, attachments, repliesTo, onFinish)} />
         )}
       </article>
@@ -173,11 +173,11 @@ function Email({ items, onFinish }: { items: readonly Item[]; onFinish: () => Pr
   );
 }
 
-// Chat: una sola conversación con Legales. Por defecto se contesta el último pedido de datos sin responder.
+// Chat: a single conversation with Legal. By default it replies to the last unanswered data request.
 function Chat({ items, onFinish }: { items: readonly Item[]; onFinish: () => Promise<void> }): React.ReactElement {
   const own = items.filter((i) => i.channel === 'chat');
   const pending = [...own].reverse().find((i): i is Response => i.type === 'response' && i.pending)?.requestId;
-  const [chosen, setChosen] = React.useState<string | null | undefined>(undefined);   // undefined: el pendiente; null: mensaje nuevo
+  const [chosen, setChosen] = React.useState<string | null | undefined>(undefined);   // undefined: the pending one; null: new message
   const goal = chosen === undefined ? pending : (chosen ?? undefined);
   const final = React.useRef<HTMLLIElement>(null);
   React.useEffect(() => { final.current?.scrollIntoView({ block: 'nearest' }); }, [own.length]);
@@ -185,12 +185,12 @@ function Chat({ items, onFinish }: { items: readonly Item[]; onFinish: () => Pro
   return (
     <div className="grid gap-3">
       <ol data-testid="chat-messages" className="bg-muted/40 grid max-h-[32rem] content-start gap-2 overflow-y-auto rounded-2xl p-3">
-        {own.length === 0 ? <li data-testid="chat-empty" className="text-muted-foreground py-6 text-center text-sm">Sin mensajes</li> : null}
+        {own.length === 0 ? <li data-testid="chat-empty" className="text-muted-foreground py-6 text-center text-sm">No messages</li> : null}
         {own.map((i) => (
           <li key={i.type === 'sent' ? i.message : i.key} data-testid={i.type === 'sent' ? 'chat-sent' : 'chat-response'}
             className={cn('grid max-w-[88%] min-w-0 gap-1.5 rounded-2xl px-3 py-2 text-sm', i.type === 'sent' ? 'bg-primary text-primary-foreground justify-self-end rounded-br-md' : 'bg-card border-border/70 justify-self-start rounded-bl-md border')}>
             <span className={cn('flex flex-wrap items-center gap-x-2 text-xs whitespace-nowrap', i.type === 'sent' ? 'text-primary-foreground/80' : 'text-muted-foreground')}>
-              <span className="font-medium">{i.type === 'sent' ? 'Vos' : LEGAL}</span>
+              <span className="font-medium">{i.type === 'sent' ? 'You' : LEGAL}</span>
               <span className="font-mono">{i.requestId}</span>
               <DateTime iso={i.at} />
             </span>
@@ -200,7 +200,7 @@ function Chat({ items, onFinish }: { items: readonly Item[]; onFinish: () => Pro
             {i.type === 'response' && i.attachment !== undefined ? <Attachment requestId={i.requestId} name={i.attachment} /> : null}
             {i.type === 'response' && lastOwn(items, i.requestId) !== undefined ? (
               <Button size="sm" variant="ghost" className="justify-self-start" data-testid={`chat-reply-${i.requestId}`} onClick={() => { setChosen(i.requestId); }}>
-                <Reply aria-hidden="true" />Responder
+                <Reply aria-hidden="true" />Reply
               </Button>
             ) : null}
           </li>
@@ -209,11 +209,11 @@ function Chat({ items, onFinish }: { items: readonly Item[]; onFinish: () => Pro
       </ol>
       {goal === undefined ? null : (
         <p data-testid="chat-replying" className="text-muted-foreground flex items-center gap-1 text-sm">
-          {`Respondiendo a ${goal}`}
-          <Button size="icon" variant="ghost" aria-label="Mandar un mensaje nuevo" data-testid="chat-fresh" onClick={() => { setChosen(null); }}><X aria-hidden="true" /></Button>
+          {`Replying to ${goal}`}
+          <Button size="icon" variant="ghost" aria-label="Send a new message" data-testid="chat-fresh" onClick={() => { setChosen(null); }}><X aria-hidden="true" /></Button>
         </p>
       )}
-      <Drafter id="chat-text" label="Enviar" placeholder="Escribí un mensaje…"
+      <Drafter id="chat-text" label="Send" placeholder="Write a message…"
         onSend={async (body, attachments) => {
           const ok = await send('chat', body, attachments, repliesTo, onFinish);
           if (ok) setChosen(undefined);
@@ -235,7 +235,7 @@ export function Inbox({ version }: { version: number }): React.ReactElement {
   return (
     <Tabs defaultValue="email" data-testid="inbox" className="gap-4">
       <TabsList className="h-auto">
-        <TabsTrigger value="email" data-testid="inbox-email" className="min-h-11 px-4"><Mail aria-hidden="true" />Correo<span className="text-muted-foreground tabular-nums">{responses('email')}</span></TabsTrigger>
+        <TabsTrigger value="email" data-testid="inbox-email" className="min-h-11 px-4"><Mail aria-hidden="true" />Email<span className="text-muted-foreground tabular-nums">{responses('email')}</span></TabsTrigger>
         <TabsTrigger value="chat" data-testid="inbox-chat" className="min-h-11 px-4"><MessageCircle aria-hidden="true" />Chat<span className="text-muted-foreground tabular-nums">{responses('chat')}</span></TabsTrigger>
       </TabsList>
       <TabsContent value="email"><Email items={items} onFinish={load} /></TabsContent>

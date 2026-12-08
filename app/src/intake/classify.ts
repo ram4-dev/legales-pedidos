@@ -1,7 +1,7 @@
 import type { KnownType, RequestType } from './types.ts';
 import { normalizeText } from './normalize.ts';
 
-// Señales sobre texto ya normalizado (sin acentos, minúsculas). Sin flags `g` ni `y`.
+// Signals over already normalized text (no accents, lowercase). No `g` or `y` flags.
 export const SIGNALS: Readonly<Record<KnownType, readonly RegExp[]>> = {
   nda: [/\bnda\b/, /confidencialidad/],
   supplier: [/\bproveedor/, /contrato de (servicio|suministro)/],

@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 
-// Lee el cuerpo entero. Pasado el tope sigue leyendo sin guardar (cortar a mitad le llega al cliente como ECONNRESET)
-// y devuelve undefined. Un error del stream también da undefined. Nunca rechaza.
+// Reads the whole body. Past the cap it keeps reading without storing (cutting it off reaches the client as ECONNRESET)
+// and returns undefined. A stream error also gives undefined. Never rejects.
 export async function readBody(req: IncomingMessage, cap: number): Promise<Uint8Array | undefined> {
   const chunks: Buffer[] = [];
   let total = 0;

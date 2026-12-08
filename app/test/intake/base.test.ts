@@ -9,7 +9,7 @@ import { openBaseInMemory, RepoSqlite } from '../../src/intake/base.ts';
 import { candidateOf } from '../../src/intake/similarity.ts';
 
 
-test('parecidos por SQL da el mismo Jaccard y adjunto que comparar contra cada pedido, y descarta solo los que no comparten nada', async () => {
+test('similar via SQL gives the same Jaccard and attachment as comparing against each request, and drops only those that share nothing', async () => {
   const { messages } = await readInbox(DEMO);
   const db = openBaseInMemory();
   const repo = new RepoSqlite(db);
@@ -27,7 +27,7 @@ test('parecidos por SQL da el mismo Jaccard y adjunto que comparar contra cada p
   db.close();
 });
 
-test('procesar un mensaje nuevo no lee la tabla de mensajes entera', () => {
+test('processing a new message does not read the whole messages table', () => {
   const db = openBaseInMemory();
   const repo = new RepoSqlite(db);
   const plans: string[] = [];

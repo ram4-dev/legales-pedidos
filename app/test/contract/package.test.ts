@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const here = new URL('../../', import.meta.url);
 const read = (base: URL, f: string): string => readFileSync(new URL(f, base), 'utf8');
 
-test('CA-C1: app/package.json es ESM, pide node >=26, tiene postal-mime como única dependencia y los scripts del Intake', () => {
+test('CA-C1: app/package.json is ESM, requires node >=26, has postal-mime as its only dependency and the Intake scripts', () => {
   const app = JSON.parse(read(here, 'package.json'));
   assert.equal(app.type, 'module');
   assert.equal(app.engines.node, '>=26');
@@ -17,28 +17,28 @@ test('CA-C1: app/package.json es ESM, pide node >=26, tiene postal-mime como ún
   assert.equal('start' in app.scripts, false);
 });
 
-test('CA-C1: existen package-lock.json con postal-mime 4.2.1, .gitignore con node_modules/ y los reportes, y tsconfig.json estricto', () => {
+test('CA-C1: package-lock.json with postal-mime 4.2.1, .gitignore with node_modules/ and the reports, and a strict tsconfig.json exist', () => {
   const lock = JSON.parse(read(here, 'package-lock.json'));
   assert.equal(lock.packages['node_modules/postal-mime'].version, '4.2.1');
   assert.equal(lock.packages[''].dependencies['postal-mime'], '4.2.1');
   const lines = read(here, '.gitignore').split('\n').map((l) => l.trim());
   for (const pattern of ['node_modules/', 'report.json', 'test-report-*.json']) {
-    assert.ok(lines.includes(pattern), `falta «${pattern}» en .gitignore`);
+    assert.ok(lines.includes(pattern), `missing «${pattern}» in .gitignore`);
   }
   const { include, compilerOptions } = JSON.parse(read(here, 'tsconfig.json'));
   assert.deepEqual(include, ['src', 'test']);
   for (const option of ['strict', 'erasableSyntaxOnly', 'verbatimModuleSyntax', 'noUncheckedIndexedAccess', 'allowImportingTsExtensions', 'noEmit']) {
-    assert.equal(compilerOptions[option], true, `tsconfig: ${option} debe ser true`);
+    assert.equal(compilerOptions[option], true, `tsconfig: ${option} must be true`);
   }
 });
 
-test('CA-C3: app/README.md explica qué exporta el contrato y cómo importarlo desde un paquete hermano', () => {
+test('CA-C3: app/README.md explains what the contract exports and how to import it from a sibling package', () => {
   const readme = read(here, 'README.md');
   for (const s of [
     'readSince', 'cursor', 'cursorNumber', 'decide', 'fingerprintOf', 'DocumentRepository', 'empresa.test',
     '../../contract/src/index.ts', '"type": "module"', 'npm ci', 'npm run typecheck', 'npm test',
-    'no importa nada fuera de su carpeta', 'nunca llevan contenido', '404', 'permissions-api/src/rules.ts',
+    'imports nothing outside its folder', 'never carry content', '404', 'permissions-api/src/rules.ts',
   ]) {
-    assert.ok(readme.includes(s), `falta «${s}»`);
+    assert.ok(readme.includes(s), `missing «${s}»`);
   }
 });

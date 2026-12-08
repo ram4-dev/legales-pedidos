@@ -26,46 +26,46 @@ const chatP = view({
   messages: [message({ channel: 'chat', sourceId: 'chat:c05', body: 'Tengo que firmar algo' })],
 });
 
-test('CA-12: hilo de quien ya es solicitante asocia con confianza 1', () => {
+test('CA-12: a thread from an existing requester associates with confidence 1', () => {
   const m = message({ sender: L, sourceThread: ['m01@empresa.test'], receivedAt: at(10), body: 'Plazo: 6 meses' });
   assert.deepEqual(associate(m, inMemory([p1])), { kind: 'existing', requestId: 'P-0001', reason: 'thread', confidence: 1 });
 });
 
-test('CA-12: References con varios ids y chat con hilo asocian por hilo', () => {
+test('CA-12: References with several ids and a chat with a thread associate by thread', () => {
   const r = message({ sourceThread: ['x@empresa.test', 'm01@empresa.test'], receivedAt: at(10) });
   assert.deepEqual(associate(r, inMemory([p1])), { kind: 'existing', requestId: 'P-0001', reason: 'thread', confidence: 1 });
   const c = message({ channel: 'chat', sourceId: 'chat:c06', sourceThread: ['chat:c05'], receivedAt: at(10) });
   assert.deepEqual(associate(c, inMemory([p1, chatP])), { kind: 'existing', requestId: 'P-0003', reason: 'thread', confidence: 1 });
 });
 
-test('CA-14a: el hilo asocia también a quien no es solicitante', () => {
+test('CA-14a: the thread also associates someone who is not a requester', () => {
   const m = message({ sender: A, sourceThread: ['m01@empresa.test'], receivedAt: at(10), body: 'Hola' });
   assert.deepEqual(associate(m, inMemory([p1])), { kind: 'existing', requestId: 'P-0001', reason: 'thread', confidence: 1 });
 });
 
-test('CA-14a: el hilo gana sobre el ID', () => {
+test('CA-14a: the thread wins over the ID', () => {
   const m = message({ sender: MR, subject: 'P-0002 datos', sourceThread: ['m01@empresa.test'], receivedAt: at(10) });
   assert.deepEqual(associate(m, inMemory([p1, p2])), { kind: 'existing', requestId: 'P-0001', reason: 'thread', confidence: 1 });
 });
 
-test('CA-14a: el hilo gana sobre el duplicado', () => {
+test('CA-14a: the thread wins over the duplicate', () => {
   const m = message({ sender: A, sourceThread: ['m01@empresa.test'], receivedAt: at(10), body: T_M02 });
   assert.deepEqual(associate(m, inMemory([p1, p2])), { kind: 'existing', requestId: 'P-0001', reason: 'thread', confidence: 1 });
 });
 
-test('CA-14a: hilo en dos pedidos gana el creado antes', () => {
+test('CA-14a: with a thread in two requests, the one created first wins', () => {
   const m = message({ sender: A, sourceThread: ['m02@empresa.test', 'm01@empresa.test'], receivedAt: at(10) });
   assert.deepEqual(associate(m, inMemory([p1, p2])), { kind: 'existing', requestId: 'P-0001', reason: 'thread', confidence: 1 });
 });
 
-test('CA-13: ID en asunto, en cuerpo y en minúsculas, de un solicitante', () => {
+test('CA-13: ID in subject, in body and in lowercase, from a requester', () => {
   const expected = { kind: 'existing', requestId: 'P-0002', reason: 'id_in_subject', confidence: 1 };
   assert.deepEqual(associate(message({ sender: MR, subject: 'P-0002 datos del NDA', receivedAt: at(10) }), inMemory([p1, p2])), expected);
   assert.deepEqual(associate(message({ sender: MR, body: 'Sobre P-0002: ya está', receivedAt: at(10) }), inMemory([p1, p2])), expected);
   assert.deepEqual(associate(message({ sender: MR, subject: 'p-0002 datos', receivedAt: at(10) }), inMemory([p1, p2])), expected);
 });
 
-test('CA-13: ID inexistente se ignora y sigue a duplicado o a nuevo', () => {
+test('CA-13: a nonexistent ID is ignored and it moves on to duplicate or new', () => {
   const dup = message({ subject: 'P-9999', body: T_C01, receivedAt: at(60) });
   const r = associate(dup, inMemory([p1]));
   assert.equal(r.kind, 'existing');
@@ -73,33 +73,33 @@ test('CA-13: ID inexistente se ignora y sigue a duplicado o a nuevo', () => {
   assert.deepEqual(associate(message({ subject: 'P-9999', body: 'Otra cosa distinta', receivedAt: at(60) }), inMemory([p1])), { kind: 'fresh' });
 });
 
-test('CA-14b: ID de un pedido ajeno sin parecido da pedido nuevo exacto', () => {
+test('CA-14b: the ID of someone else\'s request with no similarity gives exactly a new request', () => {
   const m12 = message({ sender: A, subject: 'Consulta P-0001', body: '¿En qué quedó el pedido?', receivedAt: at(60) });
   assert.deepEqual(associate(m12, inMemory([p1])), { kind: 'fresh' });
 });
 
-test('CA-14b: ID ajeno con texto duplicado sigue a la detección normal', () => {
+test('CA-14b: someone else\'s ID with duplicate text goes on to normal detection', () => {
   const m = message({ sender: A, subject: 'P-0001', body: T_C01, receivedAt: at(60) });
   const r = associate(m, inMemory([p1]));
   assert.ok(r.kind === 'existing' && r.reason === 'duplicate' && r.confidence >= MERGE_THRESHOLD);
 });
 
-test('CA-13: con dos IDs gana el del pedido del que es solicitante', () => {
+test('CA-13: with two IDs, the one for the request the sender is a requester of wins', () => {
   const m = message({ sender: MR, body: 'P-0001 y P-0002', receivedAt: at(10) });
   assert.deepEqual(associate(m, inMemory([p1, p2])), { kind: 'existing', requestId: 'P-0002', reason: 'id_in_subject', confidence: 1 });
 });
 
-test('CA-16: duplicado sobre el umbral fusiona', () => {
+test('CA-16: a duplicate above the threshold merges', () => {
   const m = message({ channel: 'chat', body: T_C01, receivedAt: at(60) });
   assert.deepEqual(associate(m, inMemory([p1])), { kind: 'existing', requestId: 'P-0001', reason: 'duplicate', confidence: 0.633 });
 });
 
-test('CA-18: zona gris devuelve nuevo con posible duplicado', () => {
+test('CA-18: the gray zone returns new with a possible duplicate', () => {
   const m = message({ sender: D, body: T_M07, receivedAt: at(60) });
   assert.deepEqual(associate(m, inMemory([p1])), { kind: 'fresh', possibleDuplicate: { candidate: 'P-0001', confidence: 0.45 } });
 });
 
-test('CA-18: con empate gana el pedido creado antes', () => {
+test('CA-18: on a tie, the request created first wins', () => {
   const copy = view({
     id: 'P-0002', messages: [message({ sourceId: 'otro@empresa.test', receivedAt: at(0), body: T_M01 })],
     counterparty: 'Acme Logística S.A.',
@@ -109,7 +109,7 @@ test('CA-18: con empate gana el pedido creado antes', () => {
   assert.deepEqual(associate(m, inMemory([copy, p1])), { kind: 'fresh', possibleDuplicate: { candidate: 'P-0002', confidence: 0.45 } });
 });
 
-test('sin pedidos da nuevo y repetir una llamada con ID da lo mismo', () => {
+test('with no requests it gives new, and repeating a call with an ID gives the same', () => {
   const m = message({ sender: MR, subject: 'P-0002 datos', receivedAt: at(10) });
   assert.deepEqual(associate(m, inMemory([])), { kind: 'fresh' });
   const a = associate(m, inMemory([p1, p2]));

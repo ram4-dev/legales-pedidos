@@ -7,11 +7,11 @@ const CLOCK = '2026-12-06T12:00:00.000Z';
 const createLog = (): AccessLog => new AccessLog(() => CLOCK);
 const access = { requestId: 'P-0003', user: 'ana', action: 'access_allowed' } as const;
 
-test('CA-P18: con el registro vacío, leerDesde(null) devuelve ok sin hechos y cursor null', async () => {
+test('CA-P18: with an empty log, readSince(null) returns ok with no events and cursor null', async () => {
   assert.deepEqual(await createLog().readSince(null), { kind: 'ok', events: [], cursor: null });
 });
 
-test('CA-P18: registrar pone id permisos:<n> contiguo, origen permisos y en del reloj, y congela el hecho', async () => {
+test('CA-P18: record sets a contiguous id permissions:<n>, source permissions and at from the clock, and freezes the event', async () => {
   const r = createLog();
   const a = await r.record(access);
   const b = await r.record({ requestId: 'P-9999', user: null, action: 'access_denied' });
@@ -21,7 +21,7 @@ test('CA-P18: registrar pone id permisos:<n> contiguo, origen permisos y en del 
   assert.ok(Object.isFrozen(a) && Object.isFrozen(b));
 });
 
-test('CA-P18: leer desde el último cursor devuelve solo lo nuevo y sin novedades devuelve el mismo cursor', async () => {
+test('CA-P18: reading from the last cursor returns only what is new, and with nothing new returns the same cursor', async () => {
   const r = createLog();
   await r.record(access);
   const first = await r.readSince(null);
@@ -37,7 +37,7 @@ test('CA-P18: leer desde el último cursor devuelve solo lo nuevo y sin novedade
   assert.equal(fresh.cursor, 'permissions:2');
 });
 
-test('CA-P18: un cursor mal formado, de otro origen o posterior al último da cursor_invalido sin rechazar', async () => {
+test('CA-P18: a malformed cursor, one from another source or one past the last gives invalid_cursor without rejecting', async () => {
   const r = createLog();
   await r.record(access);
   for (const c of ['permissions:0', 'permissions:x', '', 'intake:1', 'permissions:2']) {
@@ -45,7 +45,7 @@ test('CA-P18: un cursor mal formado, de otro origen o posterior al último da cu
   }
 });
 
-test('CA-P18: 20 registros concurrentes reciben ids únicos y contiguos, y modificar lo leído no cambia el registro', async () => {
+test('CA-P18: 20 concurrent records get unique contiguous ids, and changing what was read does not change the log', async () => {
   const r = createLog();
   const events = await Promise.all(Array.from({ length: 20 }, () => r.record(access)));
   assert.deepEqual(events.map((h) => h.id), Array.from({ length: 20 }, (_, i) => `permissions:${i + 1}`));
@@ -57,22 +57,22 @@ test('CA-P18: 20 registros concurrentes reciben ids únicos y contiguos, y modif
   assert.equal(other.kind === 'ok' ? other.events.length : -1, 20);
 });
 
-test('CA-P18: RegistroAccesos cumple FuenteHechos<HechoPermisos> y registrar rechaza id, origen, en y claves de contenido (typecheck)', async () => {
+test('CA-P18: AccessLog satisfies EventSource<PermissionsEvent> and record rejects id, source, at and content keys (typecheck)', async () => {
   const f: EventSource<PermissionsEvent> = new AccessLog();
   assert.equal(typeof f.readSince, 'function');
   const r = createLog();
   const base = { requestId: 'P-0003', user: 'ana', action: 'access_allowed' } as const;
-  // @ts-expect-error id lo pone el registro
+  // @ts-expect-error the log sets id
   await r.record({ ...base, id: 'permissions:9' });
-  // @ts-expect-error origen lo pone el registro
+  // @ts-expect-error the log sets source
   await r.record({ ...base, source: 'permissions' });
-  // @ts-expect-error en lo pone el registro
+  // @ts-expect-error the log sets at
   await r.record({ ...base, at: CLOCK });
-  // @ts-expect-error el hecho no lleva contenido
+  // @ts-expect-error the event carries no content
   await r.record({ ...base, body: 'x' });
 });
 
-test('CA-U16: registrar un listado guarda exactamente id, origen, en, usuario, accion y cantidad, congelado y con cursor contiguo', async () => {
+test('CA-U16: recording a listing stores exactly id, source, at, user, action and count, frozen and with a contiguous cursor', async () => {
   const r = createLog();
   const a = await r.record(access);
   const l = await r.record({ user: 'carla', action: 'listing', count: 4 });

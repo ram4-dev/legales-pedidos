@@ -1,4 +1,4 @@
-// El contrato común entre los módulos de app, más el contrato con la API de permisos (paquete contrato/ de la raíz).
+// The shared contract between app's modules, plus the contract with the permissions API (the root contract/ package).
 export * from '../../../contract/src/index.ts';
 export * from './vocabulary.ts';
 export * from './events.ts';

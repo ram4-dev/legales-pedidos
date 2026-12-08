@@ -2,15 +2,15 @@ import type { UserId } from './people.ts';
 
 export const SOURCES = ['intake', 'manager', 'permissions'] as const;
 export type Source = (typeof SOURCES)[number];
-export type Cursor = string;   // `${Origen}:${n}`, n entero ≥ 1. Opaco para quien lee
+export type Cursor = string;   // `${Source}:${n}`, n an integer ≥ 1. Opaque to readers
 
-// Lanza RangeError si n no es un entero seguro ≥ 1: es un error del productor, no un resultado de dominio.
+// Throws RangeError if n is not a safe integer ≥ 1: that is a producer bug, not a domain result.
 export function cursor(source: Source, n: number): Cursor {
-  if (!Number.isSafeInteger(n) || n < 1) throw new RangeError(`El número de cursor tiene que ser un entero seguro ≥ 1 (recibido ${String(n)}).`);
+  if (!Number.isSafeInteger(n) || n < 1) throw new RangeError(`The cursor number must be a safe integer ≥ 1 (got ${String(n)}).`);
   return `${source}:${n}`;
 }
 
-// Acepta solo /^<origen>:[1-9][0-9]*$/ con un entero seguro. Si no, undefined.
+// Accepts only /^<source>:[1-9][0-9]*$/ with a safe integer. Otherwise, undefined.
 export function cursorNumber(source: Source, c: Cursor): number | undefined {
   const prefix = `${source}:`;
   if (!c.startsWith(prefix)) return undefined;
@@ -21,8 +21,8 @@ export function cursorNumber(source: Source, c: Cursor): number | undefined {
 }
 
 export type EventRead<H> =
-  | { readonly kind: 'ok'; readonly events: readonly H[]; readonly cursor: Cursor | null }   // cursor: id del último; sin novedades, el que se pasó
-  | { readonly kind: 'invalid_cursor' };                                                    // mal formado, de otro origen o posterior al último
+  | { readonly kind: 'ok'; readonly events: readonly H[]; readonly cursor: Cursor | null }   // cursor: id of the last one; with nothing new, the one passed in
+  | { readonly kind: 'invalid_cursor' };                                                    // malformed, from another source, or past the last one
 export interface EventSource<H> { readSince(since: Cursor | null): Promise<EventRead<H>> }
 
 export interface NoContent {
@@ -32,6 +32,6 @@ export const CONTENT_KEYS = ['subject', 'body', 'fields', 'attachments', 'text',
 
 export type PermissionsChange =
   | { readonly action: 'access_allowed' | 'access_denied'; readonly requestId: string; readonly count?: never }
-  | { readonly action: 'listing'; readonly count: number; readonly requestId?: never };   // cantidad = decisiones devueltas; sin ID de pedido
-export type PermissionsEventData = NoContent & { readonly user: UserId | null } & PermissionsChange;   // lo que elige quien registra
+  | { readonly action: 'listing'; readonly count: number; readonly requestId?: never };   // count = decisions returned; no request ID
+export type PermissionsEventData = NoContent & { readonly user: UserId | null } & PermissionsChange;   // what the logger chooses
 export type PermissionsEvent = { readonly id: Cursor; readonly source: 'permissions'; readonly at: string } & PermissionsEventData;

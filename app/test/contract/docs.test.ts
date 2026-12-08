@@ -6,11 +6,11 @@ const read = (rel: string): string => readFileSync(new URL(rel, import.meta.url)
 
 const row = (md: string, key: string): string => {
   const f = md.split(/\r?\n/).find((l) => l.startsWith(`| ${key} |`));
-  assert.ok(f, `falta la fila «${key}»`);
+  assert.ok(f, `missing row «${key}»`);
   return f;
 };
 
-test('CA-C2: el perfil de issue-workflow.md tiene preparar, verificar y probar la PR de app (con el Intake adentro), y la fila paquetes', () => {
+test('CA-C2: the issue-workflow.md profile has app\'s preparar, verificar and probar la PR (with the Intake inside), and the paquetes row', () => {
   const md = read('../../../docs/issue-workflow.md');
   assert.ok(row(md, 'preparar').includes('`cd app && npm ci`'));
   assert.ok(
@@ -25,14 +25,14 @@ test('CA-C2: el perfil de issue-workflow.md tiene preparar, verificar y probar l
   );
   const packages = row(md, 'paquetes');
   for (const s of ['permissions-api/', 'front/', '"type": "module"', 'package-lock.json', 'app/src/', 'app/src/intake/']) {
-    assert.ok(packages.includes(s), `falta «${s}» en la fila paquetes`);
+    assert.ok(packages.includes(s), `missing «${s}» in the paquetes row`);
   }
 });
 
-test('CA-C3: el README raíz ubica app/src/contrato, los módulos de #21 y #23, permissions-api/ y front/', () => {
+test('CA-C3: the root README places app/src/contract, the #21 and #23 modules, permissions-api/ and front/', () => {
   const md = read('../../../README.md');
-  const start = md.indexOf('## Estructura del repo');
-  assert.ok(start >= 0, 'falta la sección «Estructura del repo»');
+  const start = md.indexOf('## Repo structure');
+  assert.ok(start >= 0, 'missing section «Repo structure»');
   const rest = md.slice(start + 3);
   const end = rest.indexOf('\n## ');
   const section = end >= 0 ? rest.slice(0, end) : rest;
@@ -40,11 +40,11 @@ test('CA-C3: el README raíz ubica app/src/contrato, los módulos de #21 y #23, 
     'app/', 'src/contract/', 'src/triage/', 'src/manager/', 'src/notifications/',
     'src/audit/', 'src/metrics/', 'permissions-api/', 'front/',
   ]) {
-    assert.ok(section.includes(s), `falta «${s}»`);
+    assert.ok(section.includes(s), `missing «${s}»`);
   }
 });
 
-test('CA-31-13: los docs no mandan a correr ni a leer un paquete intake/ aparte', () => {
+test('CA-31-13: the docs do not send you to run or read a separate intake/ package', () => {
   const files = [
     '../../../README.md',
     '../../README.md',
@@ -54,8 +54,8 @@ test('CA-31-13: los docs no mandan a correr ni a leer un paquete intake/ aparte'
   ];
   for (const rel of files) {
     const md = read(rel);
-    assert.ok(!/cd intake\b/.test(md), `${rel} manda a «cd intake»`);
-    assert.ok(!/(^|[^/\w-])intake\/(src|test|fixtures|README|package)/.test(md), `${rel} apunta a una carpeta intake/ de la raíz`);
-    assert.ok(!md.includes('`intake/`'), `${rel} nombra «\`intake/\`»`);
+    assert.ok(!/cd intake\b/.test(md), `${rel} says «cd intake»`);
+    assert.ok(!/(^|[^/\w-])intake\/(src|test|fixtures|README|package)/.test(md), `${rel} points to a root intake/ folder`);
+    assert.ok(!md.includes('`intake/`'), `${rel} names «\`intake/\`»`);
   }
 });

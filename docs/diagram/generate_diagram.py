@@ -1,5 +1,5 @@
-# OJO: desde 2026-12-08 legales-circuito.excalidraw se edita a mano en excalidraw.com.
-# Correr este script pisa esos cambios. Queda como referencia.
+# WARNING: since 2026-12-08 legal-requests-flow.excalidraw is edited by hand in excalidraw.com.
+# Running this script overwrites those changes. It is kept only for reference; its diagram text is still in Spanish.
 import json, random, sys
 
 random.seed(21)

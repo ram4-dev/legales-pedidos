@@ -42,11 +42,11 @@ export async function launch(deps: Dependencies): Promise<{ port: number; server
 export interface Request { method?: string; path: string; headers?: Record<string, string | string[]>; body?: Uint8Array }
 export interface Received { status: number; body: string; raw: [string, string][] }
 
-// node:http y no fetch: fetch normaliza paths como //pedidos o ..
+// node:http and not fetch: fetch normalizes paths like //requests or ..
 export function request(port: number, { method = 'GET', path, headers, body }: Request): Promise<Received> {
   return new Promise((resolve, reject) => {
-    // Con cuerpo y sin enmarcado explícito, se pone content-length: node:http no enmarca solo un GET, DELETE u OPTIONS,
-    // y el servidor leería el cuerpo como otro pedido en la misma conexión (en macOS corta la conexión del caso siguiente).
+    // With a body and no explicit framing, set content-length: node:http does not frame a GET, DELETE or OPTIONS on its own,
+    // and the server would read the body as another request on the same connection (on macOS it drops the next case's connection).
     const names = Object.keys(headers ?? {}).map((n) => n.toLowerCase());
     const framed = body === undefined || names.includes('content-length') || names.includes('transfer-encoding')
       ? headers : { ...headers, 'content-length': String(body.byteLength) };
@@ -66,7 +66,7 @@ export function request(port: number, { method = 'GET', path, headers, body }: R
 
 export const noDate = (raw: [string, string][]): [string, string][] => raw.filter(([n]) => n.toLowerCase() !== 'date');
 
-// Una ficha por estado, como las manda app. Datos propios de estos tests: permisos no importa nada de app.
+// One summary per status, as app sends them. Data owned by these tests: permissions imports nothing from app.
 export const SUMMARIES: Readonly<Record<RequestStatus, RequestSummary>> = {
   received: { id: 'P-0001', status: 'received', requesters: ['laura.gomez@empresa.test'], assignee: null, missing: [] },
   incomplete: { id: 'P-0002', status: 'incomplete', requesters: ['martin.ruiz@empresa.test'], assignee: null, missing: ['counterparty'] },
@@ -76,13 +76,13 @@ export const SUMMARIES: Readonly<Record<RequestStatus, RequestSummary>> = {
   },
   in_drafting: { id: 'P-0005', status: 'in_drafting', requesters: ['diego.alvarez@empresa.test'], assignee: 'julia', missing: [] },
   in_specialized_review: {
-    id: 'P-0006', status: 'in_specialized_review', requesters: ['sofia.paz@empresa.test'], assignee: null, missing: [],   // escalado por carla, en cola
+    id: 'P-0006', status: 'in_specialized_review', requesters: ['sofia.paz@empresa.test'], assignee: null, missing: [],   // escalated by carla, queued
   },
   ready_for_delivery: { id: 'P-0007', status: 'ready_for_delivery', requesters: ['martin.ruiz@empresa.test'], assignee: 'tomas', missing: [] },
   completed: { id: 'P-0008', status: 'completed', requesters: ['ana.torres@empresa.test'], assignee: 'pablo', missing: [] },
 };
 
-// Una pregunta firmada, como la hace app.
+// A signed query, as app makes it.
 export async function ask(port: number, path: string, body: unknown): Promise<Received> {
   const bytes = new TextEncoder().encode(JSON.stringify(body));
   const signature = await signWithBody(TEST_SECRET, 'POST', path, bytes);

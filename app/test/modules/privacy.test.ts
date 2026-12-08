@@ -33,7 +33,7 @@ async function outputs() {
   };
 }
 
-// Todas las claves de un valor, recursivamente.
+// All the keys of a value, recursively.
 function keys(x: unknown): string[] {
   if (Array.isArray(x)) return x.flatMap(keys);
   if (typeof x === 'object' && x !== null) return Object.entries(x).flatMap(([k, v]) => [k, ...keys(v)]);
@@ -41,20 +41,20 @@ function keys(x: unknown): string[] {
 }
 const sorted = (x: object): string[] => Object.keys(x).sort();
 
-test('CA-N25: las salidas de los tres módulos no contienen TRAMPA ni claves de contenido', async () => {
-  // la escena cubre todas las acciones y cada hecho trae las claves de contenido y los valores trampa
+test('CA-N25: the outputs of the three modules contain no TRAP values or content keys', async () => {
+  // the scene covers every action and each event carries the content keys and the trap values
   assert.equal(trapScene.length, 27);
   const actionsOf = (source: Event['source']) => new Set(trapScene.filter((h) => h.source === source).map((h) => h.action));
   assert.deepEqual([...actionsOf('intake')].sort(), [...INTAKE_ACTIONS].sort());
   assert.deepEqual([...actionsOf('manager')].sort(), [...MANAGER_ACTIONS].sort());
   assert.deepEqual([...actionsOf('permissions')].sort(), [...PERMISSIONS_ACTIONS].sort());
-  for (const h of trapScene) for (const k of TRAP_KEYS) assert.ok(k in h, `${h.id} no trae ${k}`);
+  for (const h of trapScene) for (const k of TRAP_KEYS) assert.ok(k in h, `${h.id} lacks ${k}`);
   assert.match(JSON.stringify(trapScene), /SUBJECT_TRAP.*BODY_TRAP/s);
   assert.ok(trapScene.some((h) => h.source === 'manager' && h.commandId.startsWith('REQ_TRAP_')));
   assert.ok(trapScene.some((h) => h.source === 'intake' && h.action === 'possible_duplicate' && h.candidate === 'CANDIDATE_TRAP'));
 
   const s = await outputs();
-  // las salidas no están vacías: el test no pasa por vacío
+  // the outputs are not empty: the test does not pass vacuously
   assert.deepEqual([...new Set(s.inbox.map((x) => x.reason))].sort(), ['completed', 'missing_data', 'taken']);
   assert.equal(s.entries.length, 27);
   assert.ok(s.byRequest.every((e) => e.length > 0));
@@ -64,16 +64,16 @@ test('CA-N25: las salidas de los tres módulos no contienen TRAMPA ni claves de 
   assert.equal(PENDING.length, 9);
 
   const all: readonly (readonly [string, unknown])[] = [
-    ['inbox', s.inbox], ['entries', s.entries], ['entradas por pedido', s.byRequest], ['compute', s.indicators],
+    ['inbox', s.inbox], ['entries', s.entries], ['entries by request', s.byRequest], ['compute', s.indicators],
     ['PENDING', PENDING], ['results', s.results],
   ];
   for (const [name, output] of all) {
     assert.doesNotMatch(JSON.stringify(output), /TRAP/, name);
-    for (const k of keys(output)) assert.ok(!FORBIDDEN.includes(k), `${name} tiene la clave ${k}`);
+    for (const k of keys(output)) assert.ok(!FORBIDDEN.includes(k), `${name} has the key ${k}`);
   }
 });
 
-test('CA-N25: las claves de cada objeto de salida son exactamente las del tipo', async () => {
+test('CA-N25: the keys of each output object are exactly those of the type', async () => {
   const s = await outputs();
   for (const x of s.inbox) {
     assert.deepEqual(sorted(x), x.reason === 'missing_data'
@@ -108,22 +108,22 @@ test('CA-N25: las claves de cada objeto de salida son exactamente las del tipo',
   assert.deepEqual(sorted(s.results.metrics), ['fresh', 'kind']);
 });
 
-test('CA-N25: los emails solo salen como para de la bandeja', async () => {
+test('CA-N25: emails only appear as the inbox to field', async () => {
   const s = await outputs();
   const emails = new Set(USERS.map((u) => u.email));
   assert.ok(s.inbox.length > 0);
   for (const x of s.inbox) assert.ok(emails.has(x.to), x.to);
   assert.doesNotMatch(JSON.stringify(s.inbox.map(({ to: _to, ...rest }) => rest)), /@/);
   for (const [name, output] of [
-    ['entries', s.entries], ['entradas por pedido', s.byRequest], ['compute', s.indicators], ['PENDING', PENDING], ['results', s.results],
+    ['entries', s.entries], ['entries by request', s.byRequest], ['compute', s.indicators], ['PENDING', PENDING], ['results', s.results],
   ] as const) {
     assert.doesNotMatch(JSON.stringify(output), /@/, name);
   }
-  // y la escena con emails reales de prueba sí los trae: el test no pasa por vacío
+  // and the scene with real test emails does carry them: the test does not pass vacuously
   assert.match(JSON.stringify(mixedScene), /@empresa\.test/);
 });
 
-test('CA-N25: un hecho inválido con valores trampa no aparece en el resultado', async () => {
+test('CA-N25: an invalid event with trap values does not appear in the result', async () => {
   const base = (source: Event['source']): Event => {
     const h = trapScene.find((x) => x.source === source);
     assert.ok(h !== undefined);
@@ -147,12 +147,12 @@ test('CA-N25: un hecho inválido con valores trampa no aparece en el resultado',
       assert.deepEqual(sorted(r), ['kind', 'source']);
       assert.doesNotMatch(JSON.stringify(r), /TRAP/);
     }
-    // no confirmó nada: las salidas siguen vacías
+    // nothing was committed: the outputs stay empty
     assert.deepEqual(a.entries(), []);
     assert.deepEqual(m.compute().completedByPersonWeek, []);
     assert.deepEqual(n.inbox(), []);
   }
-  // el notificador no lee permisos: un hecho inválido de permisos no lo afecta
+  // the notifier does not read permissions: an invalid permissions event does not affect it
   const g = fictitiousSources(trapScene);
   g.permissions.add({ ...withTrap(base('permissions')), id: 'TRAP_ID' } as never);
   assert.equal((await createNotifications({ intake: g.intake, manager: g.manager }).sync()).kind, 'ok');

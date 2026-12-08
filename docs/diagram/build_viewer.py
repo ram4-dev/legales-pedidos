@@ -1,17 +1,17 @@
-"""Arma un visor HTML editable (Excalidraw) a partir del archivo .excalidraw.
+"""Builds an editable HTML viewer (Excalidraw) from the .excalidraw file.
 
-Uso:
-    python3 construir_visor.py legales-circuito.excalidraw legales-circuito.html
+Usage:
+    python3 build_viewer.py legal-requests-flow.excalidraw legal-requests-flow.html
 
-El visor corre local en el navegador; solo descarga la librería de Excalidraw
-desde un CDN. Los cambios se guardan en el navegador (localStorage) y se
-descartan solos cuando se regenera el diagrama.
+The viewer runs locally in the browser; it only downloads the Excalidraw library
+from a CDN. Changes are saved in the browser (localStorage) and are discarded
+automatically when the diagram changes.
 """
 import hashlib
 import sys
 
-PLANTILLA = r"""<!doctype html><html lang="es"><head><meta charset="utf-8">
-<title>Legales · Circuito de pedidos</title>
+TEMPLATE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Legal · Request flow</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body,#app{margin:0;height:100%;width:100%}</style>
 <script>window.EXCALIDRAW_ASSET_PATH="https://cdn.jsdelivr.net/npm/@excalidraw/excalidraw@0.17.6/dist/";</script>
@@ -20,20 +20,20 @@ PLANTILLA = r"""<!doctype html><html lang="es"><head><meta charset="utf-8">
 <script src="https://cdn.jsdelivr.net/npm/@excalidraw/excalidraw@0.17.6/dist/excalidraw.production.min.js"></script>
 </head><body><div id="app"></div><script>
 const SCENE=__SCENE__;
-const KEY="legales-circuito-__HASH__";
+const KEY="legal-requests-flow-__HASH__";
 let saved=null;try{saved=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){}
 const init=saved||SCENE;
 let t;
 function onChange(elements,appState,files){clearTimeout(t);t=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify({elements,appState:{viewBackgroundColor:appState.viewBackgroundColor},files}))}catch(e){}},500)}
 const App=()=>React.createElement(ExcalidrawLib.Excalidraw,{
   initialData:{elements:init.elements,appState:{...init.appState,viewBackgroundColor:"#ffffff"},files:init.files||{}},
-  langCode:"es-ES",onChange,
+  langCode:"en",onChange,
   excalidrawAPI:(api)=>{setTimeout(()=>api.scrollToContent(undefined,{fitToViewport:true,viewportZoomFactor:0.95}),300)}});
 ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(App));
 </script></body></html>"""
 
-escena = open(sys.argv[1], encoding="utf-8").read()
-huella = hashlib.sha1(escena.encode()).hexdigest()[:10]
-html = PLANTILLA.replace("__SCENE__", escena).replace("__HASH__", huella)
+scene = open(sys.argv[1], encoding="utf-8").read()
+fingerprint = hashlib.sha1(scene.encode()).hexdigest()[:10]
+html = TEMPLATE.replace("__SCENE__", scene).replace("__HASH__", fingerprint)
 open(sys.argv[2], "w", encoding="utf-8").write(html)
-print("visor generado:", sys.argv[2])
+print("viewer written:", sys.argv[2])

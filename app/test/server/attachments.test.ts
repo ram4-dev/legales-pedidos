@@ -10,7 +10,7 @@ const assigneeOf = async (port: number, id: string): Promise<string> =>
 const notices = async (port: number, u: string): Promise<Record<string, unknown>[]> =>
   JSON.parse((await request(port, { path: '/api/notifications', xUser: u })).text) as Record<string, unknown>[];
 
-test('adjuntos: el documento que manda el solicitante lo descarga solo quien tomó el pedido', async () => {
+test('attachments: the document the requester sends can be downloaded only by whoever took the request', async () => {
   const s = await launchWithPermissions();
   try {
     const r = await send(s.port, 'laura', {
@@ -36,7 +36,7 @@ test('adjuntos: el documento que manda el solicitante lo descarga solo quien tom
   } finally { await s.close(); }
 });
 
-test('adjuntos: vacío da 400, más de 1 MB da 413, más de 5 o mal formados dan 400, y no se crea nada', async () => {
+test('attachments: empty gives 400, over 1 MB gives 413, more than 5 or malformed give 400, and nothing is created', async () => {
   const s = await launch();
   try {
     const withIt = (attachments: unknown) => send(s.port, 'laura', { channel: 'chat', body: 'Revisen esto', attachments });
@@ -50,7 +50,7 @@ test('adjuntos: vacío da 400, más de 1 MB da 413, más de 5 o mal formados dan
   } finally { await s.close(); }
 });
 
-test('adjuntos: el de un archivo de la demo también se descarga', async () => {
+test('attachments: one from a demo file can be downloaded too', async () => {
   const s = await launch();
   try {
     const r = await request(s.port, { method: 'POST', path: '/api/simulator/demo', xUser: 'irene', body: { file: 'email/m03.eml' } });
@@ -64,7 +64,7 @@ test('adjuntos: el de un archivo de la demo también se descarga', async () => {
   } finally { await s.close(); }
 });
 
-test('buzón: cada uno lee el texto de sus mensajes, también los de la demo; nadie más', async () => {
+test('mailbox: each person reads the text of their own messages, demo ones included; nobody else does', async () => {
   const s = await launch();
   try {
     const a = await send(s.port, 'laura', {
@@ -87,7 +87,7 @@ test('buzón: cada uno lee el texto de sus mensajes, también los de la demo; na
   } finally { await s.close(); }
 });
 
-test('repregunta: si la respuesta a un pedido de datos no completa nada, Legales vuelve a pedirlo en el mismo hilo', async () => {
+test('re-ask: if the reply to a data request completes nothing, Legal asks again in the same thread', async () => {
   const s = await launch();
   try {
     const a = await send(s.port, 'martin', { channel: 'email', body: 'Hola, necesito ayuda con un contrato nuevo de Rosario' });
@@ -98,12 +98,12 @@ test('repregunta: si la respuesta a un pedido de datos no completa nada, Legales
       [id, ['type'], false, true, 'email'],
       [id, ['type'], true, false, 'email'],
     ]);
-    assert.equal(fromData[1]?.['title'], `${id}: todavía faltan datos`);
-    assert.match(String(fromData[1]?.['message']), /^Recibimos tu respuesta, pero para avanzar con P-\d+ todavía nos falta:\n- Qué es:/);
-    // Una respuesta que sí completa no repregunta.
+    assert.equal(fromData[1]?.['title'], `${id}: data still missing`);
+    assert.match(String(fromData[1]?.['message']), /^We got your reply, but to move forward with P-\d+ we still need:\n- Type:/);
+    // A reply that does complete the data does not re-ask.
     await send(s.port, 'martin', { channel: 'email', body: 'Es un NDA', repliesTo: a.json['message'] });
     assert.equal((await notices(s.port, 'martin')).filter((n) => n['repeated'] === true).length, 1);
-    // Irene ve la repregunta en la bandeja de salida.
+    // Irene sees the re-ask in the outbox.
     assert.equal((await notices(s.port, 'irene')).filter((n) => n['repeated'] === true).length, 1);
   } finally { await s.close(); }
 });

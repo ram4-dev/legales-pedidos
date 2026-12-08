@@ -38,7 +38,7 @@ function equalTo404(r: Received, ref: Received, msg: string): void {
   assert.ok(r.raw.some(([n]) => n.toLowerCase() === 'date'), msg);
 }
 
-test('CA-H17: con firma válida, el endpoint de hechos devuelve leerDesde como JSON con los headers de siempre', async () => {
+test('CA-H17: with a valid signature, the events endpoint returns readSince as JSON with the usual headers', async () => {
   const s = await server(true);
   const before = JSON.stringify(await s.log.readSince(null));
   const r = await request(s.port, { path: PATH, headers: await signed(PATH) });
@@ -47,11 +47,11 @@ test('CA-H17: con firma válida, el endpoint de hechos devuelve leerDesde como J
   assert.equal(header(r, 'content-type'), 'application/json; charset=utf-8');
   assert.equal(header(r, 'content-length'), String(Buffer.byteLength(r.body)));
   assert.equal(header(r, 'cache-control'), 'no-store');
-  assert.equal(JSON.stringify(await s.log.readSince(null)), before, 'leer no deja un hecho nuevo');
+  assert.equal(JSON.stringify(await s.log.readSince(null)), before, 'reading leaves no new event');
   assert.deepEqual(s.notices, []);
 });
 
-test('CA-H17: desde en la query: codificado, sin novedades, vacío, de otro origen, posterior al último y repetido', async () => {
+test('CA-H17: since in the query: encoded, nothing new, empty, from another source, past the last one and repeated', async () => {
   const s = await server(true);
   const read = async (q: string): Promise<unknown> => {
     const r = await request(s.port, { path: `${PATH}${q}`, headers: await signed(`${PATH}${q}`) });
@@ -72,7 +72,7 @@ test('CA-H17: desde en la query: codificado, sin novedades, vacío, de otro orig
   assert.deepEqual(s.notices, []);
 });
 
-test('CA-H17: la misma firma reusada para la misma ruta dentro de la ventana vuelve a dar 200', async () => {
+test('CA-H17: the same signature reused for the same path within the window gives 200 again', async () => {
   const s = await server(true);
   const h = await signed(PATH);
   const a = await request(s.port, { path: PATH, headers: h });
@@ -83,29 +83,29 @@ test('CA-H17: la misma firma reusada para la misma ruta dentro de la ventana vue
   assert.deepEqual(s.notices, []);
 });
 
-test('CA-H18: sin firma, mal formada, repetida, de otro secreto, ruta o método, vencida o del futuro, con el header viejo o en una ruta casi igual, el endpoint da el 404 de siempre sin hecho ni aviso', async () => {
+test('CA-H18: with no signature, a malformed or repeated one, one from another secret, path or method, expired or from the future, the old header or a near-identical path, the endpoint gives the usual 404 with no event or notice', async () => {
   const s = await server(true);
   const ref = await reference404(s.port);
   const before = JSON.stringify(await s.log.readSince(null));
   const valid = (await signed(PATH))[SIGNATURE_HEADER] ?? '';
   const Q = `${PATH}?since=permissions%3A1`;
   const cases: readonly (readonly [string, string, string, Record<string, string | string[]> | undefined])[] = [
-    ['sin header', 'GET', PATH, undefined],
-    ['header vacío', 'GET', PATH, { [SIGNATURE_HEADER]: '' }],
-    ['header viejo', 'GET', PATH, { 'x-secret-service': TEST_SECRET }],
+    ['no header', 'GET', PATH, undefined],
+    ['empty header', 'GET', PATH, { [SIGNATURE_HEADER]: '' }],
+    ['old header', 'GET', PATH, { 'x-secret-service': TEST_SECRET }],
     ['uppercase', 'GET', PATH, { [SIGNATURE_HEADER]: valid.toUpperCase() }],
-    ['f de 63', 'GET', PATH, { [SIGNATURE_HEADER]: valid.slice(0, -1) }],
+    ['63-char f', 'GET', PATH, { [SIGNATURE_HEADER]: valid.slice(0, -1) }],
     ['repeated', 'GET', PATH, { [SIGNATURE_HEADER]: [valid, valid] }],
-    ['otro secreto', 'GET', PATH, await signed(PATH, { secret: 'secret-incorrect' })],
-    ['firma de la ruta sin query mandada con query', 'GET', Q, await signed(PATH)],
-    ['firma con query mandada sin query', 'GET', PATH, await signed(Q)],
-    ['firma de otra ruta', 'GET', PATH, await signed('/internal/requests/P-0003/summary')],
+    ['other secret', 'GET', PATH, await signed(PATH, { secret: 'secret-incorrect' })],
+    ['path signature without query sent with query', 'GET', Q, await signed(PATH)],
+    ['signature with query sent without query', 'GET', PATH, await signed(Q)],
+    ['signature of another path', 'GET', PATH, await signed('/internal/requests/P-0003/summary')],
     ['expired', 'GET', PATH, await signed(PATH, { t: now() - 65 })],
-    ['del futuro', 'GET', PATH, await signed(PATH, { t: now() + 65 })],
-    ['POST con firma de GET', 'POST', PATH, await signed(PATH)], ['PUT con firma de GET', 'PUT', PATH, await signed(PATH)], ['DELETE con firma de GET', 'DELETE', PATH, await signed(PATH)],
-    ['POST con firma de POST', 'POST', PATH, await signed(PATH, { method: 'POST' })], ['PUT con firma de PUT', 'PUT', PATH, await signed(PATH, { method: 'PUT' })], ['DELETE con firma de DELETE', 'DELETE', PATH, await signed(PATH, { method: 'DELETE' })],
-    ['barra final', 'GET', `${PATH}/`, await signed(`${PATH}/`)], ['ruta casi igual', 'GET', `${PATH}x`, await signed(`${PATH}x`)],
-    ['otro prefijo', 'GET', '/internal/permissions', await signed('/internal/permissions')],
+    ['from the future', 'GET', PATH, await signed(PATH, { t: now() + 65 })],
+    ['POST with GET signature', 'POST', PATH, await signed(PATH)], ['PUT with GET signature', 'PUT', PATH, await signed(PATH)], ['DELETE with GET signature', 'DELETE', PATH, await signed(PATH)],
+    ['POST with POST signature', 'POST', PATH, await signed(PATH, { method: 'POST' })], ['PUT with PUT signature', 'PUT', PATH, await signed(PATH, { method: 'PUT' })], ['DELETE with DELETE signature', 'DELETE', PATH, await signed(PATH, { method: 'DELETE' })],
+    ['trailing slash', 'GET', `${PATH}/`, await signed(`${PATH}/`)], ['near-identical path', 'GET', `${PATH}x`, await signed(`${PATH}x`)],
+    ['other prefix', 'GET', '/internal/permissions', await signed('/internal/permissions')],
   ];
   for (const [d, method, path, headers] of cases) {
     equalTo404(await request(s.port, { method, path, headers }), ref, d);
@@ -117,7 +117,7 @@ test('CA-H18: sin firma, mal formada, repetida, de otro secreto, ruta o método,
   assert.deepEqual(s.notices, []);
 });
 
-test('CA-H18: una firma de hace 55 s o para dentro de 55 s da 200', async () => {
+test('CA-H18: a signature from 55 s ago or 55 s ahead gives 200', async () => {
   const s = await server(true);
   for (const t of [now() - 55, now() + 55]) {
     const r = await request(s.port, { path: PATH, headers: await signed(PATH, { t }) });
@@ -126,12 +126,12 @@ test('CA-H18: una firma de hace 55 s o para dentro de 55 s da 200', async () => 
   assert.deepEqual(s.notices, []);
 });
 
-test('CA-H21: sin interno en Dependencias, el endpoint de hechos da el 404 aun con firma válida, y /pedidos/* también', async () => {
+test('CA-H21: without internal in Dependencies, the events endpoint gives the 404 even with a valid signature, and so does /requests/*', async () => {
   const s = await server(false);
   const ref = await reference404(s.port);
   const before = JSON.stringify(await s.log.readSince(null));
-  equalTo404(await request(s.port, { path: PATH, headers: await signed(PATH) }), ref, 'con firma válida');
-  equalTo404(await request(s.port, { path: PATH }), ref, 'sin firma');
+  equalTo404(await request(s.port, { path: PATH, headers: await signed(PATH) }), ref, 'with valid signature');
+  equalTo404(await request(s.port, { path: PATH }), ref, 'no signature');
   assert.equal(JSON.stringify(await s.log.readSince(null)), before);
   equalTo404(await request(s.port, { path: '/requests/P-0003/status', headers: { 'x-user': 'ana' } }), ref, 'status');
   assert.deepEqual(s.notices, []);
@@ -144,7 +144,7 @@ async function serverWithLog() {
   return { s, d };
 }
 
-test('personas: con firma válida devuelve el registro de personas y roles, que valida respuestaPersonas, sin dejar hecho', async () => {
+test('people: with a valid signature returns the registry of people and roles, which peopleResponse validates, leaving no event', async () => {
   const { s, d } = await serverWithLog();
   const r = await request(s.port, { path: PEOPLE_PATH, headers: await signed(PEOPLE_PATH) });
   assert.equal(r.status, 200);
@@ -157,14 +157,14 @@ test('personas: con firma válida devuelve el registro de personas y roles, que 
   assert.deepEqual(l.kind === 'ok' ? l.events : 'invalid_cursor', []);
 });
 
-test('personas: sin firma, firma de otra ruta, con query, POST o sin interno, el 404 de siempre', async () => {
+test('people: no signature, signature of another path, with query, POST or no internal gives the usual 404', async () => {
   const { s } = await serverWithLog();
   const ref = await reference404(s.port);
-  equalTo404(await request(s.port, { path: PEOPLE_PATH }), ref, 'sin firma');
-  equalTo404(await request(s.port, { path: PEOPLE_PATH, headers: await signed(EVENTS_PATH) }), ref, 'firma de otra ruta');
-  equalTo404(await request(s.port, { path: `${PEOPLE_PATH}?x=1`, headers: await signed(`${PEOPLE_PATH}?x=1`) }), ref, 'con query');
+  equalTo404(await request(s.port, { path: PEOPLE_PATH }), ref, 'no signature');
+  equalTo404(await request(s.port, { path: PEOPLE_PATH, headers: await signed(EVENTS_PATH) }), ref, 'signature of another path');
+  equalTo404(await request(s.port, { path: `${PEOPLE_PATH}?x=1`, headers: await signed(`${PEOPLE_PATH}?x=1`) }), ref, 'with query');
   equalTo404(await request(s.port, { method: 'POST', path: PEOPLE_PATH, headers: await signed(PEOPLE_PATH, { method: 'POST' }) }), ref, 'POST');
   const without = await launch(fictitiousDeps().deps);
   closures.push(() => without.close());
-  equalTo404(await request(without.port, { path: PEOPLE_PATH, headers: await signed(PEOPLE_PATH) }), await reference404(without.port), 'sin interno');
+  equalTo404(await request(without.port, { path: PEOPLE_PATH, headers: await signed(PEOPLE_PATH) }), await reference404(without.port), 'no internal');
 });

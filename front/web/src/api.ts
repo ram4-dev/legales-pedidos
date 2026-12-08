@@ -1,11 +1,11 @@
 export interface PublicUser { readonly id: string; readonly name: string; readonly role: string; readonly task?: string }
 export interface Response { readonly status: number; readonly body: unknown }
 
-// Identidad elegida: la única que el navegador manda en X-User.
+// The chosen identity: the only one the browser sends in X-User.
 let identity: string | null = null;
 export const setIdentity = (id: string | null): void => { identity = id; };
 
-// Un error de red da {status: 0}; la vista muestra «No se pudo conectar con el servidor».
+// A network error gives {status: 0}; the view shows "Could not connect to the server".
 export async function request(method: string, path: string, body?: unknown): Promise<Response> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (identity !== null) headers['X-User'] = identity;
@@ -22,7 +22,7 @@ export async function request(method: string, path: string, body?: unknown): Pro
   }
 }
 
-// Baja un archivo con la misma identidad (X-User) y lo guarda con el nombre que manda el servidor.
+// Downloads a file with the same identity (X-User) and saves it under the name the server sends.
 export async function download(path: string, byDefault: string): Promise<number> {
   try {
     const r = await fetch(path, { headers: identity === null ? {} : { 'X-User': identity } });
@@ -41,14 +41,14 @@ export async function download(path: string, byDefault: string): Promise<number>
   }
 }
 
-// La entrega viaja como adjunto de la respuesta al hilo.
+// The delivery travels as an attachment of the reply in the thread.
 export const downloadDelivery = (requestId: string): Promise<number> => download(`/api/deliveries/${encodeURIComponent(requestId)}`, requestId);
-// Un adjunto del pedido: solo lo baja quien lo tomó.
+// An attachment of the request: only whoever took it can download it.
 export const downloadAttachment = (requestId: string, index: number, name: string): Promise<number> =>
   download(`/api/attachments/${encodeURIComponent(requestId)}/${index}`, name);
 
-// El mensaje tal como quedó en el buzón simulado de quien lo mandó (solo esa persona lo recibe).
-// Formato: «Asunto:» y «Adjuntos:» opcionales, una línea vacía y el texto.
+// The message as it was stored in the sender's simulated mailbox (only that person gets it).
+// Format: optional `Asunto:` (subject) and `Adjuntos:` (attachments) headers, a blank line and the text. app writes these header names.
 export interface SentText { readonly subject?: string; readonly attachments: readonly string[]; readonly body: string }
 const texts = new Map<string, SentText>();
 export async function sentText(message: string): Promise<SentText | undefined> {
@@ -76,7 +76,7 @@ export async function sentText(message: string): Promise<SentText | undefined> {
   }
 }
 
-// Archivos elegidos en el navegador, listos para mandar en el JSON del mensaje.
+// Files chosen in the browser, ready to send in the message JSON.
 export interface ChosenFile { readonly name: string; readonly mimeType: string; readonly base64: string; readonly bytes: number }
 export async function readFile(f: File): Promise<ChosenFile> {
   const b = new Uint8Array(await f.arrayBuffer());

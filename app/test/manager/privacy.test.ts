@@ -16,7 +16,7 @@ const KEYS: Readonly<Record<string, readonly string[]>> = {
   completed: BASE,
 };
 
-test('los hechos de ejecutar tienen exactamente las claves de su acción y ninguna de contenido', async () => {
+test('events from run have exactly the keys of their action and no content keys', async () => {
   const g = createManager();
   const p = { commandId: 'r1', requestId: 'P-0042' } as const;
   const commands: readonly ManagerCommand[] = [
@@ -38,13 +38,13 @@ test('los hechos de ejecutar tienen exactamente las claves de su acción y ningu
   assert.deepEqual([...actions].sort(), Object.keys(KEYS).sort());
 });
 
-test('los hechos de leerDesde tienen exactamente las claves de su acción y ninguna de contenido', async () => {
+test('events from readSince have exactly the keys of their action and no content keys', async () => {
   const r = await createManager().readSince(null);
   assert.equal(r.kind, 'ok');
   if (r.kind !== 'ok') return;
   assert.ok(r.events.length > 0);
   for (const h of r.events) {
     assert.deepEqual(Object.keys(h).sort(), [...(KEYS[h.action] ?? []), 'id'].sort(), h.id);
-    for (const k of CONTENT_KEYS) assert.equal(k in h, false, `${h.id} tiene ${k}`);
+    for (const k of CONTENT_KEYS) assert.equal(k in h, false, `${h.id} has ${k}`);
   }
 });

@@ -14,19 +14,19 @@ import { MISSING, errorText, statusText } from '@/texts.ts';
 
 interface Status { readonly id: string; readonly status?: string; readonly assignee?: string | null; readonly missing?: readonly string[] }
 
-// Lo último que Legales le pidió al solicitante sobre un pedido, y el último mensaje propio de ese hilo para responderlo.
+// The last thing Legal asked the requester about a request, and the requester's last message in that thread, to reply to it.
 interface Thread { readonly title: string; readonly message: string; readonly replyTo?: { readonly id: string; readonly channel: string } }
 
-// Borrador de la respuesta: una línea con la etiqueta que el Intake lee por cada dato que se escribe como «Etiqueta: valor».
+// Reply draft: one line per field written as `Label: value`, with the label the Intake reads. The labels stay in Spanish because the Intake parses Spanish.
 const RESPONSE_LABEL: Readonly<Record<string, string>> = {
   counterparty: 'Contraparte: ', purpose: 'Propósito: ', service_scope: 'Objeto del servicio: ', term: 'Plazo: ',
 };
 const draft = (missing: readonly string[]): string => missing.flatMap((f) => (RESPONSE_LABEL[f] === undefined ? [] : [RESPONSE_LABEL[f]])).join('\n');
 
 const missingText = (missing: readonly string[] | undefined): string =>
-  missing === undefined || missing.length === 0 ? 'Nada' : missing.map((f) => MISSING[f] ?? f).join(', ');
+  missing === undefined || missing.length === 0 ? 'Nothing' : missing.map((f) => MISSING[f] ?? f).join(', ');
 
-// Cada pedido se pide por GET /pedidos/{id}/estado: la pantalla muestra lo que el servidor deja ver.
+// Each request is fetched with GET /requests/{id}/status: the screen shows what the server lets it see.
 async function readStatus(id: string): Promise<{ status: number; summary?: Status }> {
   const r = await request('GET', `/requests/${encodeURIComponent(id)}/status`);
   return r.status === 200 && isObject(r.body) ? { status: 200, summary: r.body as unknown as Status } : { status: r.status };
@@ -34,7 +34,7 @@ async function readStatus(id: string): Promise<{ status: number; summary?: Statu
 
 function RequestCard({ e, users, testid, thread, onReply, own = false }: { e: Status; users: readonly PublicUser[]; testid?: string; thread?: Thread; onReply?: () => void; own?: boolean }): React.ReactElement {
   const name = e.assignee === undefined || e.assignee === null
-    ? 'Sin responsable'
+    ? 'No assignee'
     : (users.find((u) => u.id === e.assignee)?.name ?? e.assignee);
   const missing = e.missing ?? [];
   const incomplete = e.status === 'incomplete' && missing.length > 0;
@@ -46,18 +46,18 @@ function RequestCard({ e, users, testid, thread, onReply, own = false }: { e: St
       </CardHeader>
       <CardContent className="grid gap-4">
         <dl className="grid grid-cols-2 gap-4">
-          <Data label="Responsable" field="assignee">{name}</Data>
-          <Data label="Falta" field="missing">{missingText(e.missing)}</Data>
+          <Data label="Assignee" field="assignee">{name}</Data>
+          <Data label="Missing" field="missing">{missingText(e.missing)}</Data>
         </dl>
         {incomplete ? (
           <div data-testid="request-notice" className="bg-amber-soft text-amber grid gap-3 rounded-lg px-3 py-2.5 text-sm">
             <p className="flex gap-2">
               <MailWarning className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span className="font-medium">{`Legales necesita: ${missingText(missing)}`}</span>
+              <span className="font-medium">{`Legal needs: ${missingText(missing)}`}</span>
             </p>
             {thread !== undefined && onReply !== undefined ? (
               <Button size="sm" className="justify-self-start" data-testid={`reply-${e.id}`} onClick={onReply}>
-                <Reply aria-hidden="true" />Responder
+                <Reply aria-hidden="true" />Reply
               </Button>
             ) : null}
           </div>
@@ -66,14 +66,14 @@ function RequestCard({ e, users, testid, thread, onReply, own = false }: { e: St
           <ActionButton size="sm" variant="outline" className="justify-self-start" data-testid={`download-${e.id}`} onAction={async () => {
             const s = await downloadDelivery(e.id);
             if (s !== 200) showMessage(statusText(s), true);
-          }}><Download aria-hidden="true" />Descargar</ActionButton>
+          }}><Download aria-hidden="true" />Download</ActionButton>
         ) : null}
       </CardContent>
     </Card>
   );
 }
 
-// Responder es mandar un mensaje más en el mismo hilo, como contestar el correo: el Intake lo lee igual que cualquier otro.
+// Replying is sending one more message in the same thread, like answering an email: the Intake reads it like every other message.
 function ReplyDialog({ request, thread, onClose, onFinish }: { request: Status | null; thread: Thread | undefined; onClose: () => void; onFinish: () => Promise<void> }): React.ReactElement {
   const [text, setText] = React.useState('');
   const [error, setError] = React.useState('');
@@ -86,7 +86,7 @@ function ReplyDialog({ request, thread, onClose, onFinish }: { request: Status |
     if (r.status === 200) {
       onClose();
       await onFinish();
-      showMessage(`Respuesta enviada: ${request.id}`);
+      showMessage(`Reply sent: ${request.id}`);
       return;
     }
     const key = isObject(r.body) ? r.body['error'] : undefined;
@@ -97,13 +97,13 @@ function ReplyDialog({ request, thread, onClose, onFinish }: { request: Status |
     <Dialog open={request !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent data-testid="reply-dialog" className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{thread?.title ?? `Responder ${request?.id ?? ''}`}</DialogTitle>
-          <DialogDescription className="sr-only">{`Respuesta en el hilo de ${request?.id ?? 'tu pedido'}`}</DialogDescription>
+          <DialogTitle>{thread?.title ?? `Reply to ${request?.id ?? ''}`}</DialogTitle>
+          <DialogDescription className="sr-only">{`Reply in the thread of ${request?.id ?? 'your request'}`}</DialogDescription>
         </DialogHeader>
         {thread === undefined ? null : (
           <blockquote data-testid="reply-message-legal" className="bg-muted/60 border-border rounded-xl border-l-4 p-3 text-sm whitespace-pre-line">{thread.message}</blockquote>
         )}
-        <Field id="reply-text" label="Tu respuesta">
+        <Field id="reply-text" label="Your reply">
           <Textarea
             id="reply-text" data-testid="reply-text" rows={5} value={text}
             onChange={(ev) => { setText(ev.target.value); }}
@@ -112,8 +112,8 @@ function ReplyDialog({ request, thread, onClose, onFinish }: { request: Status |
         </Field>
         {error === '' ? null : <p data-testid="reply-error" role="alert" className="text-destructive text-sm font-medium">{error}</p>}
         <DialogFooter>
-          <Button variant="outline" type="button" onClick={onClose}>Cancelar</Button>
-          <ActionButton data-testid="reply-send" onAction={send}><Send aria-hidden="true" />Enviar</ActionButton>
+          <Button variant="outline" type="button" onClick={onClose}>Cancel</Button>
+          <ActionButton data-testid="reply-send" onAction={send}><Send aria-hidden="true" />Send</ActionButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -136,7 +136,7 @@ export function MyRequestsView({ users }: { users: readonly PublicUser[] }): Rea
       if (e.summary !== undefined) list.push(e.summary);
     }
     setRequests(list);
-    // El último pedido de datos pendiente de cada pedido y el último mensaje propio de ese hilo.
+    // The last pending data request for each request, and the requester's last message in that thread.
     const [notices, sent] = await Promise.all([request('GET', '/api/notifications'), request('GET', '/api/simulator/sent')]);
     const fresh = new Map<string, Thread>();
     const own = Array.isArray(sent.body) ? (sent.body as unknown[]).filter(isObject) : [];
@@ -168,16 +168,16 @@ export function MyRequestsView({ users }: { users: readonly PublicUser[] }): Rea
   return (
     <section data-testid="view-my-requests" className="grid gap-6">
       <Heading
-        title="Mis pedidos"
-        {...(incomplete === 0 ? {} : { description: `${incomplete} ${incomplete === 1 ? 'wait' : 'wait'} tu respuesta` })}
+        title="My requests"
+        {...(incomplete === 0 ? {} : { description: `${incomplete} ${incomplete === 1 ? 'request awaits' : 'requests await'} your reply` })}
       />
       <div data-testid="my-requests">
         {requests === null ? null : requests.length === 0 ? (
           <Empty className="border border-dashed">
             <EmptyHeader>
               <EmptyMedia variant="icon"><Inbox aria-hidden="true" /></EmptyMedia>
-              <EmptyTitle data-testid="my-requests-empty">Sin pedidos</EmptyTitle>
-              <EmptyDescription><a href="#simulator" className="text-primary font-medium underline underline-offset-4">Mandá uno</a></EmptyDescription>
+              <EmptyTitle data-testid="my-requests-empty">No requests</EmptyTitle>
+              <EmptyDescription><a href="#simulator" className="text-primary font-medium underline underline-offset-4">Send one</a></EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -194,13 +194,13 @@ export function MyRequestsView({ users }: { users: readonly PublicUser[] }): Rea
 
       <section className="grid gap-4 border-t pt-6">
         <header>
-          <h3 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Search className="text-muted-foreground size-4" aria-hidden="true" />Buscar por ID</h3>
+          <h3 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Search className="text-muted-foreground size-4" aria-hidden="true" />Search by ID</h3>
         </header>
         <form className="grid items-end gap-3 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={(ev) => { ev.preventDefault(); }}>
-          <Field id="search-id" label="ID del pedido">
+          <Field id="search-id" label="Request ID">
             <Input id="search-id" data-testid="search-id" placeholder="P-0007…" autoComplete="off" spellCheck={false} value={searched} onChange={(ev) => { setSearched(ev.target.value); }} />
           </Field>
-          <ActionButton type="submit" data-testid="search-send" variant="secondary" onAction={search}>Buscar</ActionButton>
+          <ActionButton type="submit" data-testid="search-send" variant="secondary" onAction={search}>Search</ActionButton>
         </form>
         <div data-testid="search-result" className="sm:max-w-xl">
           {result === null ? null : typeof result === 'string'

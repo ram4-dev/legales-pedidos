@@ -2,20 +2,20 @@ import type { PubSubMessage, Subscriber } from '../../src/intake/sources/gmail-n
 
 export const TEST_TOPIC = 'projects/test-project/topics/test-topic';
 
-// emailAddress por defecto 'legales@empresa.test'; `crudo` es el `data` tal cual (para avisos ilegibles).
+// emailAddress defaults to 'legales@empresa.test'; `raw` is the `data` as is (for unreadable notices).
 export type TestNotice = { historyId: string | number; emailAddress?: string } | { raw: string };
 
-// Suscripción en memoria con la semántica de Pub/Sub que usa el ciclo (05 §9.1): lo entregado queda «en vuelo»
-// hasta el ack, y lo que no se confirma se puede reentregar.
+// In-memory subscription with the Pub/Sub semantics the loop uses (05 §9.1): what is delivered stays "in flight"
+// until the ack, and what is not acked can be redelivered.
 export class FakeSubscriber implements Subscriber {
-  beforePull: ((n: number) => void) | null = null;   // n = número de llamada a pull (desde 1)
-  max: number[] = [];                             // el `max` de cada pull
-  signals: AbortSignal[] = [];                        // la señal que recibió cada pull
-  acks: string[][] = [];                              // ids de cada ack exitoso
-  failures: { pull: Error[]; ack: Error[] } = { pull: [], ack: [] };   // la próxima llamada saca el primero y lo lanza
+  beforePull: ((n: number) => void) | null = null;   // n = pull call number (from 1)
+  max: number[] = [];                             // the `max` of each pull
+  signals: AbortSignal[] = [];                        // the signal each pull received
+  acks: string[][] = [];                              // ids of each successful ack
+  failures: { pull: Error[]; ack: Error[] } = { pull: [], ack: [] };   // the next call takes the first one and throws it
   #log: string[];
   #queue: PubSubMessage[] = [];
-  #enVuelo = new Map<string, string>();               // ackId -> data
+  #inFlight = new Map<string, string>();               // ackId -> data
   #next = 0;
   #pulls = 0;
 
@@ -32,21 +32,21 @@ export class FakeSubscriber implements Subscriber {
     return ackId;
   }
 
-  // Lo que está en vuelo sin confirmar vuelve al principio de la cola, con ackId nuevo.
+  // Whatever is in flight and not acked goes back to the front of the queue, with a new ackId.
   redeliver(): void {
-    const round = [...this.#enVuelo.values()].map((data) => ({ ackId: this.#newAckId(), data }));
-    this.#enVuelo.clear();
+    const round = [...this.#inFlight.values()].map((data) => ({ ackId: this.#newAckId(), data }));
+    this.#inFlight.clear();
     this.#queue.unshift(...round);
   }
 
   get pending(): number {
-    return this.#queue.length + this.#enVuelo.size;
+    return this.#queue.length + this.#inFlight.size;
   }
 
   async pull(max: number, signal: AbortSignal): Promise<PubSubMessage[]> {
     signal.throwIfAborted();
     this.#pulls += 1;
-    if (this.#pulls > 2000) throw new Error('bucle sin fin');
+    if (this.#pulls > 2000) throw new Error('endless loop');
     this.#log.push('pull');
     this.max.push(max);
     this.signals.push(signal);
@@ -55,7 +55,7 @@ export class FakeSubscriber implements Subscriber {
     const failure = this.failures.pull.shift();
     if (failure !== undefined) throw failure;
     const delivered = this.#queue.splice(0, max);
-    for (const m of delivered) this.#enVuelo.set(m.ackId, m.data);
+    for (const m of delivered) this.#inFlight.set(m.ackId, m.data);
     return delivered;
   }
 
@@ -64,7 +64,7 @@ export class FakeSubscriber implements Subscriber {
     if (failure !== undefined) throw failure;
     this.#log.push(`ack ${ackIds.join(',')}`);
     this.acks.push([...ackIds]);
-    for (const id of ackIds) this.#enVuelo.delete(id);
+    for (const id of ackIds) this.#inFlight.delete(id);
   }
 
   #newAckId(): string {
@@ -77,11 +77,11 @@ export interface FakeClock {
   now(): number;
   wait(ms: number, signal?: AbortSignal): Promise<void>;
   waits: number[];
-  onWait: ((n: number) => void) | null;   // n = cantidad de esperas hasta ahora
+  onWait: ((n: number) => void) | null;   // n = number of waits so far
   advance(ms: number): void;
 }
 
-// Reloj a mano: el tiempo solo avanza con `esperar` y `avanzar`, y ningún test duerme.
+// Manual clock: time only moves with `wait` and `advance`, and no test sleeps.
 export function fakeClock(start = Date.UTC(2026, 11, 6, 10, 0, 0)): FakeClock {
   let t = start;
   const clock: FakeClock = {
@@ -93,7 +93,7 @@ export function fakeClock(start = Date.UTC(2026, 11, 6, 10, 0, 0)): FakeClock {
       signal?.throwIfAborted();
       clock.waits.push(ms);
       t += ms;
-      if (clock.waits.length > 2000) throw new Error('bucle sin fin');
+      if (clock.waits.length > 2000) throw new Error('endless loop');
       clock.onWait?.(clock.waits.length);
       signal?.throwIfAborted();
     },

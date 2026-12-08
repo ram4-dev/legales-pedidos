@@ -7,26 +7,26 @@ import type { User, UserId } from './people.ts';
 import { REQUEST_STATUSES, FIELD_NAMES, TRACKS } from './vocabulary.ts';
 import type { Missing } from './vocabulary.ts';
 
-export const SIGNATURE_HEADER = 'x-service-signature';       // en minúsculas, como lo da node:http
-export const SIGNATURE_WINDOW_S = 60;                       // segundos aceptados hacia atrás y hacia adelante
-export const SECRET_ENV = 'SERVICES_SECRET';     // mismo nombre de variable en los dos servicios
+export const SIGNATURE_HEADER = 'x-service-signature';       // lowercase, as node:http gives it
+export const SIGNATURE_WINDOW_S = 60;                       // seconds accepted backward and forward
+export const SECRET_ENV = 'SERVICES_SECRET';     // same variable name in both services
 export const EVENTS_PATH = '/internal/permissions/events';
 export const eventsPath = (since: Cursor | null): string => (since === null ? EVENTS_PATH : `${EVENTS_PATH}?since=${encodeURIComponent(since)}`);
 export const VISIBLE_PATH = '/internal/permissions/visible';
 export const ACCESS_PATH = '/internal/permissions/access';
 export const FIELDS_PATH = '/internal/permissions/fields';
-export const PEOPLE_PATH = '/internal/permissions/people';   // GET firmado: el registro de personas y roles, para app
-export const QUERY_CAP = 1024 * 1024;                          // bytes del cuerpo de una consulta; más, el 404
+export const PEOPLE_PATH = '/internal/permissions/people';   // signed GET: the registry of people and roles, for app
+export const QUERY_CAP = 1024 * 1024;                          // bytes of a query body; more gets the 404
 
-// El contrato entre app y la API de permisos: rutas, firma y la forma de cada pregunta y respuesta.
-// Lo importan los dos servicios; ninguno importa código del otro.
+// The contract between app and the permissions API: paths, signature and the shape of each query and response.
+// Both services import it; neither imports code from the other.
 
 function object(x: unknown): Record<string, unknown> | undefined {
   return typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : undefined;
 }
 const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const integer = (v: unknown, min: number): number | undefined => (typeof v === 'number' && Number.isSafeInteger(v) && v >= min ? v : undefined);
-// Mismo formato de ID que exigen el Intake y las rutas públicas de app.
+// Same ID format the Intake and app's public routes require.
 const REQUEST_ID = /^P-\d{4,}$/;
 const parseRequestId = (v: unknown): string | undefined => { const t = text(v); return t !== undefined && REQUEST_ID.test(t) ? t : undefined; };
 
@@ -117,7 +117,7 @@ export type SignatureVerification = 'valid' | 'invalid';
 const SIGNATURE_FORMAT = /^t=([1-9]\d{0,11}),f=([0-9a-f]{64})$/;
 const signedText = (method: string, path: string, t: number, bodyHash?: string): string =>
   bodyHash === undefined ? `v1\n${method}\n${path}\n${t}` : `v2\n${method}\n${path}\n${t}\n${bodyHash}`;
-// new Uint8Array(cuerpo) copia a un Uint8Array<ArrayBuffer>, que es lo que pide subtle.digest en los tipos de TS 7.
+// new Uint8Array(body) copies into a Uint8Array<ArrayBuffer>, which is what subtle.digest wants in the TS 7 types.
 const hashOf = async (body: Uint8Array): Promise<string> => hex(await crypto.subtle.digest('SHA-256', new Uint8Array(body)));
 const secondsNow = (): number => Math.floor(Date.now() / 1000);
 const hmacKey = (secret: string, usage: 'sign' | 'verify'): Promise<CryptoKey> =>
@@ -129,13 +129,13 @@ function hexBytes(h: string): Uint8Array<ArrayBuffer> {
   return r;
 }
 
-// Con secreto vacío, importKey rechaza y la promesa también.
+// With an empty secret, importKey rejects and so does the promise.
 export async function signRequest(secret: string, method: string, path: string, t: number = secondsNow()): Promise<string> {
   const f = hex(await crypto.subtle.sign('HMAC', await hmacKey(secret, 'sign'), new TextEncoder().encode(signedText(method, path, t))));
   return `t=${t},f=${f}`;
 }
 
-// Nunca rechaza. La firma se verifica con subtle.verify (tiempo constante), sin calcular la esperada como texto.
+// Never rejects. The signature is checked with subtle.verify (constant time), without computing the expected one as text.
 export async function verifySignature(value: unknown, secret: string, method: string, path: string, now: number = secondsNow()): Promise<SignatureVerification> {
   if (typeof value !== 'string') return 'invalid';
   const m = SIGNATURE_FORMAT.exec(value);
@@ -149,14 +149,14 @@ export async function verifySignature(value: unknown, secret: string, method: st
   }
 }
 
-// Con secreto vacío, importKey rechaza y la promesa también.
+// With an empty secret, importKey rejects and so does the promise.
 export async function signWithBody(secret: string, method: string, path: string, body: Uint8Array, t: number = secondsNow()): Promise<string> {
   const text = signedText(method, path, t, await hashOf(body));
   const f = hex(await crypto.subtle.sign('HMAC', await hmacKey(secret, 'sign'), new TextEncoder().encode(text)));
   return `t=${t},f=${f}`;
 }
 
-// Nunca rechaza. Formato, ventana y subtle.verify igual que verificarFirma, sobre el texto v2 con el hash de los bytes recibidos.
+// Never rejects. Format, window and subtle.verify as in verifySignature, over the v2 text with the hash of the received bytes.
 export async function verifySignatureWithBody(value: unknown, secret: string, method: string, path: string, body: Uint8Array, now: number = secondsNow()): Promise<SignatureVerification> {
   if (typeof value !== 'string') return 'invalid';
   const m = SIGNATURE_FORMAT.exec(value);
@@ -171,10 +171,10 @@ export async function verifySignatureWithBody(value: unknown, secret: string, me
   }
 }
 
-// Ida: las arma app, las valida permisos.
+// Outbound: app builds them, permissions validates them.
 export interface VisibleQuery { readonly user: UserId | null; readonly summaries: readonly RequestSummary[] }
 export interface AccessQuery { readonly access: Access; readonly user: UserId | null; readonly summary: RequestSummary }
-// Un pedido consultado por ID. ficha null: el Gestor no lo tiene; igual se pregunta, para que quede el hecho de acceso.
+// A request looked up by ID. summary null: the Manager does not have it; we still ask, so the access event is recorded.
 export interface FieldQuery { readonly user: UserId | null; readonly requestId: string; readonly summary: RequestSummary | null }
 
 function ownSummary(x: unknown): RequestSummary | undefined {
@@ -213,10 +213,10 @@ export function fieldQuery(x: unknown): FieldQuery | undefined {
   return f === undefined ? undefined : { user, requestId, summary: f };
 }
 
-// Vuelta: las arma permisos, las valida app.
+// Return: permissions builds them, app validates them.
 export type VisibleResponse = { readonly kind: 'ok'; readonly visible: readonly VisibleDecision[] };
 export type AccessResponse = { readonly kind: 'allowed' } | { readonly kind: 'denied' };
-export type FieldResponse = { readonly kind: 'ok'; readonly fields: readonly VisibleField[] };   // vacío: no ve nada (el 404)
+export type FieldResponse = { readonly kind: 'ok'; readonly fields: readonly VisibleField[] };   // empty: sees nothing (the 404)
 
 export function visibleResponse(x: unknown, requested: readonly RequestSummary[]): VisibleResponse | undefined {
   const o = object(x);
@@ -232,7 +232,7 @@ export function visibleResponse(x: unknown, requested: readonly RequestSummary[]
     const id = text(e.id);
     const role = ROLES_ON_REQUEST.find((r) => r === e.role);
     const cs = map(e.fields, (c) => VISIBLE_FIELDS.find((k) => k === c));
-    if (id === undefined || !requests.has(id) || seen.has(id) || role === undefined || role === 'other_employee' || cs === undefined) return undefined;   // decidirVisibles nunca da otro_empleado
+    if (id === undefined || !requests.has(id) || seen.has(id) || role === undefined || role === 'other_employee' || cs === undefined) return undefined;   // decideVisible never returns other_employee
     if (cs.length === 0 || new Set<VisibleField>(cs).size !== cs.length) return undefined;
     seen.add(id);
     visible.push({ id, role, fields: cs });
@@ -255,7 +255,7 @@ export function fieldResponse(x: unknown): FieldResponse | undefined {
   return { kind: 'ok', fields: cs };
 }
 
-// El registro de personas: lo arma permisos, lo valida app. Clave por clave, sin nada extra.
+// The people registry: permissions builds it, app validates it. Key by key, nothing extra.
 export type PeopleResponse = { readonly kind: 'ok'; readonly people: readonly User[] };
 
 function person(x: unknown): User | undefined {

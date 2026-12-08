@@ -10,13 +10,13 @@ export const SUMMARIES: Readonly<Record<RequestStatus, RequestSummary>> = {
   },
   in_drafting: { id: 'P-0005', status: 'in_drafting', requesters: ['diego.alvarez@empresa.test'], assignee: 'julia', missing: [] },
   in_specialized_review: {
-    id: 'P-0006', status: 'in_specialized_review', requesters: ['sofia.paz@empresa.test'], assignee: null, missing: [],   // escalado por carla, en cola
+    id: 'P-0006', status: 'in_specialized_review', requesters: ['sofia.paz@empresa.test'], assignee: null, missing: [],   // escalated by carla, queued
   },
   ready_for_delivery: { id: 'P-0007', status: 'ready_for_delivery', requesters: ['martin.ruiz@empresa.test'], assignee: 'tomas', missing: [] },
   completed: { id: 'P-0008', status: 'completed', requesters: ['ana.torres@empresa.test'], assignee: 'pablo', missing: [] },
 };
 
-// La vida de P-0004 (nda de laura), por origen y en orden de cursor.
+// The life of P-0004 (laura's NDA), by source and in cursor order.
 export const EXAMPLE_EVENTS: readonly Event[] = [
   { id: 'intake:1', source: 'intake', at: '2026-12-01T09:00:00.000Z', requestId: 'P-0004', action: 'request_created', channel: 'email', type: 'nda', requester: 'laura.gomez@empresa.test' },
   { id: 'intake:2', source: 'intake', at: '2026-12-01T09:01:00.000Z', requestId: 'P-0004', action: 'incomplete_request', missing: ['counterparty'] },

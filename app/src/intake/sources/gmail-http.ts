@@ -6,10 +6,10 @@ import type { GmailClient, RawMessage, HistoryPage } from './gmail.ts';
 export const ATTEMPTS = 5;
 export const MAX_TIME_MS = 30_000;
 export type GmailErrorCode =
-  | 'network' | 'quota_or_server' | 'daily_quota'          // transitorios
+  | 'network' | 'quota_or_server' | 'daily_quota'          // transient
   | 'not_authorized' | 'invalid_refresh' | 'permission' | 'http';
 
-// El mensaje es solo código y estado: nunca lleva cuerpo, URL, tokens ni credenciales (05 §6).
+// The message is only code and status: it never carries body, URL, tokens or credentials (05 §6).
 export class GmailError extends Error {
   override name = 'GmailError';
   code: GmailErrorCode;
@@ -18,7 +18,7 @@ export class GmailError extends Error {
 
   constructor(code: GmailErrorCode, status: number | null) {
     super(`Gmail: ${code}` + (status === null ? '' : ` (HTTP ${status})`)
-      + (code === 'invalid_refresh' ? ': volvé a correr npm run authorize-gmail' : ''));
+      + (code === 'invalid_refresh' ? ': run npm run authorize-gmail again' : ''));
     this.code = code;
     this.status = status;
     this.transient = code === 'network' || code === 'quota_or_server' || code === 'daily_quota';
@@ -26,12 +26,12 @@ export class GmailError extends Error {
 }
 
 export interface HttpDependencies {
-  fetch?: typeof fetch;                                        // por defecto globalThis.fetch
-  wait?: (ms: number, signal?: AbortSignal) => Promise<void>; // por defecto setTimeout de node:timers/promises con { signal }
-  random?: () => number;                                         // por defecto Math.random
+  fetch?: typeof fetch;                                        // defaults to globalThis.fetch
+  wait?: (ms: number, signal?: AbortSignal) => Promise<void>; // defaults to setTimeout from node:timers/promises with { signal }
+  random?: () => number;                                         // defaults to Math.random
   signal?: AbortSignal;
-  attempts?: number;                                           // por defecto INTENTOS
-  maxTime?: number;                                       // ms por pedido; por defecto TIEMPO_MAXIMO_MS
+  attempts?: number;                                           // defaults to ATTEMPTS
+  maxTime?: number;                                       // ms per request; defaults to MAX_TIME_MS
 }
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -39,7 +39,7 @@ const URL_TOKEN = 'https://oauth2.googleapis.com/token';
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 const RATE_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded']);
 
-interface Response { status: number; body: unknown }   // cuerpo: JSON parseado, o undefined si no lo era
+interface Response { status: number; body: unknown }   // body: parsed JSON, or undefined if it was not JSON
 
 const object = (x: unknown): Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x) ? x as Record<string, unknown> : {};
@@ -47,7 +47,7 @@ const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 const texts = (x: unknown): string[] => list(x).filter((v): v is string => typeof v === 'string');
 const ok = (status: number) => status >= 200 && status < 300;
 
-// Los reasons de un error de Gmail (`error.errors[].reason`). Solo se usan para decidir; nunca se copian.
+// The reasons of a Gmail error (`error.errors[].reason`). Used only to decide; never copied.
 const reasons = (body: unknown): string[] =>
   list(object(object(body)['error'])['errors']).map((e) => object(e)['reason']).filter((r): r is string => typeof r === 'string');
 
@@ -58,15 +58,15 @@ export function createGmailClient(cred: Credentials, deps: HttpDependencies = {}
   const signal = deps.signal;
   const attempts = deps.attempts ?? ATTEMPTS;
   const maxTime = deps.maxTime ?? MAX_TIME_MS;
-  let access: string | null = null;   // access token: solo en este closure
+  let access: string | null = null;   // access token: only in this closure
 
-  function ifCut(): void {
+  function throwIfAborted(): void {
     if (signal?.aborted === true) throw signal.reason;
   }
 
-  // Un pedido. null = falló la red o venció el tiempo; un corte por la señal se relanza.
-  async function aRequest(url: string, init: RequestInit): Promise<Response | null> {
-    ifCut();
+  // One HTTP request. null = the network failed or the time ran out; an abort from the signal is rethrown.
+  async function send(url: string, init: RequestInit): Promise<Response | null> {
+    throwIfAborted();
     const time = AbortSignal.timeout(maxTime);
     let status: number;
     let text: string;
@@ -75,7 +75,7 @@ export function createGmailClient(cred: Credentials, deps: HttpDependencies = {}
       status = r.status;
       text = await r.text();
     } catch {
-      ifCut();
+      throwIfAborted();
       return null;
     }
     let body: unknown;
@@ -87,8 +87,8 @@ export function createGmailClient(cred: Credentials, deps: HttpDependencies = {}
     return { status, body };
   }
 
-  // Reintenta red y estados transitorios con backoff exponencial y jitter. El contador se comparte
-  // entre las vueltas de un mismo pedido (un 401 no consume intento).
+  // Retries network failures and transient statuses with exponential backoff and jitter. The counter is shared
+  // across the rounds of one request (a 401 does not use up an attempt).
   async function withRetries(
     run: () => Promise<Response | null>, byRate: boolean, used = { n: 0 },
   ): Promise<Response> {
@@ -100,7 +100,7 @@ export function createGmailClient(cred: Credentials, deps: HttpDependencies = {}
       used.n += 1;
       if (used.n >= attempts) throw r === null ? new GmailError('network', null) : new GmailError('quota_or_server', r.status);
       await wait(2 ** (used.n - 1) * 1000 + Math.floor(random() * 1000), signal);
-      ifCut();
+      throwIfAborted();
     }
   }
 
@@ -108,7 +108,7 @@ export function createGmailClient(cred: Credentials, deps: HttpDependencies = {}
     const body = new URLSearchParams({
       client_id: cred.clientId, client_secret: cred.clientSecret, refresh_token: cred.refreshToken, grant_type: 'refresh_token',
     });
-    const r = await withRetries(() => aRequest(URL_TOKEN, { method: 'POST', body: body }), false);
+    const r = await withRetries(() => send(URL_TOKEN, { method: 'POST', body: body }), false);
     const data = object(r.body);
     if (ok(r.status)) {
       const token = data['access_token'];
@@ -119,7 +119,7 @@ export function createGmailClient(cred: Credentials, deps: HttpDependencies = {}
     throw new GmailError('not_authorized', r.status);
   }
 
-  // GET a Gmail. Devuelve las respuestas 2xx y 404 (cada método decide qué significa el 404).
+  // GET to Gmail. Returns 2xx and 404 responses (each method decides what the 404 means).
   async function get(path: string, params: URLSearchParams): Promise<Response> {
     const query = params.toString();
     const url = `${API}${path}${query === '' ? '' : `?${query}`}`;
@@ -128,7 +128,7 @@ export function createGmailClient(cred: Credentials, deps: HttpDependencies = {}
     for (;;) {
       access ??= await exchange();
       const token = access;
-      const r = await withRetries(() => aRequest(url, { headers: { authorization: `Bearer ${token}` } }), true, used);
+      const r = await withRetries(() => send(url, { headers: { authorization: `Bearer ${token}` } }), true, used);
       if (ok(r.status) || r.status === 404) return r;
       if (r.status === 401) {
         if (refreshed) throw new GmailError('not_authorized', 401);
@@ -141,7 +141,7 @@ export function createGmailClient(cred: Credentials, deps: HttpDependencies = {}
     }
   }
 
-  // Un 2xx que no es JSON o al que le falta el campo usado es un error de protocolo.
+  // A 2xx that is not JSON or lacks the field we use is a protocol error.
   function textField(r: Response, field: string): string {
     const v = object(r.body)[field];
     if (r.body === undefined || typeof v !== 'string') throw new GmailError('http', r.status);
@@ -188,7 +188,7 @@ export function createGmailClient(cred: Credentials, deps: HttpDependencies = {}
     async rawMessage(id: string): Promise<RawMessage | null> {
       const r = await get(`/messages/${encodeURIComponent(id)}`, new URLSearchParams({ format: 'raw' }));
       if (r.status === 404) return null;
-      // Solo id, labelIds y raw: el snippet y el resto de la respuesta se descartan acá.
+      // Only id, labelIds and raw: the snippet and the rest of the response are discarded here.
       return { id: textField(r, 'id'), labelIds: texts(object(r.body)['labelIds']), raw: textField(r, 'raw') };
     },
   };

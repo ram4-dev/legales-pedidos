@@ -20,7 +20,7 @@ const token = () => json(200, { access_token: ACCESS, expires_in: 3599, token_ty
 const reasonBody = (status: number, reason: string) =>
   json(status, { error: { code: status, message: `${SUBJECT} ${SECRET}`, errors: [{ reason, message: SUBJECT }] } });
 
-// fetch falso: devuelve el paso n y anota cada pedido.
+// Fake fetch: returns step n and records each request.
 function script(steps: Step[]): { fetch: typeof fetch; requests: Request[] } {
   const requests: Request[] = [];
   const f: typeof fetch = async (entry, init) => {
@@ -32,7 +32,7 @@ function script(steps: Step[]): { fetch: typeof fetch; requests: Request[] } {
       signal: init?.signal ?? undefined,
     });
     const step = steps.shift();
-    if (step === undefined) throw new Error('guion agotado');
+    if (step === undefined) throw new Error('script exhausted');
     if (step instanceof Error) throw step;
     return typeof step === 'function' ? step() : step;
   };
@@ -54,7 +54,7 @@ function build(steps: Step[], extra: HttpDependencies = {}) {
 async function failure(p: Promise<unknown>, code: GmailErrorCode, message?: string): Promise<GmailError> {
   let error: GmailError | undefined;
   await assert.rejects(p, (e: unknown) => {
-    assert.ok(e instanceof GmailError, `se esperaba GmailError y llegó ${String(e)}`);
+    assert.ok(e instanceof GmailError, `expected GmailError, got ${String(e)}`);
     assert.equal(e.code, code);
     if (message !== undefined) assert.equal(e.message, message);
     error = e;
@@ -64,7 +64,7 @@ async function failure(p: Promise<unknown>, code: GmailErrorCode, message?: stri
   return error;
 }
 
-test('CA-G17: arma los pedidos a Gmail y al endpoint de token, reusa el access token y no propaga snippet', async () => {
+test('CA-G17: builds the requests to Gmail and the token endpoint, reuses the access token and does not pass on the snippet', async () => {
   const { client, requests } = build([
     token(),
     json(200, { emailAddress: 'legales@empresa.test', historyId: '1005' }),
@@ -122,7 +122,7 @@ test('CA-G17: arma los pedidos a Gmail y al endpoint de token, reusa el access t
   assert.equal(message?.url, `${API}/messages/a%2Fb?format=raw`);
 });
 
-test('CA-G17: sin pageToken ni nextPageToken no hay siguiente ni hayMas', async () => {
+test('CA-G17: without pageToken or nextPageToken there is no next and no hasMore', async () => {
   const { client, requests } = build([
     token(),
     json(200, { historyId: '1000' }),
@@ -134,7 +134,7 @@ test('CA-G17: sin pageToken ni nextPageToken no hay siguiente ni hayMas', async 
   assert.equal(new URL(requests[2]?.url ?? '').searchParams.get('maxResults'), '3');
 });
 
-test('CA-G18: 429, 5xx, 403 por tasa y errores de red se reintentan con backoff 1, 2, 4 y 8 s más jitter, hasta 5 intentos', async () => {
+test('CA-G18: 429, 5xx, rate-limit 403 and network errors are retried with 1, 2, 4 and 8 s backoff plus jitter, up to 5 attempts', async () => {
   const profile = () => json(200, { historyId: '1005' });
 
   const a = build([token(), json(429, {}), json(503, {}), profile()]);
@@ -182,15 +182,15 @@ test('CA-G18: 429, 5xx, 403 por tasa y errores de red se reintentan con backoff 
   assert.deepEqual(h.ms(), []);
 });
 
-test('CA-G18: el tiempo máximo por pedido es de 30 s', () => {
+test('CA-G18: the maximum time per request is 30 s', () => {
   assert.equal(MAX_TIME_MS, 30_000);
 });
 
-test('CA-G18: cada pedido lleva su propio tiempo máximo, que vence como error de red sin abortar la señal del proceso', async () => {
-  // fetch colgado: solo termina cuando se aborta su signal. La guarda (ms) evita colgar el test si no hay tiempo máximo.
+test('CA-G18: each request has its own maximum time, which expires as a network error without aborting the process signal', async () => {
+  // Hung fetch: it only ends when its signal aborts. The guard (ms) keeps the test from hanging if there is no maximum time.
   const hung = (signals: AbortSignal[]): typeof fetch => async (_entry, init) => {
     const s = init?.signal ?? undefined;
-    if (s === undefined || s === null) throw new Error('pedido sin signal');
+    if (s === undefined || s === null) throw new Error('request without signal');
     signals.push(s);
     return new Promise<Response>((ok, bad) => {
       const saves = setTimeout(() => ok(token()), 500);
@@ -211,17 +211,17 @@ test('CA-G18: cada pedido lleva su propio tiempo máximo, que vence como error d
     fetch: hung(withSignal), wait: async () => {}, attempts: 2, maxTime: 5, signal: process.signal,
   });
   await failure(b.currentHistoryId(), 'network', 'Gmail: network');
-  assert.equal(withSignal.length, 2, 'el tiempo vencido se reintenta');
+  assert.equal(withSignal.length, 2, 'the expired time is retried');
   for (const s of withSignal) {
     assert.notEqual(s, process.signal);
     assert.equal(s.aborted, true);
     assert.equal((s.reason as Error).name, 'TimeoutError');
   }
-  assert.notEqual(withSignal[0], withSignal[1], 'cada intento tiene su propio tiempo');
+  assert.notEqual(withSignal[0], withSignal[1], 'each attempt has its own time');
   assert.equal(process.signal.aborted, false);
 });
 
-test('CA-G18: una señal abortada corta sin reintentar', async () => {
+test('CA-G18: an aborted signal stops without retrying', async () => {
   const alreadyAborted = new AbortController();
   alreadyAborted.abort();
   const a = build([token()], { signal: alreadyAborted.signal });
@@ -257,7 +257,7 @@ test('CA-G18: una señal abortada corta sin reintentar', async () => {
   assert.equal(g.requests.length, 2);
 });
 
-test('CA-G19: 401 refresca una vez; invalid_grant da refresh_invalido; cuota diaria, permiso y otros 4xx no se reintentan; 404 según el método', async () => {
+test('CA-G19: 401 refreshes once; invalid_grant gives invalid_refresh; daily quota, permission and other 4xx are not retried; 404 depends on the method', async () => {
   const profile = () => json(200, { historyId: '1005' });
 
   const a = build([token(), json(401, {}), token(), profile()]);
@@ -314,7 +314,7 @@ test('CA-G19: 401 refresca una vez; invalid_grant da refresh_invalido; cuota dia
   await failure(noField.client.rawMessage('x'), 'http', 'Gmail: http (HTTP 200)');
 });
 
-test('CA-G20: los mensajes de GmailError son códigos de una lista cerrada sin cuerpo, token ni credenciales', async () => {
+test('CA-G20: GmailError messages are codes from a closed list with no body, token or credentials', async () => {
   const errors: GmailError[] = [];
   const sensitiveBody = { error: { message: `${SUBJECT} ${ID} ${SECRET} ${REFRESH} ${ACCESS}`, errors: [{ reason: 'oddReason', message: SUBJECT }] } };
 
@@ -326,7 +326,7 @@ test('CA-G20: los mensajes de GmailError son códigos de una lista cerrada sin c
 
   const refresh = build([json(400, { error: 'invalid_grant', error_description: `${SUBJECT} ${REFRESH}` })]);
   errors.push(await failure(refresh.client.currentHistoryId(), 'invalid_refresh',
-    'Gmail: invalid_refresh (HTTP 400): volvé a correr npm run authorize-gmail'));
+    'Gmail: invalid_refresh (HTTP 400): run npm run authorize-gmail again'));
 
   const odd = build([token(), json(409, sensitiveBody)]);
   errors.push(await failure(odd.client.currentHistoryId(), 'http', 'Gmail: http (HTTP 409)'));
@@ -338,8 +338,8 @@ test('CA-G20: los mensajes de GmailError son códigos de una lista cerrada sin c
   const forbidden = [SUBJECT, 'Acme', ID, SECRET, REFRESH, ACCESS, 'oddReason', 'googleapis', 'Bearer'];
   for (const e of errors) {
     for (const p of forbidden) {
-      assert.ok(!e.message.includes(p), `message «${e.message}» contiene «${p}»`);
-      assert.ok(!(e.stack ?? '').includes(p), `stack de «${e.message}» contiene «${p}»`);
+      assert.ok(!e.message.includes(p), `message "${e.message}" contains "${p}"`);
+      assert.ok(!(e.stack ?? '').includes(p), `stack of "${e.message}" contains "${p}"`);
     }
     assert.equal(e.cause, undefined);
     assert.equal(e.name, 'GmailError');

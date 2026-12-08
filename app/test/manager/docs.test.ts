@@ -6,32 +6,32 @@ const read = (rel: string): string => readFileSync(new URL(rel, import.meta.url)
 
 const row = (md: string, key: string): string => {
   const f = md.split(/\r?\n/).find((l) => l.startsWith(`| ${key} |`));
-  assert.ok(f, `falta la fila «${key}»`);
+  assert.ok(f, `missing row «${key}»`);
   return f;
 };
 
-test('CA-T31: el README raíz marca Triage como mock sin estado y el Gestor como en memoria', () => {
+test('CA-T31: the root README marks Triage as a stateless mock and the Manager as in memory', () => {
   const md = read('../../../README.md');
-  const i = md.indexOf('## Estructura del repo');
-  assert.ok(i >= 0, 'falta la sección «Estructura del repo»');
+  const i = md.indexOf('## Repo structure');
+  assert.ok(i >= 0, 'missing section «Repo structure»');
   const rest = md.slice(i + 1);
   const j = rest.indexOf('\n## ');
   const structure = j < 0 ? rest : rest.slice(0, j);
   assert.ok(structure.includes('src/triage/'));
   assert.ok(structure.includes('src/manager/'));
-  assert.ok(!structure.includes('(#21, pendiente)'));
-  assert.ok(row(md, 'Triage').includes('Mock sin estado en'), '«Triage» no dice «Mock sin estado en»');
-  assert.ok(row(md, 'Gestor de pedidos').includes('En memoria en'), '«Gestor de pedidos» no dice «En memoria en»');
+  assert.ok(!structure.includes('(#21, pending)'));
+  assert.ok(row(md, 'Triage').includes('Stateless mock in'), '«Triage» does not say «Stateless mock in»');
+  assert.ok(row(md, 'Request Manager').includes('In memory in'), '«Request Manager» does not say «In memory in»');
 });
 
-test('CA-T31: app/README.md explica el Triage y el Gestor', () => {
+test('CA-T31: app/README.md explains Triage and the Manager', () => {
   const md = read('../../README.md');
   for (const s of [
-    '## Triage', '## Gestor', 'CRITERIA_BY_TYPE', 'validar con Legales', 'createManager',
-    'mocks sin estado', 'datos ficticios fijos', 'run', 'summary', 'queue', 'readSince', 'createMockRepository',
+    '## Triage', '## Manager', 'CRITERIA_BY_TYPE', 'validate with Legal', 'createManager',
+    'stateless mocks', 'fixed fictitious data', 'run', 'summary', 'queue', 'readSince', 'createMockRepository',
     'createManagerInMemory', 'createRepositoryInMemory',
   ]) {
-    assert.ok(md.includes(s), `falta «${s}»`);
+    assert.ok(md.includes(s), `missing «${s}»`);
   }
-  assert.ok(!md.includes('queda pendiente'));
+  assert.ok(!md.includes('is still pending'));
 });

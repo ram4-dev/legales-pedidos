@@ -28,7 +28,7 @@ const build = async () => {
   return c;
 };
 
-test('registro del Gestor (mock): un pedido incompleto sale con el estado y lo que falta del Intake, sin responsable', async () => {
+test('Manager log (mock): an incomplete request comes out with the Intake status and missing fields, with no assignee', async () => {
   const c = await build();
   assert.deepEqual(await c.request('P-0001'), {
     id: 'P-0001', type: 'nda', referred: false, lastMessage: 'chat:1',
@@ -36,7 +36,7 @@ test('registro del Gestor (mock): un pedido incompleto sale con el estado y lo q
   });
 });
 
-test('registro del Gestor (mock): un pedido derivado sale con el estado y el responsable del Gestor', async () => {
+test('Manager log (mock): a referred request comes out with the Manager status and assignee', async () => {
   const c = await build();
   const p = await c.request('P-0002');
   assert.equal(p?.referred, true);
@@ -44,7 +44,7 @@ test('registro del Gestor (mock): un pedido derivado sale con el estado y el res
   assert.equal(p?.lastMessage, 'chat:7');
 });
 
-test('registro del Gestor (mock): pedidos() en orden de creación; un ID que no existe da undefined en todo', async () => {
+test('Manager log (mock): requests() in creation order; an unknown ID gives undefined everywhere', async () => {
   const c = await build();
   assert.deepEqual((await c.requests()).map((p) => p.id), ['P-0001', 'P-0002']);
   assert.equal(await c.request('P-0099'), undefined);
@@ -52,7 +52,7 @@ test('registro del Gestor (mock): pedidos() en orden de creación; un ID que no 
   assert.equal(await c.attachment('P-0099', 0), undefined);
 });
 
-test('registro del Gestor (mock): detalle y adjunto por posición, sin el sha256 en el detalle', async () => {
+test('Manager log (mock): detail and attachment by position, with no sha256 in the detail', async () => {
   const c = await build();
   assert.deepEqual(await c.detail('P-0002'), {
     content: { fields: { counterparty: 'Beta SRL', purpose: 'evaluar distribucion' }, versions: [] },
@@ -62,11 +62,11 @@ test('registro del Gestor (mock): detalle y adjunto por posición, sin el sha256
   assert.equal(await c.attachment('P-0002', 1), undefined);
 });
 
-test('registro del Gestor (mock): recibir guarda una copia; una nueva entrega la reemplaza sin cambiar el orden', async () => {
+test('Manager log (mock): receive stores a copy; a new delivery replaces it without changing the order', async () => {
   const c = await build();
   const changed = { ...INCOMPLETE, status: 'received' as const, missing: [], fields: { counterparty: 'Acme SA', purpose: 'evaluar integracion' } };
   c.receive(changed);
-  changed.fields.counterparty = 'other';   // la copia del Gestor no cambia si el que entregó modifica su objeto
+  changed.fields.counterparty = 'other';   // the Manager copy does not change if the sender modifies its object
   assert.deepEqual((await c.requests()).map((p) => p.id), ['P-0001', 'P-0002']);
   assert.equal((await c.request('P-0001'))?.summary.status, 'received');
   assert.equal((await c.detail('P-0001'))?.content.fields.counterparty, 'Acme SA');

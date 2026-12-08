@@ -4,7 +4,7 @@ import { CONTENT_KEYS, INTAKE_EVENT_KEYS, REQUEST_STATUSES, SUMMARIES, EXAMPLE_E
 import { USERS, userById } from '../fake-permissions.ts';
 import type { Event, ManagerEvent } from '../../src/contract/index.ts';
 
-test('CA-C9: USUARIOS tiene 5 solicitantes, 4 de Legales con su tarea y 1 empleado y 1 admin, con ids y emails únicos de empresa.test', () => {
+test('CA-C9: USERS has 5 requesters, 4 Legal people with their task, 1 employee and 1 admin, with unique ids and empresa.test emails', () => {
   assert.equal(USERS.length, 11);
   assert.equal(new Set(USERS.map((x) => x.id)).size, 11);
   assert.equal(new Set(USERS.map((x) => x.email)).size, 11);
@@ -22,14 +22,14 @@ test('CA-C9: USUARIOS tiene 5 solicitantes, 4 de Legales con su tarea y 1 emplea
   assert.deepEqual(admins.map((x) => [x.id, x.email]), [['irene', 'irene.blanco@empresa.test']]);
 });
 
-test('CA-C9: usuarioPorId encuentra a carla y devuelve undefined para un id desconocido', () => {
+test('CA-C9: userById finds carla and returns undefined for an unknown id', () => {
   const carla = userById('carla');
   assert.equal(carla?.id, 'carla');
   assert.equal(carla?.role, 'legal');
   assert.equal(userById('nobody'), undefined);
 });
 
-test('CA-C10: FICHAS tiene una ficha coherente por estado de pedido', () => {
+test('CA-C10: SUMMARIES has one consistent summary per request status', () => {
   assert.deepEqual(Object.keys(SUMMARIES).sort(), [...REQUEST_STATUSES].sort());
   const ids = REQUEST_STATUSES.map((e) => SUMMARIES[e].id);
   assert.deepEqual([...ids].sort(), ['P-0001', 'P-0002', 'P-0003', 'P-0004', 'P-0005', 'P-0006', 'P-0007', 'P-0008']);
@@ -48,17 +48,17 @@ test('CA-C10: FICHAS tiene una ficha coherente por estado de pedido', () => {
   }
 });
 
-test('CA-C10: HECHOS_EJEMPLO tiene cursores contiguos por origen, sin claves de contenido y con de/a encadenados', () => {
+test('CA-C10: EXAMPLE_EVENTS has contiguous cursors per source, no content keys and chained from/to', () => {
   for (const source of SOURCES) {
     const events = EXAMPLE_EVENTS.filter((h) => h.source === source);
-    assert.ok(events.length > 0, `sin hechos de ${source}`);
+    assert.ok(events.length > 0, `no events from ${source}`);
     events.forEach((h, i) => {
       assert.equal(cursorNumber(source, h.id), i + 1, h.id);
-      if (i > 0) assert.ok((events[i - 1]?.at ?? '') < h.at, `${h.id} no crece en el tiempo`);
+      if (i > 0) assert.ok((events[i - 1]?.at ?? '') < h.at, `${h.id} does not increase in time`);
     });
   }
   for (const h of EXAMPLE_EVENTS) {
-    for (const key of CONTENT_KEYS) assert.equal(key in h, false, `${h.id} tiene ${key}`);
+    for (const key of CONTENT_KEYS) assert.equal(key in h, false, `${h.id} has ${key}`);
     if (h.source === 'intake') assert.deepEqual(Object.keys(h).sort(), [...INTAKE_EVENT_KEYS[h.action]].sort(), h.id);
   }
   const manager = EXAMPLE_EVENTS.filter((h: Event): h is ManagerEvent => h.source === 'manager');

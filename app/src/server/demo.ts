@@ -7,33 +7,33 @@ import { ReadFailure, emailAttachmentBytes, readEmail } from '../intake/readers/
 import type { Directory, ReadError, IncomingMessage } from '../intake/types.ts';
 import type { DemoFile } from './circuit.ts';
 
-// Qué prueba cada archivo de app/src/intake/fixtures/bandeja-demo (ver su esperado.json).
+// What each file in app/src/intake/fixtures/demo-inbox tests (see its expected.json).
 const CASES: Readonly<Record<string, string>> = {
-  'email/m01.eml': 'NDA completo (Laura)',
-  'email/m02.eml': 'Proveedor completo (Martín)',
-  'email/m03.eml': 'Revisión con adjunto (Diego)',
-  'email/m04.eml': 'Proveedor incompleto (Ana)',
-  'email/m05.eml': 'Respuesta en el hilo de m04 que completa',
-  'email/m06.eml': 'Completa c04 citando su ID',
-  'email/m07.eml': 'Posible duplicado de m01 (Diego)',
-  'email/m08.eml': 'NDA completo (Sofía)',
-  'email/m09.eml': 'Revisión sin adjunto (Laura)',
-  'email/m10.eml': 'Respuesta de m09 con el adjunto que faltaba',
-  'email/m11.eml': 'Mismo pedido que m02, diez días después',
-  'email/m12.eml': 'Menciona el ID de otra persona: pedido nuevo',
-  'chat/c01.json': 'Duplicado de m01 por chat',
-  'chat/c02.json': 'Mismo pedido que m02, de otra persona',
-  'chat/c03.json': 'Duplicado de m03, con el mismo adjunto',
-  'chat/c04.json': 'NDA incompleto por chat',
-  'chat/c05.json': 'Pedido sin tipo (Laura)',
-  'chat/c06.json': 'Respuesta en el hilo de c05 con el tipo',
-  'chat/c07.json': 'Proveedor incompleto por chat',
-  'chat/c08.json': 'Autor fuera del directorio: error de lectura',
+  'email/m01.eml': 'Complete NDA (Laura)',
+  'email/m02.eml': 'Complete supplier contract (Martín)',
+  'email/m03.eml': 'Review with attachment (Diego)',
+  'email/m04.eml': 'Incomplete supplier contract (Ana)',
+  'email/m05.eml': 'Reply in the m04 thread that completes it',
+  'email/m06.eml': 'Completes c04 by quoting its ID',
+  'email/m07.eml': 'Possible duplicate of m01 (Diego)',
+  'email/m08.eml': 'Complete NDA (Sofía)',
+  'email/m09.eml': 'Review without attachment (Laura)',
+  'email/m10.eml': 'Reply to m09 with the missing attachment',
+  'email/m11.eml': 'Same request as m02, ten days later',
+  'email/m12.eml': 'Mentions another person\'s ID: new request',
+  'chat/c01.json': 'Duplicate of m01 by chat',
+  'chat/c02.json': 'Same request as m02, from another person',
+  'chat/c03.json': 'Duplicate of m03, with the same attachment',
+  'chat/c04.json': 'Incomplete NDA by chat',
+  'chat/c05.json': 'Request with no type (Laura)',
+  'chat/c06.json': 'Reply in the c05 thread with the type',
+  'chat/c07.json': 'Incomplete supplier contract by chat',
+  'chat/c08.json': 'Author not in the directory: read error',
 };
 
 const FOLDERS: readonly (readonly [string, '.eml' | '.json', DemoFile['channel']])[] = [['email', '.eml', 'email'], ['chat', '.json', 'chat']];
 
-// correo/*.eml y chat/*.json, solo archivos regulares (lstat), ordenados: correo primero.
+// email/*.eml and chat/*.json, regular files only (lstat), sorted: email first.
 export async function listDemo(path: string): Promise<readonly DemoFile[]> {
   const list: DemoFile[] = [];
   for (const [folder, extension, channel] of FOLDERS) {
@@ -47,14 +47,14 @@ export async function listDemo(path: string): Promise<readonly DemoFile[]> {
       if (!name.endsWith(extension)) continue;
       if ((await lstat(join(path, folder, name))).isFile()) {
         const file = `${folder}/${name}`;
-        list.push({ file, channel, testCase: CASES[file] ?? 'Mensaje de prueba' });
+        list.push({ file, channel, testCase: CASES[file] ?? 'Test message' });
       }
     }
   }
   return list;
 }
 
-// Mismo criterio que app/src/intake/bandeja.ts: objeto sin prototipo y emails en minúsculas.
+// Same rule as app/src/intake/inbox.ts: an object with no prototype and lowercase emails.
 async function readDirectory(path: string): Promise<Directory> {
   const data = JSON.parse(await readFile(join(path, 'directory.json'), 'utf8')) as Record<string, unknown>;
   const directory: Record<string, string> = Object.create(null) as Record<string, string>;
@@ -62,7 +62,7 @@ async function readDirectory(path: string): Promise<Directory> {
   return directory;
 }
 
-// Solo recibe un `archivo` que ya está en listarDemo.
+// Only receives a `file` already listed by listDemo.
 export async function readDemoFile(path: string, file: string): Promise<{ messages: IncomingMessage[]; errors: ReadError[] }> {
   const [folder, name = ''] = file.split('/');
   try {
@@ -81,8 +81,8 @@ export async function readAllDemo(path: string): Promise<{ messages: IncomingMes
   return { messages, errors };
 }
 
-// Los lectores del Intake solo guardan el hash de cada adjunto. Para que quien toma el pedido pueda bajarlo,
-// el simulador relee los archivos de la demo y guarda los bytes por SHA-256 (el mismo hash que calcula el Intake).
+// The Intake readers only store each attachment's hash. So that whoever takes the request can download it,
+// the simulator rereads the demo files and stores the bytes by SHA-256 (the same hash the Intake computes).
 export async function attachmentBytes(path: string, files: readonly string[]): Promise<Map<string, Uint8Array>> {
   const bytes = new Map<string, Uint8Array>();
   const save = (b: Uint8Array): void => { bytes.set(createHash('sha256').update(b).digest('hex'), b); };
@@ -96,7 +96,7 @@ export async function attachmentBytes(path: string, files: readonly string[]): P
         for (const a of attachments ?? []) if (typeof a.contentBase64 === 'string') save(Uint8Array.from(Buffer.from(a.contentBase64, 'base64')));
       }
     } catch {
-      // Un archivo ilegible ya lo reporta el Intake como error de lectura.
+      // The Intake already reports an unreadable file as a read error.
     }
   }
   return bytes;

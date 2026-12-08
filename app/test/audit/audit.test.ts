@@ -6,7 +6,7 @@ import type { Audit, AuditEntry } from '../../src/audit/index.ts';
 import { addEvent, fictitiousSources } from '../helpers/source.ts';
 import { withRepeated, mixedScene } from '../helpers/scene.ts';
 
-// El orden total de la escena de notificaciones (05 §6.2): intake:6 y permisos:3 empatan en `en` y desempata el origen.
+// The total order of the notifications scene (05 §6.2): intake:6 and permissions:3 tie on `at` and the source breaks the tie.
 const POSITION = [
   'intake:1', 'intake:2', 'intake:3', 'intake:4', 'intake:5', 'manager:1', 'manager:2', 'manager:3', 'manager:4', 'permissions:1', 'permissions:2',
   'intake:6', 'permissions:3', 'manager:5', 'manager:6', 'intake:7', 'intake:8', 'manager:7', 'manager:8', 'manager:9', 'manager:10', 'manager:11', 'manager:12',
@@ -19,7 +19,7 @@ async function audited(events: readonly Event[]): Promise<Audit> {
   return a;
 }
 
-test('CA-N1: auditoría lee los tres orígenes, desde null y luego desde su cursor', async () => {
+test('CA-N1: audit reads the three sources, from null and then from its cursor', async () => {
   const f = fictitiousSources(mixedScene);
   const a = createAudit(f);
   assert.deepEqual(await a.sync(), { kind: 'ok', fresh: 23 });
@@ -37,7 +37,7 @@ test('CA-N1: auditoría lee los tres orígenes, desde null y luego desde su curs
   assert.deepEqual(av.entries(), []);
 });
 
-test('CA-N2: auditoría: una tanda, tandas de a uno y repetir sincronizar dan las mismas entradas', async () => {
+test('CA-N2: audit: one batch, one-by-one batches and repeated sync give the same entries', async () => {
   const batch = (await audited(mixedScene)).entries();
   assert.deepEqual(ids(batch), POSITION);
   const f = fictitiousSources();
@@ -51,7 +51,7 @@ test('CA-N2: auditoría: una tanda, tandas de a uno y repetir sincronizar dan la
   assert.deepEqual(a.entries(), batch);
 });
 
-test('CA-N2: auditoría: un hecho del Gestor re-emitido con otro cursor y el mismo requestId no agrega otra entrada', async () => {
+test('CA-N2: audit: a Manager event re-emitted with another cursor and the same commandId does not add another entry', async () => {
   const f = fictitiousSources(withRepeated(mixedScene));
   const a = createAudit(f);
   assert.deepEqual(await a.sync(), { kind: 'ok', fresh: 23 });
@@ -61,7 +61,7 @@ test('CA-N2: auditoría: un hecho del Gestor re-emitido con otro cursor y el mis
 
 const newFromIntake: IntakeEvent = { id: 'intake:9', source: 'intake', at: '2026-12-01T09:30:00.000Z', requestId: 'P-0004', action: 'incomplete_request', missing: ['type'] };
 
-test('CA-N3: auditoría: cursor_invalido no confirma nada, ni de los otros orígenes', async () => {
+test('CA-N3: audit: invalid_cursor commits nothing, not even from the other sources', async () => {
   const f = fictitiousSources(mixedScene);
   const a = createAudit(f);
   await a.sync();
@@ -71,7 +71,7 @@ test('CA-N3: auditoría: cursor_invalido no confirma nada, ni de los otros oríg
   assert.deepEqual(await a.sync(), { kind: 'invalid_cursor', source: 'manager' });
   assert.deepEqual(a.entries(), before);
   assert.deepEqual(await a.sync(), { kind: 'invalid_cursor', source: 'manager' });
-  assert.deepEqual(f.intake.calls.slice(-2), ['intake:8', 'intake:8'], 'el cursor del Intake no avanzó');
+  assert.deepEqual(f.intake.calls.slice(-2), ['intake:8', 'intake:8'], 'the Intake cursor did not advance');
   assert.deepEqual(a.entries(), before);
   const g = fictitiousSources(mixedScene);
   const b = createAudit(g);
@@ -80,7 +80,7 @@ test('CA-N3: auditoría: cursor_invalido no confirma nada, ni de los otros oríg
   assert.deepEqual(await b.sync(), { kind: 'invalid_cursor', source: 'permissions' });
 });
 
-test('CA-N4: auditoría: hecho_invalido no confirma nada', async () => {
+test('CA-N4: audit: invalid_event commits nothing', async () => {
   for (const source of ['intake', 'manager', 'permissions'] as const) {
     const f = fictitiousSources(mixedScene);
     const a = createAudit(f);
@@ -102,7 +102,7 @@ test('CA-N4: auditoría: hecho_invalido no confirma nada', async () => {
   }
 });
 
-test('CA-N5: auditoría: dos sincronizar a la vez comparten la lectura y una fuente que falla deja el estado intacto', async () => {
+test('CA-N5: audit: two concurrent syncs share the read and a failing source leaves the state untouched', async () => {
   const f = fictitiousSources(mixedScene);
   const a = createAudit(f);
   const p = a.sync();
@@ -120,7 +120,7 @@ test('CA-N5: auditoría: dos sincronizar a la vez comparten la lectura y una fue
   assert.equal(a.entries().length, 24);
 });
 
-test('CA-N10: una entrada por hecho con id, origen, en, pedidoId, quien y accion, y de y a en el Gestor', async () => {
+test('CA-N10: one entry per event with id, source, at, requestId, who and action, plus from and to for the Manager', async () => {
   const a = await audited(mixedScene);
   const entries = a.entries();
   assert.equal(entries.length, 23);
@@ -156,7 +156,7 @@ test('CA-N10: una entrada por hecho con id, origen, en, pedidoId, quien y accion
   assert.deepEqual([g3.from, g3.to], ['in_template', 'in_template']);
 });
 
-test('CA-N10: las entradas no copian emails, requestId, faltan, candidato ni confianza', async () => {
+test('CA-N10: entries do not copy emails, commandId, missing, candidate or confidence', async () => {
   const events: Event[] = [
     ...mixedScene,
     { id: 'intake:9', source: 'intake', at: '2026-12-01T09:30:00.000Z', requestId: 'P-0004', action: 'possible_duplicate', candidate: 'P-0201', confidence: 0.8 },
@@ -166,26 +166,26 @@ test('CA-N10: las entradas no copian emails, requestId, faltan, candidato ni con
   assert.equal(entries.length, 25);
   const forbidden = ['requester', 'commandId', 'missing', 'completed', 'candidate', 'confidence', 'channel', 'type', 'reason', 'track', 'user', 'actor'];
   const keys = (x: unknown): string[] => (typeof x === 'object' && x !== null ? Object.entries(x).flatMap(([k, v]) => [k, ...keys(v)]) : []);
-  for (const e of entries) for (const k of keys(e)) assert.ok(!forbidden.includes(k), `${e.id} tiene la clave ${k}`);
+  for (const e of entries) for (const k of keys(e)) assert.ok(!forbidden.includes(k), `${e.id} has the key ${k}`);
   const text = JSON.stringify(entries);
   assert.doesNotMatch(text, /@/);
-  // los requestId que no son un cursor del Intake no aparecen en ningún lado
+  // commandIds that are not an Intake cursor appear nowhere
   for (const h of events) {
     if (h.source === 'manager' && !h.commandId.startsWith('intake:')) assert.ok(!text.includes(h.commandId), h.commandId);
   }
 });
 
-test('CA-N11: el orden es total y no depende del orden de llegada', async () => {
+test('CA-N11: the order is total and does not depend on arrival order', async () => {
   const aBatch = (await audited(mixedScene)).entries();
   assert.deepEqual(ids(aBatch), POSITION);
-  // Intake y permisos primero; el Gestor llega después en otra tanda
+  // Intake and permissions first; the Manager arrives later in another batch
   const f = fictitiousSources(mixedScene.filter((h) => h.source !== 'manager'));
   const a = createAudit(f);
   assert.deepEqual(await a.sync(), { kind: 'ok', fresh: 11 });
   for (const h of mixedScene) if (h.source === 'manager') f.manager.add(h);
   assert.deepEqual(await a.sync(), { kind: 'ok', fresh: 12 });
   assert.deepEqual(a.entries(), aBatch);
-  // permisos al final, después de todo lo demás
+  // permissions last, after everything else
   const g = fictitiousSources(mixedScene.filter((h) => h.source !== 'permissions'));
   const b = createAudit(g);
   await b.sync();
@@ -194,7 +194,7 @@ test('CA-N11: el orden es total y no depende del orden de llegada', async () => 
   assert.deepEqual(b.entries(), aBatch);
 });
 
-test('CA-N11: entradas filtra por pedidoId exacto', async () => {
+test('CA-N11: entries filters by exact requestId', async () => {
   const a = await audited(mixedScene);
   const from = (p: string) => ids(a.entries({ requestId: p }));
   const expected = (p: string) => POSITION.filter((id) => mixedScene.find((h) => h.id === id)?.requestId === p);
@@ -208,7 +208,7 @@ test('CA-N11: entradas filtra por pedidoId exacto', async () => {
   assert.equal(a.entries().length, 23);
 });
 
-test('CA-N12: la auditoría expone solo sincronizar y entradas, y no se le puede agregar nada', async () => {
+test('CA-N12: the audit exposes only sync and entries, and nothing can be added to it', async () => {
   const a = await audited(mixedScene);
   assert.deepEqual(Object.keys(a).sort(), ['entries', 'sync']);
   assert.ok(Object.isFrozen(a));
@@ -218,7 +218,7 @@ test('CA-N12: la auditoría expone solo sincronizar y entradas, y no se le puede
   assert.equal(a.entries().length, 23);
 });
 
-test('CA-N12: lo que devuelve entradas está congelado y las lecturas siguientes conservan todo', async () => {
+test('CA-N12: what entries returns is frozen and later reads keep everything', async () => {
   const f = fictitiousSources(mixedScene);
   const a = createAudit(f);
   await a.sync();
@@ -234,7 +234,7 @@ test('CA-N12: lo que devuelve entradas está congelado y las lecturas siguientes
   assert.throws(() => { delete (entries[0] as unknown as Record<string, unknown>)['at']; }, TypeError);
   assert.throws(() => { (entries[0]?.who as unknown as Record<string, unknown>)['module'] = 'x'; }, TypeError);
   assert.deepEqual(a.entries(), copy);
-  assert.notEqual(a.entries(), entries, 'cada llamada devuelve un array nuevo');
+  assert.notEqual(a.entries(), entries, 'each call returns a new array');
   f.permissions.add({ id: 'permissions:4', source: 'permissions', at: '2026-12-01T09:30:00.000Z', requestId: 'P-0004', user: 'ana', action: 'access_allowed' });
   assert.deepEqual(await a.sync(), { kind: 'ok', fresh: 1 });
   const after = a.entries();
@@ -242,24 +242,24 @@ test('CA-N12: lo que devuelve entradas está congelado y las lecturas siguientes
   assert.deepEqual(after.filter((e) => e.id !== 'permissions:4'), copy);
 });
 
-test('CA-N12: no hay operación para editar ni borrar entradas (typecheck)', async () => {
+test('CA-N12: there is no operation to edit or delete entries (typecheck)', async () => {
   const a = await audited(mixedScene);
-  // Nunca se ejecuta: solo comprueba que el compilador rechaza editar, borrar o reasignar.
+  // Never runs: it only checks that the compiler rejects editing, deleting or reassigning.
   function attempts(): void {
-    // @ts-expect-error la auditoría no tiene borrar
+    // @ts-expect-error the audit has no remove
     a.remove('intake:1');
-    // @ts-expect-error la auditoría no tiene editar
+    // @ts-expect-error the audit has no edit
     a.edit('intake:1', {});
-    // @ts-expect-error las entradas son de solo lectura
+    // @ts-expect-error entries are read-only
     a.entries()[0].action = 'x';
-    // @ts-expect-error el array de entradas es de solo lectura
+    // @ts-expect-error the entries array is read-only
     a.entries().push();
   }
   void attempts;
   assert.equal(typeof a.sync, 'function');
 });
 
-test('CA-U26: un listado da una entrada con id, origen, en, quien, accion y cantidad, sin pedidoId, que el filtro por pedido excluye', async () => {
+test('CA-U26: a listing gives an entry with id, source, at, who, action and count, without requestId, which the request filter excludes', async () => {
   const at = '2026-12-01T09:30:00.000Z';
   const a = await audited([
     ...mixedScene,

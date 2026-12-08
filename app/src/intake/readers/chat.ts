@@ -39,7 +39,7 @@ export function readChat(_file: string, json: string, directory: Directory): Inc
 
   const list = (attachments ?? []).map(readAttachment);
 
-  // hasOwn: un autor como "constructor" no debe resolverse con propiedades heredadas.
+  // hasOwn: an author like "constructor" must not resolve through inherited properties.
   const sender = Object.hasOwn(directory, author) ? directory[author] : undefined;
   if (sender === undefined) throw new ReadFailure('unknown_author');
 

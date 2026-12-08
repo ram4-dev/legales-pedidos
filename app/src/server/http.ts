@@ -12,9 +12,9 @@ import { createClock } from './clock.ts';
 
 export interface ServerOptions {
   readonly port: number;
-  readonly permissions: EventSource<PermissionsEvent>;        // los hechos de acceso, que lee Auditoría y Métricas
-  readonly decider: PermissionsDecider;                     // decide qué ve cada uno de cada pedido; main.ts usa decisorHttp
-  readonly people: Directory;                         // copia del registro de personas de la API de permisos
+  readonly permissions: EventSource<PermissionsEvent>;        // the access events, read by Audit and Metrics
+  readonly decider: PermissionsDecider;                     // decides what each user sees of each request; main.ts uses httpDecider
+  readonly people: Directory;                         // copy of the people registry from the permissions API
   readonly clock?: () => string;
   readonly demoInbox?: string;
   readonly notify?: (line: string) => void;
@@ -38,17 +38,17 @@ function json(res: ServerResponse, status: number, body: Buffer): void {
 }
 export const replyJson = (res: ServerResponse, status: number, value: unknown): void => { json(res, status, Buffer.from(JSON.stringify(value))); };
 
-// La única respuesta de denegación: todas las ramas pasan por acá.
+// The only denial response: every branch goes through here.
 export const notFound = (res: ServerResponse): void => { json(res, 404, BODY_404); };
 
-// Cuerpo JSON con tope: más del límite -> 'muy_grande' sin parsear; inválido -> 'json_invalido'.
+// Capped JSON body: over the limit -> 'too_large' without parsing; invalid -> 'invalid_json'.
 export async function readJson(req: IncomingMessage, limit: number = JSON_LIMIT): Promise<{ ok: true; value: unknown } | { ok: false; error: 'too_large' | 'invalid_json' }> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const t of req) {
     const b = t as Buffer;
     total += b.length;
-    // Pasado el tope se sigue leyendo sin guardar: cortar la conexión a mitad de la subida le llega al cliente como ECONNRESET.
+    // Past the cap it keeps reading without storing: cutting the connection mid-upload reaches the client as ECONNRESET.
     if (total <= limit) chunks.push(b);
   }
   if (total > limit) return { ok: false, error: 'too_large' };
@@ -59,7 +59,7 @@ export async function readJson(req: IncomingMessage, limit: number = JSON_LIMIT)
   }
 }
 
-// `X-User` es el id exacto; repetido, en mayúsculas o desconocido no resuelve.
+// `X-User` is the exact id; repeated, uppercase or unknown does not resolve.
 export function identity(req: IncomingMessage, people: Directory): User | undefined {
   const x = req.headers['x-user'];
   return typeof x === 'string' ? people.person(x) : undefined;
@@ -118,7 +118,7 @@ async function legalVersion(req: IncomingMessage, res: ServerResponse, u: User, 
 
 const error400 = (res: ServerResponse, error: string): void => { replyJson(res, 400, { kind: 'error', error }); };
 
-// `adjuntos`: hasta 5 archivos { nombre, tipoMime?, base64 }, que juntos no pasan de 1 MB decodificados.
+// `attachments`: up to 5 files { name, mimeType?, base64 }, together no more than 1 MB decoded.
 function readAttachments(v: unknown): readonly SimulatedFile[] | 'invalid_json' | 'empty_content' | 'too_large' {
   if (v === undefined) return [];
   if (!Array.isArray(v) || v.length > 5) return 'invalid_json';
@@ -138,7 +138,7 @@ function readAttachments(v: unknown): readonly SimulatedFile[] | 'invalid_json' 
   return list;
 }
 
-// Descarga con un nombre que viaja seguro en la cabecera: ASCII de respaldo y el nombre real en UTF-8.
+// Download with a name that travels safely in the header: an ASCII fallback and the real name in UTF-8.
 function download(res: ServerResponse, name: string, content: Uint8Array): void {
   const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, '_');
   res.writeHead(200, {
@@ -151,7 +151,7 @@ function download(res: ServerResponse, name: string, content: Uint8Array): void 
 
 async function sendMessage(req: IncomingMessage, res: ServerResponse, u: User, circuit: Circuit): Promise<void> {
   if (u.role === 'admin') { notFound(res); return; }
-  // Con adjuntos el cuerpo puede llegar a 1,5 MiB; el texto del mensaje sigue topado en 16 KiB.
+  // With attachments the body can reach 1.5 MiB; the message text is still capped at 16 KiB.
   const l = await readJson(req, VERSION_LIMIT);
   if (!l.ok) {
     if (l.error === 'too_large') replyJson(res, 413, { kind: 'error', error: 'too_large' });
@@ -183,7 +183,7 @@ async function sendMessage(req: IncomingMessage, res: ServerResponse, u: User, c
   else replyJson(res, 200, { requestId: r.requestId, message: r.message });
 }
 
-// Las consultas públicas de un pedido. Permisos decide qué se ve; cualquier falla es el 404 único, nunca un 500.
+// The public queries of a request. Permissions decides what is visible; every failure is the single 404, never a 500.
 const STATUS_PATH = /^\/requests\/(P-\d{4,})\/status$/;
 const REQUEST_PATH = /^\/requests\/(P-\d{4,})$/;
 
@@ -204,7 +204,7 @@ async function publicQuery(req: IncomingMessage, res: ServerResponse, path: stri
 async function reply(req: IncomingMessage, res: ServerResponse, circuit: Circuit, notify: (line: string) => void, people: Directory): Promise<void> {
   try {
     const path = (req.url ?? '').split('?', 1)[0] ?? '';
-    await people.update();   // HTTP a permisos, antes de tomar la cola
+    await people.update();   // HTTP to permissions, before taking the queue
     const query = new URLSearchParams((req.url ?? '').split('?').slice(1).join('?'));
     if (path.startsWith('/requests/')) { await publicQuery(req, res, path, circuit, notify, people); return; }
     if (req.method === 'GET' && path === '/api/users') {

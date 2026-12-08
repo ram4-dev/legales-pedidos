@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { MIN_FIELDS, missingFields } from '../../src/intake/validate.ts';
 import type { Fields } from '../../src/intake/types.ts';
 
-test('desconocido → [`tipo`]', () => {
+test('unknown → [`type`]', () => {
   assert.deepEqual(missingFields('unknown', {}, 0), ['type']);
   assert.deepEqual(missingFields('unknown', { counterparty: 'Acme Logística' }, 2), ['type']);
 });
 
-test('faltantes en orden por tipo', () => {
+test('missing fields in order per type', () => {
   assert.deepEqual(missingFields('nda', {}, 0), ['counterparty', 'purpose']);
   assert.deepEqual(missingFields('nda', { purpose: 'evaluar envíos' }, 0), ['counterparty']);
   assert.deepEqual(missingFields('supplier', { term: '12 meses' }, 0), ['counterparty', 'purpose', 'service_scope']);
@@ -21,18 +21,18 @@ test('faltantes en orden por tipo', () => {
   assert.deepEqual(missingFields('nda', { counterparty: 'Acme', purpose: 'evaluate' }, 0), []);
 });
 
-test('`documento_adjunto` por cantidad (0 falta, 1 no)', () => {
+test('`attached_document` by count (0 is missing, 1 is not)', () => {
   const fields: Fields = { counterparty: 'Delta Consultores S.A.', purpose: 'revisar el acuerdo' };
   assert.deepEqual(missingFields('document_review', fields, 0), ['attached_document']);
   assert.deepEqual(missingFields('document_review', fields, 1), []);
   assert.deepEqual(missingFields('document_review', fields, 3), []);
 });
 
-test('valor en blanco cuenta como faltante', () => {
+test('a blank value counts as missing', () => {
   assert.deepEqual(missingFields('nda', { counterparty: '   ', purpose: '' }, 0), ['counterparty', 'purpose']);
 });
 
-test('devuelve un array nuevo y no modifica `campos`', () => {
+test('returns a new array and does not modify `fields`', () => {
   const fields: Fields = { counterparty: 'Acme' };
   const copy = { ...fields };
   const a = missingFields('nda', fields, 0);

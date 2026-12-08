@@ -1,4 +1,4 @@
-import type { EntryResult, Store } from '../store.ts';   // solo tipos: no carga la base
+import type { EntryResult, Store } from '../store.ts';   // types only: does not load the database
 import type { ReadError, IncomingMessage } from '../types.ts';
 import { ReadFailure, readEmail } from '../readers/email.ts';
 
@@ -7,28 +7,28 @@ export const RECENT_CAP = 500;
 export class ExpiredHistory extends Error { override name = 'ExpiredHistory'; }
 export class ImportWithCursor extends Error {
   override name = 'ImportWithCursor';
-  constructor() { super('--import solo vale en la primera corrida: la base ya tiene cursor de gmail.'); }
+  constructor() { super('--import is only valid on the first run: the database already has a gmail cursor.'); }
 }
 export interface HistoryPage { ids: string[]; historyId: string; next?: string }
-export interface RawMessage { id: string; labelIds: string[]; raw: string }   // raw: base64url, como lo da Gmail
+export interface RawMessage { id: string; labelIds: string[]; raw: string }   // raw: base64url, as Gmail gives it
 export interface GmailClient {
   currentHistoryId(): Promise<string>;                                   // users.getProfile
-  history(since: string, page?: string): Promise<HistoryPage>;  // users.history.list; 404 => HistorialVencido
+  history(since: string, page?: string): Promise<HistoryPage>;  // users.history.list; 404 => ExpiredHistory
   recent(bound: number): Promise<{ ids: string[]; hasMore: boolean }>; // users.messages.list labelIds=INBOX
   rawMessage(id: string): Promise<RawMessage | null>;                   // users.messages.get format=raw; 404 => null
 }
 export type Destination = Pick<Store, 'readCursor' | 'processNew'>;
 export interface BatchReport {
   mode: 'initial' | 'incremental' | 'resync' | 'import';
-  since: string | null;           // cursor leído al empezar
-  until: string;                  // historyId guardado (o el mismo desde si no se escribió)
+  since: string | null;           // cursor read at the start
+  until: string;                  // saved historyId (or the same since if nothing was written)
   omitted: number;
-  hasMore: boolean;                // la resincronización o importación llegó al tope
-  entries: EntryResult[];   // las de procesarNuevos; [] si no se escribió
+  hasMore: boolean;                // the resync or import reached the limit
+  entries: EntryResult[];   // the ones from processNew; [] if nothing was written
 }
 
-// Baja cada id una vez, en serie y en orden de primera aparición. Lo que no está en Recibidos
-// (o ya no existe) se omite; lo ilegible queda como error de lectura sin frenar la tanda.
+// Fetches each id once, serially and in order of first appearance. Whatever is not in the Inbox
+// (or no longer exists) is skipped; whatever is unreadable becomes a read error without stopping the batch.
 async function readIds(c: GmailClient, ids: readonly string[]): Promise<{ messages: IncomingMessage[]; errors: ReadError[]; omitted: number }> {
   const messages: IncomingMessage[] = [];
   const errors: ReadError[] = [];
@@ -50,8 +50,8 @@ async function readIds(c: GmailClient, ids: readonly string[]): Promise<{ messag
   return { messages, errors, omitted };
 }
 
-// Una corrida = una tanda: mensajes y cursor se guardan juntos en un solo procesarNuevos.
-// Cualquier excepción (salvo el historial vencido) sale sin escribir, así que el cursor no se mueve.
+// One run = one batch: messages and cursor are saved together in a single processNew.
+// Any exception (except expired history) leaves without writing, so the cursor does not move.
 export async function sync(c: GmailClient, d: Destination, op: { import?: number } = {}): Promise<BatchReport> {
   const since = d.readCursor(SOURCE);
   if (since !== null && op.import !== undefined) throw new ImportWithCursor();
@@ -83,7 +83,7 @@ export async function sync(c: GmailClient, d: Destination, op: { import?: number
       return { mode: 'incremental', since, until, omitted: l.omitted, hasMore: false, entries };
     }
   }
-  // Resincronización o importación: el historyId se toma ANTES de listar, para no perder lo que llegue mientras.
+  // Resync or import: the historyId is taken BEFORE listing, so nothing that arrives meanwhile is lost.
   const until = await c.currentHistoryId();
   const r = await c.recent(Math.min(op.import ?? RECENT_CAP, RECENT_CAP));
   const l = await readIds(c, r.ids);

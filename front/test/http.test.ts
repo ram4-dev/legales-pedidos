@@ -5,7 +5,7 @@ import { launch, request, freePort } from './helpers.ts';
 const NOT_FOUND = '{"error":"not found"}';
 const NO_SERVICE = `http://127.0.0.1:${await freePort()}`;
 
-test('#33: lo que no es /api/*, /pedidos/*, GET / ni /assets da el 404 único del front sin llamar a ningún servicio', async () => {
+test('#33: anything other than /api/*, /requests/*, GET / or /assets gives the front single 404 without calling any service', async () => {
   const s = await launch(NO_SERVICE);
   try {
     for (const p of [
@@ -21,7 +21,7 @@ test('#33: lo que no es /api/*, /pedidos/*, GET / ni /assets da el 404 único de
   } finally { await s.close(); }
 });
 
-test('CA-F1: GET / sirve la interfaz compilada con CSP (nonce por respuesta) y nosniff; /assets sirve JS y CSS', async () => {
+test('CA-F1: GET / serves the built interface with CSP (nonce per response) and nosniff; /assets serves JS and CSS', async () => {
   const s = await launch(NO_SERVICE);
   try {
     const r = await request(s.port, { path: '/' });
@@ -36,15 +36,15 @@ test('CA-F1: GET / sirve la interfaz compilada con CSP (nonce por respuesta) y n
       csp,
       `default-src 'self'; script-src 'self'; style-src 'self' 'nonce-${nonce}'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
     );
-    assert.match(r.text, /<html lang="es">/);
+    assert.match(r.text, /<html lang="en">/);
     assert.match(r.text, /name="viewport"/);
     assert.ok(r.text.includes(`<meta name="csp-nonce" content="${nonce}">`));
-    assert.doesNotMatch(r.text, /<script(?![^>]*\bsrc=)/, 'sin scripts en línea');
+    assert.doesNotMatch(r.text, /<script(?![^>]*\bsrc=)/, 'no inline scripts');
     const other = await request(s.port, { path: '/' });
-    assert.notEqual(other.headers['content-security-policy'], csp, 'el nonce cambia en cada respuesta');
+    assert.notEqual(other.headers['content-security-policy'], csp, 'the nonce changes on every response');
     const js = /<script type="module" crossorigin src="(\/assets\/[^"]+\.js)">/.exec(r.text)?.[1];
     const css = /<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)">/.exec(r.text)?.[1];
-    assert.ok(js !== undefined && css !== undefined, 'falta compilar: npm run build');
+    assert.ok(js !== undefined && css !== undefined, 'not built: npm run build');
     const rjs = await request(s.port, { path: js });
     assert.equal(rjs.status, 200);
     assert.equal(rjs.headers['content-type'], 'text/javascript; charset=utf-8');
@@ -56,7 +56,7 @@ test('CA-F1: GET / sirve la interfaz compilada con CSP (nonce por respuesta) y n
   } finally { await s.close(); }
 });
 
-test('CA-F1: los estáticos rechazan .., %2e, otras extensiones, subcarpetas y src/servidor con el 404 único', async () => {
+test('CA-F1: static files reject .., %2e, other extensions, subfolders and src/server with the single 404', async () => {
   const s = await launch(NO_SERVICE);
   try {
     for (const path of [
@@ -71,7 +71,7 @@ test('CA-F1: los estáticos rechazan .., %2e, otras extensiones, subcarpetas y s
   } finally { await s.close(); }
 });
 
-test('CA-U31: POST a /interno/permisos/visibles, /acceso y /campos da el 404 del front sin llamar a ningún servicio', async () => {
+test('CA-U31: POST to /internal/permissions/visible, /access and /fields gives the front 404 without calling any service', async () => {
   const s = await launch(NO_SERVICE);
   try {
     for (const path of ['/internal/permissions/visible', '/internal/permissions/access', '/internal/permissions/fields']) {

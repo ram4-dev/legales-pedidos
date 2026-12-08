@@ -8,7 +8,7 @@ const event = (n: number): PermissionsEvent => ({
   id: cursor('permissions', n), source: 'permissions', at: `2026-12-06T12:00:0${n}.000Z`, requestId: 'P-0001', user: 'laura', action: 'access_allowed',
 });
 
-// Como la API de permisos: solo agrega, y un cursor posterior al último no vale. Cada lectura tarda un poco.
+// Like the permissions API: append-only, and a cursor past the last one is invalid. Each read takes a little while.
 function remote(): { events: PermissionsEvent[]; source: EventSource<PermissionsEvent> } {
   const events: PermissionsEvent[] = [];
   return {
@@ -25,7 +25,7 @@ function remote(): { events: PermissionsEvent[]; source: EventSource<Permissions
   };
 }
 
-test('#33: el espejo copia cada hecho una vez, aunque se actualice varias veces a la vez', async () => {
+test('#33: the mirror copies each event once, even when updated several times at once', async () => {
   const r = remote();
   r.events.push(event(1), event(2));
   const e = createMirror(r.source);
@@ -36,7 +36,7 @@ test('#33: el espejo copia cada hecho una vez, aunque se actualice varias veces 
   assert.deepEqual(await e.source.readSince(null), { kind: 'ok', events: [event(1), event(2), event(3)], cursor: 'permissions:3' });
 });
 
-test('#33: el espejo lee como la API de permisos: desde el principio, después de un hecho conocido, o cursor_invalido', async () => {
+test('#33: the mirror reads like the permissions API: from the start, after a known event, or invalid_cursor', async () => {
   const r = remote();
   r.events.push(event(1), event(2));
   const e = createMirror(r.source);
@@ -48,7 +48,7 @@ test('#33: el espejo lee como la API de permisos: desde el principio, después d
   }
 });
 
-test('#33: si la API de permisos responde cursor_invalido (por ejemplo, se reinició), actualizar rechaza', async () => {
+test('#33: if the permissions API replies invalid_cursor (for example, it restarted), update rejects', async () => {
   const r = remote();
   r.events.push(event(1), event(2));
   const e = createMirror(r.source);

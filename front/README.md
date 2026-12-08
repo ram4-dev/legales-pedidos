@@ -1,121 +1,121 @@
 # front
 
-La interfaz web de los pedidos, con una pantalla por rol, y el comando que levanta los tres servicios. Solo datos ficticios `@empresa.test`. Desde #33 el front no tiene estado ni reglas: sirve la interfaz y hace de proxy en el mismo origen: `/api/*` y `/requests/*` van al servicio app (`app/src/server/`), que le pregunta a la API de permisos (`permissions-api/`). El front no habla con la API de permisos. No importa nada de `app/`, de `permissions-api/` ni del Intake (un test lo revisa sobre `src/`) y no tiene dependencias de runtime.
+The web interface for requests, with one screen per role, and the command that starts the three services. Only fictitious `@empresa.test` data. Since #33 the front has no state or rules: it serves the interface and acts as a same-origin proxy: `/api/*` and `/requests/*` go to the app service (`app/src/server/`), which asks the permissions API (`permissions-api/`). The front does not talk to the permissions API. It imports nothing from `app/`, `permissions-api/` or the Intake (a test checks this over `src/`) and has no runtime dependencies.
 
-La interfaz está en `web/`: React, Tailwind v4 y componentes de [Obsidian UI](https://www.obsidianui.dev) (estilo shadcn, sobre Radix), copiados en `web/src/components/ui/`. Vite la compila a `public/` (no se versiona) y el servidor sirve ese build. Todo eso son devDependencies: el servidor sigue sin dependencias de runtime.
+The interface is in `web/`: React, Tailwind v4 and [Obsidian UI](https://www.obsidianui.dev) components (shadcn style, on Radix), copied into `web/src/components/ui/`. Vite builds it into `public/` (not versioned) and the server serves that build. All of that is devDependencies: the server still has no runtime dependencies.
 
-## Comandos
+## Commands
 
-Desde `front/` (hace falta Node 26 o más nuevo, y `npm ci` hecho también en `app/` y `permissions-api/`):
+From `front/` (you need Node 26 or newer, and `npm ci` also done in `app/` and `permissions-api/`):
 
 - `npm ci`
-- `npm start`: compila la interfaz (`vite build`) y corre `node src/launch.ts`, que levanta los tres servicios (ver «Tres servicios»). El front escucha en `http://127.0.0.1:8024`.
-- `npm run server`: solo el front (`node src/server/main.ts`), que reenvía a app y a la API de permisos ya levantados aparte.
-- `npm run build`: solo compila la interfaz a `public/`. `npm run dev` la recompila con cada cambio.
-- `npm run typecheck`: el servidor y los tests (`tsconfig.json`) y la interfaz (`web/tsconfig.json`).
-- `npm test`: compila la interfaz y corre los tests unitarios y el E2E en navegador.
-- `npm run test:unit`: solo los tests unitarios (`node --test`).
-- `npm run test:e2e`: compila y corre solo el E2E (Playwright), en 390×844 (teléfono) y 1280×800 (escritorio).
+- `npm start`: builds the interface (`vite build`) and runs `node src/launch.ts`, which starts the three services (see «Three services»). The front listens on `http://127.0.0.1:8024`.
+- `npm run server`: only the front (`node src/server/main.ts`), which forwards to app and the permissions API already started separately.
+- `npm run build`: only builds the interface into `public/`. `npm run dev` rebuilds it on every change.
+- `npm run typecheck`: the server and the tests (`tsconfig.json`) and the interface (`web/tsconfig.json`).
+- `npm test`: builds the interface and runs the unit tests and the browser E2E.
+- `npm run test:unit`: only the unit tests (`node --test`).
+- `npm run test:e2e`: builds and runs only the E2E (Playwright), at 390×844 (phone) and 1280×800 (desktop).
 
-El E2E usa el Chromium de `@playwright/test` `1.64.1`. Si falta: `npx playwright install chromium`. Cada proyecto (teléfono y escritorio) corre su propio `node src/launch.ts` con puertos propios y el estado vacío.
+The E2E uses the Chromium from `@playwright/test` `1.64.1`. If it is missing: `npx playwright install chromium`. Each project (phone and desktop) runs its own `node src/launch.ts` with its own ports and empty state.
 
-## Tres servicios
+## Three services
 
-`npm start` lanza tres procesos hijos (no los importa) y no termina hasta que se lo corta con Ctrl+C:
+`npm start` launches three child processes (it does not import them) and does not finish until it is stopped with Ctrl+C:
 
-| Proceso | Escucha en | Qué atiende |
+| Process | Listens on | What it serves |
 |---|---|---|
-| app (`app/src/server/main.ts`) | `127.0.0.1:8023` (`APP_PORT`) | `/api/*` y `/requests/*`, preguntándole a la API de permisos |
-| API de permisos (`permissions-api/src/main.ts`) | `127.0.0.1:8022` (`PERMISSIONS_PORT`) | solo rutas internas firmadas, para app |
-| front (`src/server/main.ts`) | `127.0.0.1:8024` (`PORT`) | la interfaz y el proxy |
+| app (`app/src/server/main.ts`) | `127.0.0.1:8023` (`APP_PORT`) | `/api/*` and `/requests/*`, asking the permissions API |
+| permissions API (`permissions-api/src/main.ts`) | `127.0.0.1:8022` (`PERMISSIONS_PORT`) | only signed internal routes, for app |
+| front (`src/server/main.ts`) | `127.0.0.1:8024` (`PORT`) | the interface and the proxy |
 
-Arranca app y la API de permisos, espera la línea de arranque de cada una y recién ahí arranca el front: cuando el front responde `/`, los otros dos ya escuchan. stdout son las tres líneas de arranque; stderr, lo que escriban los hijos. Con `APP_URL` y `PERMISSIONS_URL` se eligen las URL que reciben los hijos que las usan (el front ve `APP_URL`; app, `PERMISSIONS_URL`); por defecto son `http://127.0.0.1:<APP_PORT>` y `http://127.0.0.1:<PERMISSIONS_PORT>`. Los dos servicios comparten `SERVICES_SECRET`; si no está, `launch.ts` genera uno al azar por arranque y no lo imprime. El front nunca lo recibe. Si un hijo termina, baja a los otros dos y sale con código 1 y `launch: exited <servicio>`. Con SIGINT o SIGTERM baja a los tres.
+It starts app and the permissions API, waits for each one's startup line and only then starts the front: when the front answers `/`, the other two are already listening. stdout is the three startup lines; stderr, whatever the children write. `APP_URL` and `PERMISSIONS_URL` choose the URLs passed to the children that use them (the front sees `APP_URL`; app, `PERMISSIONS_URL`); by default they are `http://127.0.0.1:<APP_PORT>` and `http://127.0.0.1:<PERMISSIONS_PORT>`. The two services share `SERVICES_SECRET`; if it is not set, `launch.ts` generates a random one per start and does not print it. The front never receives it. If a child exits, it stops the other two and exits with code 1 and `launch: exited <service>`. On SIGINT or SIGTERM it stops all three.
 
-El front solo, `npm run server`, lee:
+The front alone, `npm run server`, reads:
 
-| Variable | Por defecto | Si es inválida |
+| Variable | Default | If invalid |
 |---|---|---|
 | `PORT` | `8024` | `front: invalid PORT` |
 | `APP_URL` | `http://127.0.0.1:8023` | `front: invalid APP_URL` |
 
-La URL es un origen sin credenciales, path, query ni fragmento, y con `http` solo hacia `127.0.0.1`, `[::1]` o `localhost`. Con un valor inválido o el puerto ocupado termina con código 1 y una línea fija, sin el valor. Escucha solo en `127.0.0.1`, porque `X-User` se puede falsificar.
+The URL is an origin without credentials, path, query or fragment, and with `http` only to `127.0.0.1`, `[::1]` or `localhost`. With an invalid value or the port taken it exits with code 1 and a fixed line, without the value. It listens only on `127.0.0.1`, because `X-User` can be forged.
 
 ## Proxy
 
-Para `/api/*` y `/requests/*` el front reenvía el método, la ruta y la query tal como llegaron (sin normalizar `..` ni `%2e`), cada copia de `X-User`, `content-type`, `content-length` y el cuerpo. Devuelve el status, las cabeceras (salvo `connection`, `keep-alive` y `transfer-encoding`) y el cuerpo tal cual, descargas binarias incluidas. Ninguna otra cabecera del navegador pasa. Si el servicio no acepta la conexión o no manda cabeceras en 15 s, responde `502 {"error":"service unavailable"}` y escribe `front: app is not responding` en stderr. Si el servicio corta a mitad del cuerpo, se corta la respuesta. Las demás rutas son `GET /`, `GET /assets/*` o el 404 único del front.
+For `/api/*` and `/requests/*` the front forwards the method, the path and the query exactly as they arrived (without normalizing `..` or `%2e`), every copy of `X-User`, `content-type`, `content-length` and the body. It returns the status, the headers (except `connection`, `keep-alive` and `transfer-encoding`) and the body as they are, binary downloads included. No other browser header goes through. If the service does not accept the connection or sends no headers within 15 s, it answers `502 {"error":"service unavailable"}` and writes `front: app is not responding` to stderr. If the service cuts off in the middle of the body, the response is cut off. The other routes are `GET /`, `GET /assets/*` or the front's single 404.
 
-## Todo vive en memoria
+## Everything lives in memory
 
-Pedidos, mensajes, versiones, avisos y métricas están en memoria del servicio app, y los accesos de la API de permisos en la suya. Todo se pierde al reiniciar. No hay base de datos ni archivos nuevos. Si se reinicia la API de permisos y app no, auditoría y métricas dan 500 hasta reiniciar app: por eso `npm start` baja los tres si cae uno.
+Requests, messages, versions, notices and metrics are in the app service's memory, and the permissions API accesses in its own. Everything is lost on restart. There is no database and no new files. If the permissions API is restarted and app is not, audit and metrics return 500 until app is restarted: that is why `npm start` stops all three if one dies.
 
-## Identidad
+## Identity
 
-Es simulada: el selector de arriba elige uno de los 11 usuarios ficticios y el navegador manda su id en la cabecera `X-User`. No hay login ni cookies. El navegador oculta lo que no corresponde, pero quien decide es el servidor: cada ruta responde `404 {"error":"not found"}` ante cualquier denegación.
+It is simulated: the selector at the top picks one of the 11 fictitious users and the browser sends its id in the `X-User` header. There is no login and no cookies. The browser hides what does not apply, but the server decides: every route answers `404 {"error":"not found"}` on any denial.
 
-## Rutas HTTP
+## HTTP routes
 
-Las mismas que antes de #33, con las mismas respuestas. Las responde app (las de `/requests/*`, con la decisión de la API de permisos); el front solo las reenvía.
+The same as before #33, with the same responses. app answers them (the `/requests/*` ones with the permissions API decision); the front only forwards them.
 
-| Método y ruta | Qué hace |
+| Method and route | What it does |
 |---|---|
-| `GET /api/users` | Los 11 usuarios (`id`, `name`, `role`, `task?`), sin correo |
-| `POST /api/simulator/messages` | Manda un mensaje por `email` o `chat` al Intake real, con `repliesTo` opcional (solo mensajes propios) y `attachments` opcionales: hasta 5 `{ nombre, mimeType?, base64 }`, 1 MB en total. Si contestaba un pedido de datos y no completó nada, Legales vuelve a pedirlo (aviso `missing_data` con `reiterado: true`) |
-| `GET /api/simulator/sent/{m}` | El mensaje `m` tal como quedó en el buzón simulado de quien lo mandó, en `text/plain`: `Asunto:` y `Adjuntos:` opcionales, una línea vacía y el texto. Solo a esa persona; a cualquier otra, el 404 único |
-| `GET /api/attachments/{id}/{n}` | El adjunto `n` del pedido, como `attachment`. Solo para quien ve los adjuntos (la persona de Legales que lo tomó); si no, el 404 único |
-| `GET /api/simulator/sent` | Mensajes enviados: canal, pedido y fecha, sin cuerpo ni asunto (el texto va por `GET /api/simulator/sent/{m}`) |
-| `GET /api/simulator/demo` | Archivos de la bandeja de demo del Intake, cada uno con `testCase`: qué prueba (por ejemplo «Respuesta de m09 con el adjunto que faltaba») |
-| `POST /api/simulator/demo` | Procesa un archivo (o todos) con su remitente original |
-| `GET /api/my-requests` | Los IDs de los pedidos propios |
-| `GET /requests/{id}/status` | Estado del pedido: app lo lee del Gestor y la API de permisos decide qué se ve |
-| `GET /requests/{id}` | Estado y, solo para quien tomó el pedido, contenido y adjuntos (decide la API de permisos) |
-| `GET /api/legal/board` | Incompletos y «Asignados a mí» (solo Legales). Sin colas: la asignación la hace el despacho |
-| `POST /api/legal/actions` | `escalate`, `mark_ready` y `complete`, con `commandId` (solo Legales). `mark_ready` sin versión subida da 409 `sin_version`. `take` da 400: después de cada derivación o escalamiento, el servidor corre `dispatchCommands` y asigna el pedido |
-| `POST /api/legal/versions` | Sube una versión del documento, hasta 1 MB (solo Legales) |
-| `GET /api/deliveries/{id}` | El documento entregado (versión vigente, `P-NNNN-vN`, como `attachment`). Solo el solicitante y solo con el pedido completado; si no, el 404 único |
-| `GET /api/notifications` | Avisos, sin contenido del pedido, cada uno con el texto que recibe el solicitante (`title` y `message`). Todos traen `channel`: el chat o correo del hilo por el que se responde (el último mensaje del solicitante en ese pedido). Los de `completed` traen `attachment` (`name`, `bytes`, `version`) y el mensaje lo nombra. Los de `missing_data` traen `replied`: `true` si después llegó otro pedido de datos para el mismo pedido o si ya no falta nada |
-| `GET /api/audit` | Auditoría, con `?commandId=` opcional (solo admin) |
-| `GET /api/metrics` | Indicadores (solo admin) |
+| `GET /api/users` | The 11 users (`id`, `name`, `role`, `task?`), without email |
+| `POST /api/simulator/messages` | Sends a message by `email` or `chat` to the real Intake, with optional `repliesTo` (own messages only) and optional `attachments`: up to 5 `{ name, mimeType?, base64 }`, 1 MB in total. If it was answering a data request and completed nothing, Legal asks again (a `missing_data` notice with `repeated: true`) |
+| `GET /api/simulator/sent/{m}` | Message `m` as it was stored in the sender's simulated mailbox, as `text/plain`: optional `Asunto:` and `Adjuntos:` lines, an empty line and the text. Only for that person; for anyone else, the single 404 |
+| `GET /api/attachments/{id}/{n}` | Attachment `n` of the request, as `attachment`. Only for whoever sees the attachments (the Legal person who took it); otherwise, the single 404 |
+| `GET /api/simulator/sent` | Sent messages: channel, request and date, without body or subject (the text comes from `GET /api/simulator/sent/{m}`) |
+| `GET /api/simulator/demo` | Files of the Intake demo inbox, each with `testCase`: what it tests |
+| `POST /api/simulator/demo` | Processes one file (or all) with its original sender |
+| `GET /api/my-requests` | The IDs of the user's own requests |
+| `GET /requests/{id}/status` | Request status: app reads it from the Manager and the permissions API decides what is shown |
+| `GET /requests/{id}` | Status and, only for whoever took the request, content and attachments (decided by the permissions API) |
+| `GET /api/legal/board` | Incomplete requests and «Assigned to me» (Legal only). No queues: Dispatch does the assignment |
+| `POST /api/legal/actions` | `escalate`, `mark_ready` and `complete`, with `commandId` (Legal only). `mark_ready` without an uploaded version gives 409 `no_version`. `take` gives 400: after every referral or escalation, the server runs `dispatchCommands` and assigns the request |
+| `POST /api/legal/versions` | Uploads a document version, up to 1 MB (Legal only) |
+| `GET /api/deliveries/{id}` | The delivered document (current version, `P-NNNN-vN`, as `attachment`). Only for the requester and only once the request is completed; otherwise, the single 404 |
+| `GET /api/notifications` | Notices, without request content, each with the text the requester receives (`title` and `message`). All have `channel`: the chat or email thread used for the reply (the requester's last message on that request). The `completed` ones have `attachment` (`name`, `bytes`, `version`) and the message names it. The `missing_data` ones have `replied`: `true` if another data request came later for the same request or if nothing is missing anymore |
+| `GET /api/audit` | Audit, with optional `?commandId=` (admin only) |
+| `GET /api/metrics` | Indicators (admin only) |
 
-Cuerpos JSON de hasta 16 KiB (1,5 MiB en versiones y en mensajes con adjuntos; el texto de un mensaje sigue topado en 16 KiB). Cualquier otra ruta o método da el 404 único.
+JSON bodies up to 16 KiB (1.5 MiB for versions and for messages with attachments; the text of a message is still capped at 16 KiB). Any other route or method gives the single 404.
 
-## Qué ve cada rol
+## What each role sees
 
-- **Solicitante** (`laura`, `ana`, `sofia`, `martin`, `diego`): Simulador y Mis pedidos (con «Buscar por ID»). No tiene «Avisos»: el solicitante no usa la plataforma para enterarse, le responden al correo o al chat. Ve estado, responsable y qué falta, nunca contenido.
-  - **Bandeja de entrada** (en el Simulador): simula su correo y su chat. «Correo» tiene un hilo por pedido, con lo que mandó y las respuestas de Legales (`legales@empresa.test`). «Chat» es una sola conversación con burbujas. Las respuestas son los avisos de Notificaciones que van por ese canal (`title`, `message` y `attachment`, redactados por `draftNotice`): pedido de datos, en curso, «ya lo teníamos» si repitió un pedido, y listo con el documento adjunto y «Descargar».
-  - Se responde desde la bandeja, como contestar el correo o el chat (`POST /api/simulator/messages` con `repliesTo`, el último mensaje propio de ese pedido). En el chat, el redactor ya apunta al último pedido de datos sin responder («Respondiendo a P-NNNN»); la cruz lo cambia a un mensaje nuevo. También se puede desde «Mis pedidos» con «Responder», que muestra el mensaje de Legales y trae una línea «Etiqueta: » por dato que falta. No es un formulario.
-  - Lo que mandó (asunto, texto y nombres de los adjuntos) se lee en su propia bandeja, también lo que entró por la bandeja de demo con su remitente original. Es su buzón: el servidor se lo devuelve solo a esa persona (`GET /api/simulator/sent/{m}`). El pedido sigue sin contenido para el solicitante en el resto de la app.
-  - «Nuevo mensaje» y los redactores de la bandeja tienen «Adjuntar»: hasta 5 archivos, 1 MB en total.
-  - Si contesta un pedido de datos sin el dato, no queda en silencio: Legales responde «Recibimos tu respuesta, pero todavía nos falta…» en el mismo hilo.
-- **Legales** (`carla`, `pablo`, `julia`, `tomas`): además, el tablero, donde «Entregar» completa el pedido y manda la versión vigente como respuesta al hilo del solicitante («Listo» pide antes una versión): «Asignados a mí» (lo que el despacho le asignó) e incompletos con lo que les falta. No ven colas ni eligen pedidos. «Ver» abre el detalle en un diálogo encima de todo, que se cierra con Escape o con la cruz. Solo quien tomó un pedido ve su contenido y adjuntos, y en el detalle cada adjunto tiene «Descargar» (lo que mandó el solicitante desde el simulador o lo que traían los archivos de la demo).
-- **Empleado** (`beto`): ve lo propio; el pedido de otro da «No encontrado».
-- **Admin** (`irene`): Auditoría, Métricas y «Avisos»: la bandeja de salida con lo que se le respondió a cada solicitante (los más nuevos primero; los pedidos de datos ya contestados dicen «Respondido»). Sobre un pedido es otro empleado: 404 y nunca contenido. No manda mensajes, pero puede cargar la bandeja de demo.
+- **Requester** (`laura`, `ana`, `sofia`, `martin`, `diego`): Simulator and My requests (with «Search by ID»). There are no «Notices»: requesters do not use the platform to find out, they get replies by email or chat. They see status, assignee and what is missing, never content.
+  - **Inbox** (in the Simulator): simulates their email and chat. «Email» has one thread per request, with what they sent and Legal's replies (`legales@empresa.test`). «Chat» is a single conversation with bubbles. The replies are the Notifications notices that go through that channel (`title`, `message` and `attachment`, written by `draftNotice`): data request, in progress, «we already had it» if they repeated a request, and done with the attached document and «Download».
+  - They reply from the inbox, like answering the email or the chat (`POST /api/simulator/messages` with `repliesTo`, their last message on that request). In the chat, the composer already points to the last unanswered data request («Replying to P-NNNN»); the cross switches it to a new message. They can also do it from «My requests» with «Reply», which shows Legal's message and adds a «Label: » line for each missing field. It is not a form.
+  - What they sent (subject, text and attachment names) can be read in their own inbox, including what came in through the demo inbox with its original sender. It is their mailbox: the server returns it only to that person (`GET /api/simulator/sent/{m}`). The request still has no content for the requester anywhere else in the app.
+  - «New message» and the inbox composers have «Attach»: up to 5 files, 1 MB in total.
+  - If they answer a data request without the data, it does not go silent: Legal replies «We got your reply, but … we still need…» in the same thread.
+- **Legal** (`carla`, `pablo`, `julia`, `tomas`): also the board, where «Deliver» completes the request and sends the current version as a reply on the requester's thread («Ready» first requires a version): «Assigned to me» (what Dispatch assigned to them) and incomplete requests with what they are missing. They do not see queues or pick requests. «View» opens the detail in a dialog on top of everything, closed with Escape or the cross. Only whoever took a request sees its content and attachments, and in the detail each attachment has «Download» (what the requester sent from the simulator or what the demo files had).
+- **Employee** (`beto`): sees their own; someone else's request gives «Not found».
+- **Admin** (`irene`): Audit, Metrics and «Notices»: the outbox with what each requester was told (newest first; data requests already answered say «Replied»). On a request she is just another employee: 404 and never content. She does not send messages, but she can load the demo inbox.
 
-## Límites conocidos
+## Known limits
 
-- El Intake no reasocia una respuesta de la bandeja de demo que se manda antes que su original.
-- Los usuarios, pedidos y mensajes son ficticios y fijos; no hay Gmail ni chat reales.
+- The Intake does not re-associate a reply from the demo inbox that is sent before its original.
+- Users, requests and messages are fictitious and fixed; there is no real Gmail or chat.
 
-## Guía visual
+## Visual guide
 
-Tokens de color en `web/src/styles.css` (claro y oscuro según el sistema), sobre las variables de shadcn que usan los componentes de Obsidian UI:
+Color tokens in `web/src/styles.css` (light and dark following the system), on top of the shadcn variables used by the Obsidian UI components:
 
-- Acción primaria azul (`--primary`), superficies blancas sobre fondo gris muy claro, bordes suaves y radio de 12 px.
-- Estados con su tono (`TONES` en `web/src/components/common.tsx`): incompleto ámbar, en ruta azul, listo y completado verde, recibido y en Triage gris. El texto del estado siempre va escrito, nunca solo el color.
-- Tipografía Geist (servida desde `public/assets`, sin CDN).
-- Navegación por rol en pestañas bajo el encabezado (en teléfono se desplaza de costado), y el contenido usa todo el ancho.
-- «Asignados a mí» es un kanban de tres columnas: En curso, Listo para entrega y Completado. Cada tarjeta muestra solo ID, tipo y las acciones de su columna; «Versión» abre el selector y sube el archivo apenas se elige.
-- Copy mínimo: sin descripciones bajo los títulos ni textos de ayuda; el título y la etiqueta alcanzan.
-- Objetivos táctiles de 44 px como mínimo y foco visible con el teclado: contorno de 2 px `#1971c2`, sin transición.
-- Los selects son nativos con el estilo de los componentes: se usan con teclado y lector de pantalla, y se automatizan con `selectOption`.
-- Nada por debajo de 13 px. Etiquetas sin mayúsculas espaciadas y títulos con `text-wrap: balance`.
-- Jerarquía sin tarjetas de métricas genéricas: los conteos van junto al título de cada sección (`SectionTitle`) y no hay tarjetas dentro de tarjetas. Los radios son concéntricos (tarjeta 16 px, fila 12 px).
-- Movimiento corto y con propósito: `ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`; los botones bajan al 97 % al presionarlos y los diálogos cierran en 150 ms. Nunca `transition: all`. Con `prefers-reduced-motion` no hay animaciones.
-- La vista vive en la URL (`#legal`), así que atrás y adelante funcionan. La navegación usa enlaces, hay un enlace «Saltar al contenido» y el título de la pestaña cambia con la vista.
-- Formularios: Enter envía (en el simulador, ⌘ o Ctrl + Enter). Los placeholders terminan en «…». El spinner aparece recién a los 150 ms y el texto del botón no cambia.
-- Fechas con `Intl.DateTimeFormat` en el idioma del navegador (`<Date>`), números tabulares y número y unidad unidos por un espacio duro (`withUnit`).
-- En teléfono, la tabla de auditoría se apila en bloques con su etiqueta por campo y no hay scroll horizontal. Las métricas por persona o por ruta se muestran como listas.
-- Se revisa con el detector de [Impeccable](https://impeccable.style) (`impeccable detect`, con `DO_NOT_TRACK=1`) a 390 y a 1280 px.
+- Blue primary action (`--primary`), white surfaces on a very light gray background, soft borders and a 12 px radius.
+- Statuses with their own tone (`TONES` in `web/src/components/common.tsx`): incomplete amber, on a track blue, ready and completed green, received and in Triage gray. The status text is always written out, never color alone.
+- Geist typeface (served from `public/assets`, no CDN).
+- Role navigation in tabs under the header (on phones it scrolls sideways), and the content uses the full width.
+- «Assigned to me» is a three-column kanban: In progress, Ready for delivery and Completed. Each card shows only ID, type and the actions for its column; «Version» opens the file picker and uploads the file as soon as it is chosen.
+- Minimal copy: no descriptions under titles and no help text; the title and the label are enough.
+- Touch targets of at least 44 px and visible keyboard focus: a 2 px `#1971c2` outline, no transition.
+- Selects are native, styled like the components: they work with keyboard and screen readers, and are automated with `selectOption`.
+- Nothing below 13 px. Labels without spaced capitals and titles with `text-wrap: balance`.
+- Hierarchy without generic metric cards: counts go next to each section title (`SectionTitle`) and there are no cards inside cards. Radii are concentric (card 16 px, row 12 px).
+- Short, purposeful motion: `ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`; buttons scale to 97 % when pressed and dialogs close in 150 ms. Never `transition: all`. With `prefers-reduced-motion` there are no animations.
+- The view lives in the URL (`#legal`), so back and forward work. Navigation uses links, there is a «Skip to content» link and the tab title changes with the view.
+- Forms: Enter submits (in the simulator, ⌘ or Ctrl + Enter). Placeholders end in «…». The spinner appears only after 150 ms and the button text does not change.
+- Dates with `Intl.DateTimeFormat` in the browser language (`<Date>`), tabular numbers, and number and unit joined by a non-breaking space (`withUnit`).
+- On phones, the audit table stacks into blocks with a label per field and there is no horizontal scroll. Per-person and per-track metrics are shown as lists.
+- Checked with the [Impeccable](https://impeccable.style) detector (`impeccable detect`, with `DO_NOT_TRACK=1`) at 390 and 1280 px.
 
 ## CSP
 
-`default-src 'self'`, sin scripts en línea. La única excepción es el `<style>` que inyectan los diálogos para bloquear el scroll: entra con un nonce que cambia en cada respuesta de `GET /` (cabecera y `<meta name="csp-nonce">`).
+`default-src 'self'`, no inline scripts. The only exception is the `<style>` the dialogs inject to lock scrolling: it is allowed with a nonce that changes on every `GET /` response (header and `<meta name="csp-nonce">`).

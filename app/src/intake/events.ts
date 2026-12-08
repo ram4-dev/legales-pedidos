@@ -10,10 +10,10 @@ function isIn<T extends string>(list: readonly T[], v: unknown): v is T {
 }
 
 const REQUEST_ID = /^P-\d{4,}$/;
-// Año como lo da toISOString(): 4 dígitos, o ±6 en años extendidos.
+// Year as toISOString() gives it: 4 digits, or ±6 for extended years.
 const ISO = /^(\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const isRequestId = (v: unknown): v is string => typeof v === 'string' && REQUEST_ID.test(v);
-// La misma regla con que el Intake escribe el remitente (lectores de correo y directorio de chat): tiene «@», sin espacios en los bordes y en minúsculas.
+// The same rule the Intake uses to write the sender (email readers and chat directory): has "@", no surrounding spaces, lowercase.
 const isEmail = (v: unknown): v is string => typeof v === 'string' && v.includes('@') && v === v.trim().toLowerCase();
 const isInstant = (v: unknown): v is string => typeof v === 'string' && ISO.test(v) && !Number.isNaN(Date.parse(v));
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -22,12 +22,12 @@ function isNames(v: unknown): v is FieldName[] {
   return Array.isArray(v) && v.every((x) => isIn(FIELD_NAMES, x));
 }
 
-// Arma el hecho campo por campo, sin spread: lo que no se nombra acá no sale del Intake.
-// No copia idOrigen. Renombra detalle.campos a faltan o completados, con copia del array.
-// Un evento con forma inesperada es un error de la base, y el mensaje no copia nada de la fila.
+// Builds the event field by field, without spread: whatever is not named here does not leave the Intake.
+// Does not copy sourceId. Renames detail.fields to missing or completed, copying the array.
+// An event with an unexpected shape is a database error, and the message copies nothing from the row.
 export function toEvent(position: number, e: AuditEvent, path: string): IntakeEvent {
-  const unreadable = (): BaseIncompatible => new BaseIncompatible(`La base ${path} tiene un evento ilegible en eventos (orden ${position}).`);
-  // Los datos vienen de JSON.parse: se verifican en ejecución, no se confía en los tipos.
+  const unreadable = (): BaseIncompatible => new BaseIncompatible(`The database ${path} has an unreadable event in events (position ${position}).`);
+  // The data comes from JSON.parse: it is checked at runtime, the types are not trusted.
   if (typeof e !== 'object' || e === null) throw unreadable();
   const loose = e as { at: unknown; requestId: unknown; action: unknown; detail: unknown };
   if (!isInstant(loose.at) || !isRequestId(loose.requestId)) throw unreadable();

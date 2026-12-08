@@ -18,7 +18,7 @@ import { message } from './helpers.ts';
 const at = (min: number): string => new Date(Date.UTC(2026, 10, 16, 13, min)).toISOString();
 const ANA = 'ana.torres@empresa.test';
 
-// Un NDA incompleto que se completa por hilo y suma a una segunda persona.
+// An incomplete NDA that gets completed through the thread and adds a second person.
 function batch1(): IncomingMessage[] {
   return [message({ sourceId: 'o@empresa.test', receivedAt: at(0), body: 'NDA con Acme Logística S.A.' })];
 }
@@ -35,13 +35,13 @@ function storeWithData(): Store {
   return s;
 }
 
-test('CA-C12: con la base vacía, leerDesde(null) devuelve ok sin hechos y cursor null', async () => {
+test('CA-C12: with an empty database, readSince(null) returns ok with no events and a null cursor', async () => {
   const s = openStore(':memory:');
   assert.deepEqual(await s.readSince(null), { kind: 'ok', events: [], cursor: null });
   s.close();
 });
 
-test('CA-C12: leerDesde(null) devuelve un hecho por evento, en orden, con cursor = id del último', async () => {
+test('CA-C12: readSince(null) returns one event per audit event, in order, with cursor = id of the last one', async () => {
   const s = storeWithData();
   s.processNew({ messages: batch2() });
   const events = s.readResult().events;
@@ -77,7 +77,7 @@ function dump(path: string): { tables: string; version: unknown } {
   }
 }
 
-test('CA-C12: leerDesde no escribe en la base y user_version sigue en 3', async () => {
+test('CA-C12: readSince does not write to the database and user_version stays at 4', async () => {
   const path = join(tmp, 'no-write.sqlite');
   const s = openStore(path);
   s.processNew({ messages: [...batch1(), ...batch2()] });
@@ -92,14 +92,14 @@ test('CA-C12: leerDesde no escribe en la base y user_version sigue en 3', async 
   assert.equal(after.version, 4);
 });
 
-test('CA-C12: el Store cumple FuenteHechos<HechoIntake> (typecheck)', () => {
+test('CA-C12: the Store satisfies EventSource<IntakeEvent> (typecheck)', () => {
   const s = openStore(':memory:');
   const source: EventSource<IntakeEvent> = s;
   assert.equal(typeof source.readSince, 'function');
   s.close();
 });
 
-test('CA-C13: leer desde el último cursor devuelve solo lo nuevo', async () => {
+test('CA-C13: reading from the last cursor returns only what is new', async () => {
   const s = storeWithData();
   const first = await s.readSince(null);
   assert.equal(first.kind, 'ok');
@@ -119,7 +119,7 @@ test('CA-C13: leer desde el último cursor devuelve solo lo nuevo', async () => 
   s.close();
 });
 
-test('CA-C13: sin novedades devuelve hechos vacíos y el mismo cursor, y leer no consume', async () => {
+test('CA-C13: with nothing new it returns no events and the same cursor, and reading does not consume', async () => {
   const s = storeWithData();
   const first = await s.readSince(null);
   assert.equal(first.kind, 'ok');
@@ -133,7 +133,7 @@ test('CA-C13: sin novedades devuelve hechos vacíos y el mismo cursor, y leer no
   s.close();
 });
 
-test('CA-C14: un cursor mal formado, de otro origen o posterior al último da cursor_invalido sin rechazar', async () => {
+test('CA-C14: a malformed cursor, one from another source or one past the last gives invalid_cursor without rejecting', async () => {
   const s = storeWithData();
   const n = s.readResult().events.length;
   for (const c of ['intake:abc', '', 'intake:0', 'manager:1', 'permissions:1', 'intake:999', `intake:${n + 1}`]) {
@@ -143,7 +143,7 @@ test('CA-C14: un cursor mal formado, de otro origen o posterior al último da cu
   s.close();
 });
 
-test('CA-C15: los hechos no contienen asunto, cuerpo, valores de campos ni nombres de adjuntos', async () => {
+test('CA-C15: events contain no subject, body, field values or attachment names', async () => {
   const attachment = { name: 'ATTACHMENT_TRAP_k5.pdf', mimeType: 'application/pdf', sha256: 'a'.repeat(64), bytes: 10 };
   const s = openStore(':memory:');
   s.processNew({
@@ -165,17 +165,17 @@ test('CA-C15: los hechos no contienen asunto, cuerpo, valores de campos ni nombr
   if (r.kind !== 'ok') return;
   const actions = new Set(r.events.map((h) => h.action));
   for (const a of ['request_created', 'incomplete_request', 'message_associated', 'data_completed', 'requester_added', 'referred_to_triage']) {
-    assert.ok(actions.has(a as IntakeEvent['action']), `la escena no produjo ${a}`);
+    assert.ok(actions.has(a as IntakeEvent['action']), `the scene did not produce ${a}`);
   }
   const json = JSON.stringify(r.events);
   assert.doesNotMatch(json, /TRAP/);
   assert.doesNotMatch(json, /trampa-[ora]@empresa\.test/);
   for (const h of r.events) {
-    for (const key of CONTENT_KEYS) assert.equal(key in h, false, `${h.action} tiene ${key}`);
+    for (const key of CONTENT_KEYS) assert.equal(key in h, false, `${h.action} has ${key}`);
   }
 });
 
-test('CA-C15: cada hecho tiene exactamente las claves de su acción y faltan/completados son nombres de campo', async () => {
+test('CA-C15: each event has exactly the keys of its action and missing/completed are field names', async () => {
   const s = storeWithData();
   s.processNew({ messages: batch2() });
   const r = await s.readSince(null);
@@ -195,7 +195,7 @@ test('CA-C15: cada hecho tiene exactamente las claves de su acción y faltan/com
   }
 });
 
-test('CA-C16: aHecho mapea las 7 acciones con los datos de su evento', () => {
+test('CA-C16: toEvent maps the 7 actions with the data of their audit event', () => {
   const ev = (action: AuditEvent['action'], detail: AuditEvent['detail']): AuditEvent =>
     ({ at: at(0), actor: 'intake', requestId: 'P-0001', action, detail });
   const base = { source: 'intake', at: at(0), requestId: 'P-0001' } as const;
@@ -218,13 +218,13 @@ test('CA-C16: aHecho mapea las 7 acciones con los datos de su evento', () => {
   ];
   assert.deepEqual(new Set(cases.map(([, e]) => e.action)), new Set(INTAKE_ACTIONS));
   for (const [position, event, expected] of cases) assert.deepEqual(toEvent(position, event, ':memory:'), expected, event.action);
-  // faltan y completados son copias, no el array del evento
+  // missing and completed are copies, not the audit event's array
   const source = ev('incomplete_request', { fields: ['term'] });
   const h = toEvent(1, source, ':memory:');
   assert.equal(h.action === 'incomplete_request' && h.missing !== source.detail.fields, true);
 });
 
-test('CA-C17: un evento sin campo obligatorio, con acción desconocida o JSON ilegible rechaza con BaseIncompatible sin contenido en el mensaje', async () => {
+test('CA-C17: an event without a required field, with an unknown action or unreadable JSON rejects with BaseIncompatible and no content in the message', async () => {
   const rows: readonly string[] = [
     JSON.stringify({ at: at(0), actor: 'intake', requestId: 'P-0001', action: 'request_created', detail: { type: 'nda', requester: 'SECRET_s1' } }),
     JSON.stringify({ at: at(0), actor: 'intake', requestId: 'P-0001', action: 'rare_action', detail: { body: 'SECRET_s2' } }),
@@ -253,7 +253,7 @@ test('CA-C17: un evento sin campo obligatorio, con acción desconocida o JSON il
   }
 });
 
-test('CA-C17: una fila con pedidoId, candidato, en o solicitante que no tienen la forma esperada rechaza con BaseIncompatible', async () => {
+test('CA-C17: a row whose requestId, candidate, at or requester does not have the expected shape rejects with BaseIncompatible', async () => {
   const ok = { at: at(0), actor: 'intake', requestId: 'P-0001' };
   const rows: readonly string[] = [
     JSON.stringify({ ...ok, requestId: 'SECRETO_p1 texto libre', action: 'referred_to_triage', detail: { type: 'nda' } }),
@@ -280,7 +280,7 @@ test('CA-C17: una fila con pedidoId, candidato, en o solicitante que no tienen l
   }
 });
 
-test('CA-C17: los eventos que el Intake puede escribir (remitente con espacios internos, año extendido) se leen sin rechazar', async () => {
+test('CA-C17: events the Intake can write (sender with inner spaces, extended year) are read without rejecting', async () => {
   const path = join(tmp, 'legitimate.sqlite');
   openStore(path).close();
   const db = new DatabaseSync(path);
@@ -295,7 +295,7 @@ test('CA-C17: los eventos que el Intake puede escribir (remitente con espacios i
   assert.equal(r.kind === 'ok' ? r.events.length : -1, 2);
 });
 
-test('CA-C5: src/hechos.ts no contiene any ni TODO', () => {
+test('CA-C5: src/intake/events.ts contains no any or TODO', () => {
   const src = readFileSync(join(SRC_INTAKE, 'events.ts'), 'utf8');
   assert.doesNotMatch(src, /\bany\b/);
   assert.doesNotMatch(src, /TODO/);

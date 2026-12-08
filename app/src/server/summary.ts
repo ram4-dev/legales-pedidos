@@ -1,3 +1,3 @@
-// Nombres de los adjuntos de un mensaje, para el buzón simulado de quien lo mandó.
-// Los datos de un pedido (ficha, contenido y adjuntos) no se leen acá: se le piden al Gestor (src/gestor/consulta.ts).
+// Attachment names of a message, for the simulated mailbox of whoever sent it.
+// A request's data (summary, content and attachments) is not read here: it is asked from the Manager (src/manager/query.ts).
 export const attachmentNames = (m: { readonly attachments: readonly { readonly name: string }[] }): readonly string[] => m.attachments.map((a) => a.name);
